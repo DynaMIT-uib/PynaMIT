@@ -1,0 +1,6 @@
+Python: 3.12.13 | packaged by conda-forge | (main, Mar  5 2026, 17:06:14) [Clang 19.1.7 ]
+NumPy: 2.4.3
+Library: /Users/andreasskeidsvoll/.local/share/mamba/envs/pynamit/lib/libopenblas.0.dylib
+Configuration: OpenBLAS 0.3.33 NO_AFFINITY USE_OPENMP VORTEX MAX_THREADS=128
+Core: VORTEX
+Native threads: 1

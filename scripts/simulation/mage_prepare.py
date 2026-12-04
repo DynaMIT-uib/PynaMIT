@@ -23,7 +23,9 @@ DEFAULT_GAMERA_DIRECTORY = Path("/disk/Gamera_Dong")
 DEFAULT_OUTPUT_PATH = CASE_DIRECTORY / "forcing.h5"
 
 SETTINGS = ForcingSettings(
-    gamera_directory=DEFAULT_GAMERA_DIRECTORY, output_path=DEFAULT_OUTPUT_PATH
+    gamera_directory=DEFAULT_GAMERA_DIRECTORY,
+    output_path=DEFAULT_OUTPUT_PATH,
+    gamera_log=DEFAULT_GAMERA_DIRECTORY / "volt-019.out",
 )
 
 

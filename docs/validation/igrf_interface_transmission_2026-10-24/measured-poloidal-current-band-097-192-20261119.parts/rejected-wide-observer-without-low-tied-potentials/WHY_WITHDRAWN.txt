@@ -1,0 +1,10 @@
+Diagnostic prototypes only; do not use these figures to assess a trajectory.
+The low-degree curved-field archive stores the current-generated field and its
+own normal-field lift, not the magnetic potential tied to each trial's
+boundary current. Omitting that separate potential leaves tens of volts of
+spurious induced flux rate here. The independent pure-potential trials 52
+and 53 expose the mistake without any trajectory. The corrected broad
+observer integrates both parts, checks the low scalar directly against the
+solid-harmonic perimeter, and preserves this rejected measurement for audit.
+No steady state, time evolution, twelve-circuit measurement, or energy was
+assembled using this prototype.

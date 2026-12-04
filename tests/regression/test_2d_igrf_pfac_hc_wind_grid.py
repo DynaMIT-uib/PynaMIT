@@ -11,9 +11,9 @@ from tests.example_scenario import run_example
 def test_2d_igrf_pfac_hc_wind_grid(regression_approx):
     """Test 2D grid-based simulation with IGRF, PFAC, HC, and wind."""
     # Arrange.
-    expected_coeff_norm = 1.0947317857468046e-08
-    expected_coeff_max = 3.928315897111191e-09
-    expected_coeff_min = -1.9110763122401733e-09
+    expected_coeff_norm = 1.3371939950511706e-08
+    expected_coeff_max = 5.87006962773801e-09
+    expected_coeff_min = -2.972141795552987e-09
     expected_n_coeffs = 228
 
     # Act.

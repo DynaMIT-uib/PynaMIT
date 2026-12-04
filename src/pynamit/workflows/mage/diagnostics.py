@@ -173,7 +173,9 @@ def _raw_field(h5_file, field: str, step: int) -> np.ndarray:
     raise AssertionError(f"Unhandled projection-comparison field {field!r}.")
 
 
-def _collect_comparison_data(h5_file, input_series, steps, fields, time_seconds, grids):
+def _collect_comparison_data(
+    h5_file, input_series, steps, fields, time_seconds, grids, *, main_field
+):
     """Evaluate all selected source and reconstructed fields once."""
     evaluators = {}
     evaluations = {}
@@ -206,6 +208,18 @@ def _collect_comparison_data(h5_file, input_series, steps, fields, time_seconds,
                 evaluations[evaluation_key][details["component"]], dtype=float
             ).reshape(grid_details["shape"])
             raw = _raw_field(h5_file, field, step)
+            if field == "jr":
+                minimum_latitude = input_series.datasets[series_key].attrs[
+                    "minimum_magnetic_latitude_deg"
+                ]
+                magnetic_latitude, _ = main_field.geographic_to_magnetic_coordinates(
+                    grid_details["latitude"], grid_details["longitude"]
+                )
+                caps = np.abs(magnetic_latitude) >= minimum_latitude
+                # Do not plot or score an unconstrained SH continuation
+                # as a prediction of source FAC outside the fitted caps.
+                raw = np.where(caps, raw, np.nan)
+                projected = np.where(caps, projected, np.nan)
             comparison[(step, field)] = {
                 "input": raw,
                 "projected": projected,
@@ -573,7 +587,13 @@ def plot_input_projection_comparison(
         steps = _comparison_steps(steps, available_steps)
         grids = _comparison_grids(h5_file)
         comparison = _collect_comparison_data(
-            h5_file, input_series, steps, fields, time_seconds, grids
+            h5_file,
+            input_series,
+            steps,
+            fields,
+            time_seconds,
+            grids,
+            main_field=results.geometry.main_field,
         )
         report = _comparison_report(
             forcing_path=forcing_path,

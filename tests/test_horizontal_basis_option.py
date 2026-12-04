@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from kompe import SphericalGrid, SphericalTransform
 from kompe.constants import EARTH_RADIUS_M, MU0
-from kompe.math import LeastSquaresSolver
+from kompe.math import LeastSquaresSolver, get_array_module
 
 from pynamit.results.output_fields import OutputEvaluation
 from pynamit.simulation.electrodynamics import magnetic_boundary
@@ -40,7 +40,7 @@ def test_sheet_current_maps_share_grid_and_resolve_bases(
     grid = SphericalGrid(theta=[0.4, 0.8, 1.2, 2.5], phi=[0.1, 0.7, 1.9, 3.4])
     # This full SH plotting basis differs from the CS horizontal basis
     # and the mean-free SH basis used for radial magnetic fields.
-    transform = SphericalTransform(simulation.results.geometry.sh_basis, grid)
+    transform = SphericalTransform(simulation.results.geometry.conductance_basis, grid)
     horizontal = transform.with_basis(geometry.horizontal_basis)
     poloidal = horizontal.with_basis(geometry.poloidal_basis)
     direct_current = (-1 / MU0) * horizontal.surface_gradient_operator
@@ -97,12 +97,15 @@ def test_default_horizontal_basis_is_sh(tmp_path):
         artifact_storage="netcdf",
     )
 
-    assert simulation.results.config.horizontal_basis_kind == "SH"
+    assert simulation.geometry.horizontal_basis.kind == "SH"
     assert simulation.geometry.horizontal_basis is simulation.geometry.solid_harmonics.basis
     geometry = simulation.geometry
     assert geometry.horizontal_basis.mean_free
-    assert not geometry.sh_basis.mean_free
-    assert geometry.sh_basis.coefficient_count == geometry.horizontal_basis.coefficient_count + 1
+    assert not geometry.conductance_basis.mean_free
+    assert (
+        geometry.conductance_basis.coefficient_count
+        == geometry.horizontal_basis.coefficient_count + 1
+    )
     assert simulation.response._toroidal_potential_problem.constraints is None
     np.testing.assert_allclose(
         geometry.surface_to_poloidal_operator.to_matrix(backend="numpy"),
@@ -122,7 +125,7 @@ def test_horizontal_basis_kind_is_persisted(tmp_path):
         artifact_storage="netcdf",
     )
 
-    assert simulation.results.config.horizontal_basis_kind == "CS"
+    assert simulation.geometry.horizontal_basis.kind == "CS"
     assert simulation.results.geometry.horizontal_basis is simulation.geometry.horizontal_basis
     assert simulation.geometry.solid_harmonics.basis is not simulation.geometry.horizontal_basis
     assert simulation.results.schema.input_field_spaces["boundary_jr"].mean_free
@@ -226,7 +229,9 @@ def test_toroidal_gauge_does_not_depend_on_current_residual_units(algorithm, sca
         np.random.default_rng(87).normal(size=n)
     )
     current = geometry.toroidal_potential_to_boundary_jr_operator(potential)
-    actual = simulation.response._solve_toroidal_potential(current, np.zeros((2, n)))
+    actual = simulation.response._toroidal_potential_response_solver(
+        [geometry.prescribed_radial_current_operator(current)]
+    )
     np.testing.assert_allclose(actual, potential, rtol=1e-8, atol=1e-8)
     np.testing.assert_allclose(geometry.horizontal_basis.scalar_mean(actual), 0.0, atol=1e-12)
 
@@ -256,15 +261,24 @@ def test_cs_reduced_induction_response_matches_full_E_response(tmp_path):
     response = simulation.response_at_time(0.0)
 
     reduced = response.induced_Br_to_W_operator.to_matrix(backend="numpy")
-    full = (response.driving_E_to_W_operator @ response.induced_Br_to_E_coeffs_operator).to_matrix(
-        backend="numpy"
+    geometry = simulation.geometry
+    Br = get_array_module().eye(geometry.poloidal_basis.coefficient_count)
+    full_E, _ = response._solve_electric_closure(
+        response.induced_Br_to_E_coeffs_operator(Br),
+        None,
+        response._electric_constraint_operator("induced_poloidal_potential")(
+            geometry.induced_Br_to_poloidal_potential_operator(Br)
+        ),
     )
+    full = np.asarray(full_E[1])
 
     assert reduced.shape == (
         simulation.geometry.horizontal_basis.coefficient_count,
         simulation.geometry.poloidal_basis.coefficient_count,
     )
-    np.testing.assert_allclose(reduced, full, rtol=1e-10, atol=1e-12)
+    # Reassociating the coupled solve changes cancellation in small
+    # entries of this large response; measure roundoff on the map scale.
+    np.testing.assert_allclose(reduced, full, rtol=1e-10, atol=1e-12 * np.max(np.abs(full)))
 
 
 def test_area_weighted_least_squares_option_is_persisted(tmp_path):
@@ -284,12 +298,11 @@ def test_area_weighted_least_squares_option_is_persisted(tmp_path):
     assert simulation.results.config.area_weighted_least_squares
     assert geometry.area_weighted_least_squares
     np.testing.assert_allclose(
-        geometry.model_grid_sqrt_weights(),
-        np.sqrt(simulation.results.geometry.cs_basis.mesh.cell_areas.reshape(-1)),
+        geometry.model_grid_sqrt_weights(), np.sqrt(simulation.model_grid.area_weights)
     )
     np.testing.assert_allclose(
         geometry.model_grid_sqrt_weights(vector=True),
-        np.tile(np.sqrt(simulation.results.geometry.cs_basis.mesh.cell_areas.reshape(-1)), (2, 1)),
+        np.tile(np.sqrt(simulation.model_grid.area_weights), (2, 1)),
     )
 
 
@@ -409,22 +422,22 @@ def test_cs_horizontal_basis_supports_connected_hemispheres(tmp_path):
 
     geometry = simulation.geometry
 
-    assert geometry.conjugate_horizontal_transform.helmholtz_synthesis_array.shape == (
+    conjugate_transform = geometry.constraint_transforms[2]
+    constraint = simulation.response._interhemispheric_electric_field_constraint
+    assert conjugate_transform.helmholtz_synthesis_array.shape == (
         2,
-        geometry.conjugate_grid.size,
-        2,
-        simulation.geometry.horizontal_basis.coefficient_count,
-    )
-    assert geometry.interhemispheric_electric_field_difference_array.shape[-2:] == (
+        conjugate_transform.grid.size,
         2,
         simulation.geometry.horizontal_basis.coefficient_count,
     )
-    assert np.all(np.isfinite(geometry.conjugate_horizontal_transform.helmholtz_synthesis_array))
-    assert np.all(np.isfinite(geometry.interhemispheric_electric_field_difference_array))
+    assert constraint.input_shape == (simulation.geometry.horizontal_basis.coefficient_count,)
+    assert constraint.output_shape == (6, conjugate_transform.grid.size)
+    assert np.all(np.isfinite(conjugate_transform.helmholtz_synthesis_array))
+    assert np.all(np.isfinite(constraint.to_array()))
 
 
-def test_connected_E_apex_constraint_operator_is_lazy(tmp_path):
-    """Connected E-apex constraint stays operator-backed."""
+def test_interhemispheric_E_constraint_operator_is_lazy(tmp_path):
+    """The paired E constraint stays operator-backed."""
     simulation = Simulation(
         simulation_directory=str(tmp_path / "run"),
         Nmax=2,
@@ -436,15 +449,15 @@ def test_connected_E_apex_constraint_operator_is_lazy(tmp_path):
     )
 
     geometry = simulation.geometry
-    operator = geometry.interhemispheric_electric_field_difference_operator
+    operator = geometry.interhemispheric_electric_field_residual_maps[0]
     assert operator is not None
-    assert "interhemispheric_electric_field_difference_array" not in geometry.__dict__
+    assert operator._dense_cache == {}
 
     rng = np.random.default_rng(20260612)
     coeffs = rng.standard_normal(operator.input_shape)
 
     actual = operator.matvec(coeffs).reshape(operator.output_shape)
-    explicit = geometry.interhemispheric_electric_field_difference_array
+    explicit = operator.to_array()
     expected = np.tensordot(explicit, coeffs, axes=([2, 3], [0, 1]))
 
     np.testing.assert_allclose(actual, expected)
@@ -481,8 +494,7 @@ def test_cs_horizontal_basis_combines_pfac_rm_and_connected_terms(tmp_path):
     assert geometry.boundary_Br_to_gridded_JS_operator().to_array().shape == (
         geometry.induced_Br_to_gridded_JS_operator().to_array().shape
     )
-    assert geometry.interhemispheric_electric_field_difference_array.shape[-2:] == (
-        2,
+    assert simulation.response._interhemispheric_electric_field_constraint.input_shape == (
         simulation.geometry.horizontal_basis.coefficient_count,
     )
     assert np.linalg.norm(geometry.boundary_jr_to_gap_Br_matrix) > 0.0
@@ -533,7 +545,7 @@ def test_surface_to_poloidal_supports_area_weighted_projection(tmp_path):
 
     geometry = simulation.geometry
     synthesis = np.asarray(geometry.poloidal_transform.scalar_synthesis_array)
-    sqrt_weights = np.sqrt(simulation.results.geometry.cs_basis.mesh.cell_areas.reshape(-1))
+    sqrt_weights = np.sqrt(simulation.model_grid.area_weights)
     expected = np.linalg.pinv(sqrt_weights[:, None] * synthesis) * sqrt_weights
 
     np.testing.assert_allclose(

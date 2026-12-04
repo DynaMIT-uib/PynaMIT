@@ -16,7 +16,8 @@ INPUT_VARIABLES = {
     "conductance": ("log_conductance_magnitude", "log_hall_to_pedersen_ratio"),
     "u": ("u",),
     "Q_eff": ("Q_eff",),
-    "E_neutral_wind": ("E_neutral_wind",),
+    "E_neutral_wind": ("E_neutral_wind", "E_neutral_wind_r"),
+    "incoming_alfven_voltage": ("incoming_alfven_voltage",),
 }
 
 WIND_FORCING_INPUTS = frozenset({"u", "Q_eff", "E_neutral_wind"})
@@ -25,7 +26,7 @@ INPUT_VARIABLE_ATTRS = {
     "boundary_jr": {
         "boundary_jr": {
             "units": "A m-2",
-            "long_name": "upper-boundary outward radial current density",
+            "long_name": "outward radial current density just above the ionosphere",
         }
     },
     "boundary_Br": {
@@ -46,7 +47,20 @@ INPUT_VARIABLE_ATTRS = {
         "Q_eff": {"units": "A m-1", "long_name": "effective neutral-wind sheet-current forcing"}
     },
     "E_neutral_wind": {
-        "E_neutral_wind": {"units": "V m-1", "long_name": "equivalent neutral-wind electric field"}
+        "E_neutral_wind": {
+            "units": "V m-1",
+            "long_name": "horizontal equivalent neutral-wind electric field",
+        },
+        "E_neutral_wind_r": {
+            "units": "V m-1",
+            "long_name": "radial equivalent neutral-wind electric field",
+        },
+    },
+    "incoming_alfven_voltage": {
+        "incoming_alfven_voltage": {
+            "units": "V",
+            "long_name": "incoming radial shear-Alfvén voltage characteristic at RM",
+        }
     },
 }
 
@@ -62,7 +76,7 @@ _OUTPUT_FIELD_ATTRS = {
     },
     "boundary_jr": {
         "units": "A m-2",
-        "long_name": "upper-boundary outward radial current density",
+        "long_name": "outward radial current density just above the ionosphere",
     },
     "Phi": {
         "units": "V m-1",
@@ -71,6 +85,10 @@ _OUTPUT_FIELD_ATTRS = {
     "W": {
         "units": "V m-1",
         "long_name": "divergence-free electric potential divided by ionospheric radius",
+    },
+    "toroidal_magnetic_potential": {
+        "units": "T",
+        "long_name": "toroidal magnetic potential at the ionosphere",
     },
 }
 OUTPUT_VARIABLE_ATTRS = {
@@ -109,7 +127,7 @@ class SimulationSchema:
 
     input_variables: dict[str, tuple[str, ...]]
     output_variables: dict[str, tuple[str, ...]]
-    input_field_spaces: dict[str, CoefficientSpace]
+    input_field_spaces: dict[str, CoefficientSpace | dict[str, CoefficientSpace]]
     output_field_spaces: dict[str, dict[str, CoefficientSpace]]
 
     def create_input_series(self, *, time_origin) -> FieldTimeSeries:
@@ -117,7 +135,10 @@ class SimulationSchema:
         return FieldTimeSeries(
             self.input_field_spaces,
             self.input_variables,
-            variable_attrs=INPUT_VARIABLE_ATTRS,
+            variable_attrs={
+                key: {name: INPUT_VARIABLE_ATTRS[key][name] for name in names}
+                for key, names in self.input_variables.items()
+            },
             time_origin=time_origin,
         )
 
@@ -126,16 +147,17 @@ class SimulationSchema:
         return FieldTimeSeries(
             self.output_field_spaces,
             self.output_variables,
-            variable_attrs=OUTPUT_VARIABLE_ATTRS,
+            variable_attrs={
+                key: {name: _OUTPUT_FIELD_ATTRS[name] for name in names}
+                for key, names in self.output_variables.items()
+            },
             time_origin=time_origin,
         )
 
 
-def build_simulation_schema(geometry, config) -> SimulationSchema:
+def build_simulation_schema(geometry, config, *, full_vector_wind=True) -> SimulationSchema:
     """Describe existing numerical objects with storage metadata."""
-    sh_basis = geometry.sh_basis
     mean_free_sh_basis = geometry.poloidal_basis
-    cs_basis = geometry.cs_basis
     horizontal_basis = geometry.horizontal_basis
 
     poloidal_space = CoefficientSpace(mean_free_sh_basis, representation="scalar", mean_free=True)
@@ -150,14 +172,31 @@ def build_simulation_schema(geometry, config) -> SimulationSchema:
         "boundary_Br": poloidal_space,
         # Conductance has a nonzero mean, so SH needs the full basis.
         "conductance": CoefficientSpace(
-            sh_basis if config.conductance_basis == "SH" else cs_basis,
-            representation="scalar",
-            mean_free=False,
+            geometry.conductance_basis, representation="scalar", mean_free=False
         ),
         "u": tangential_space,
         "Q_eff": tangential_space,
         "E_neutral_wind": tangential_space,
     }
+    input_variables = dict(INPUT_VARIABLES)
+    if config.alfven_speed is None:
+        input_variables.pop("incoming_alfven_voltage")
+    else:
+        if horizontal_basis.kind != "SH" or not horizontal_basis.omits_constant_mode():
+            raise NotImplementedError("Alfvén-loaded FAC evolution requires mean-free SH bases.")
+        input_variables.pop("boundary_jr")
+        input_field_spaces.pop("boundary_jr")
+        input_field_spaces["incoming_alfven_voltage"] = surface_space
+    if full_vector_wind:
+        input_field_spaces["E_neutral_wind"] = {
+            "E_neutral_wind": tangential_space,
+            "E_neutral_wind_r": CoefficientSpace(
+                geometry.radial_electric_field_basis, representation="scalar", mean_free=False
+            ),
+        }
+    else:
+        # Read old archives without inventing an unrecorded radial E.
+        input_variables["E_neutral_wind"] = ("E_neutral_wind",)
     boundary_current_output_space = CoefficientSpace(
         horizontal_basis,
         representation="scalar",
@@ -177,9 +216,15 @@ def build_simulation_schema(geometry, config) -> SimulationSchema:
         for key in OUTPUT_VARIABLES
     }
 
+    output_variables = dict(OUTPUT_VARIABLES)
+    if config.alfven_speed is not None:
+        for key in output_variables:
+            output_variables[key] += ("toroidal_magnetic_potential",)
+            output_field_spaces[key]["toroidal_magnetic_potential"] = surface_space
+
     return SimulationSchema(
-        input_variables=dict(INPUT_VARIABLES),
-        output_variables=dict(OUTPUT_VARIABLES),
+        input_variables=input_variables,
+        output_variables=output_variables,
         input_field_spaces=input_field_spaces,
         output_field_spaces=output_field_spaces,
     )

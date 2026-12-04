@@ -15,13 +15,15 @@ from kompe.math import (
     content_fingerprint,
     get_array_module,
     identity_linear_map,
+    pointwise_component_map,
     relative_regularization,
     synchronize_linalg_result,
+    take_linear_map,
     vstack_linear_maps,
 )
 
 from pynamit.simulation.config import SimulationConfig
-from pynamit.simulation.electrodynamics import ionospheric_closure
+from pynamit.simulation.electrodynamics import induction, ionospheric_closure
 from pynamit.simulation.geometry import SimulationGeometry
 
 logger = logging.getLogger(__name__)
@@ -33,8 +35,10 @@ class ElectrodynamicResponse:
     Geometry and conductance are fixed for this response. Boundary
     forcing and winds are explicit arguments to its calculations;
     ``_TimeEvolution`` owns input selection and the evolving trajectory.
-    Poloidal and toroidal magnetic potentials remain private numerical
-    coordinates.
+    The poloidal magnetic potential is a private numerical coordinate.
+    With an Alfvén load, the toroidal magnetic potential is an explicit
+    independent state; otherwise the algebraic FAC closure eliminates
+    it.
 
     The tangential electric field uses the Helmholtz convention
     ``E = -grad(Phi) + rhat x grad(W)``; ``W`` is therefore the
@@ -57,6 +61,7 @@ class ElectrodynamicResponse:
         """Initialize the response model."""
         self.config = config
         self.geometry = geometry
+        self._electric_field_operators = {}
         self._toroidal_potential_solver = LeastSquaresSolver(
             method=config.least_squares_solver,
             tolerance=config.least_squares_tolerance,
@@ -123,7 +128,7 @@ class ElectrodynamicResponse:
             # is geometric. Otherwise only an explicitly reusable
             # preconditioner may survive a conductance change.
             shared = []
-            if geometry.interhemispheric_electric_field_difference_operator is None:
+            if geometry.interhemispheric_electric_field_residual_maps is None:
                 shared.extend(
                     (
                         "_toroidal_potential_problem",
@@ -133,7 +138,7 @@ class ElectrodynamicResponse:
                 )
             if (
                 config.reuse_preconditioner
-                or geometry.interhemispheric_electric_field_difference_operator is None
+                or geometry.interhemispheric_electric_field_residual_maps is None
             ):
                 shared.append("_toroidal_potential_preconditioner")
             # Transfer only already evaluated properties.
@@ -152,15 +157,8 @@ class ElectrodynamicResponse:
     @cached_property
     def Q_eff_to_E_coeffs_operator(self) -> LinearMap:
         """Linear map from effective-current coeffs to E coeffs."""
-        resistance_tensor = self.resistance_tensor_on_grid
-        xp = get_array_module(resistance_tensor)
         return self._prepare_repeated_E_operator(
-            ionospheric_closure.tangential_current_to_E_coeffs_operator(
-                self.geometry.helmholtz_analysis_operator,
-                xp.asarray(resistance_tensor),
-                self.geometry.horizontal_transform.helmholtz_synthesis_operator,
-            ),
-            compact_input=False,
+            self._project_source_E_operator("Q_eff"), compact_input=False
         )
 
     @cached_property
@@ -176,7 +174,14 @@ class ElectrodynamicResponse:
 
     @cached_property
     def resistance_tensor_on_grid(self) -> Any:
-        """Resistance tensor on the spatial grid."""
+        """Horizontal resistance tensor on the model grid."""
+        etaP, etaH = self._resistance_values(self.geometry.model_grid)
+        return ionospheric_closure.resistance_tensor_on_grid(
+            etaP, etaH, self.geometry.pedersen_geometry_tensor, self.geometry.hall_geometry_tensor
+        )
+
+    def _resistance_values(self, grid):
+        """Evaluate resistances from the stored conductance field."""
         if self.log_conductance_magnitude is None or self.log_hall_to_pedersen_ratio is None:
             raise RuntimeError(
                 "Resistance or conductance must be set before accessing "
@@ -188,33 +193,100 @@ class ElectrodynamicResponse:
         log_coordinate_coefficients = xp.stack(
             [xp.asarray(magnitude_coefficients), xp.asarray(ratio_coefficients)], axis=1
         )
-        conductance_synthesis = self._conductance_space.basis.scalar_evaluation_operator(
-            self.geometry.model_grid
-        )
+        conductance_synthesis = self._conductance_space.basis.scalar_evaluation_operator(grid)
         log_coordinates_on_grid = xp.asarray(
             conductance_synthesis.matmat(log_coordinate_coefficients)
         )
-        etaP, etaH = ionospheric_closure.resistance_from_log_conductance_coordinates(
+        return ionospheric_closure.resistance_from_log_conductance_coordinates(
             log_coordinates_on_grid[:, 0], log_coordinates_on_grid[:, 1]
         )
-        return ionospheric_closure.resistance_tensor_on_grid(
-            etaP, etaH, self.geometry.pedersen_geometry_tensor, self.geometry.hall_geometry_tensor
+
+    def _pointwise_E_operator(self, source, transform):
+        """Evaluate a source's full electric field before projection.
+
+        Current sources use R J; winds use -u x B. Stored electric
+        forcing supplies radial and horizontal fields independently.
+        Cache these fixed maps on the model and conjugate grids.
+        """
+        geometry = self.geometry
+        grid = transform.grid
+        key = (source, grid.signature)
+        if key not in self._electric_field_operators:
+            if source == "sheet_current":
+                etaP, etaH = self._resistance_values(grid)
+                resistance = ionospheric_closure.perpendicular_resistance_tensor(
+                    etaP, etaH, geometry.main_field.unit_vector(grid, geometry.RI)
+                )
+                operator = pointwise_component_map(resistance[:, 1:])
+            elif source == "u":
+                operator = (
+                    pointwise_component_map(
+                        ionospheric_closure.wind_to_vector_E_tensor(
+                            geometry.main_field.evaluate(grid, geometry.RI)
+                        )
+                    )
+                    @ transform.helmholtz_synthesis_operator
+                )
+            elif source == "E_neutral_wind":
+                horizontal = take_linear_map((3, grid.size), [1, 2], axis=0)
+                operator = horizontal.adjoint() @ transform.helmholtz_synthesis_operator
+            elif source == "E_neutral_wind_r":
+                radial = take_linear_map((3, grid.size), [0], axis=0)
+                operator = radial.adjoint() @ as_linear_map(
+                    geometry.radial_electric_field_basis.scalar_evaluation_operator(grid),
+                    output_shape=(1, grid.size),
+                )
+            else:
+                if source == "toroidal_potential":
+                    current = geometry.toroidal_potential_to_gridded_JS_operator(transform)
+                elif source == "induced_poloidal_potential":
+                    current = (
+                        geometry.induced_Br_to_gridded_JS_operator(transform)
+                        @ geometry.induced_poloidal_potential_to_Br_operator
+                    )
+                elif source == "boundary_Br":
+                    current = geometry.boundary_Br_to_gridded_JS_operator(transform)
+                elif source == "Q_eff":
+                    current = transform.helmholtz_synthesis_operator
+                else:
+                    raise ValueError(f"Unknown electric-field source {source!r}.")
+                operator = (
+                    None
+                    if current is None
+                    else self._pointwise_E_operator("sheet_current", transform) @ current
+                )
+            self._electric_field_operators[key] = operator
+        return self._electric_field_operators[key]
+
+    def _project_source_E_operator(self, source):
+        """Project only horizontal E for induction and output."""
+        geometry = self.geometry
+        pointwise = self._pointwise_E_operator(source, geometry.horizontal_transform)
+        if pointwise is None:
+            return None
+        return (
+            geometry.helmholtz_analysis_operator
+            @ take_linear_map((3, geometry.model_grid.size), [1, 2], axis=0)
+            @ pointwise
         )
 
-    def _sheet_current_source_to_E_coeffs_operator(self, source_to_JS: LinearMap) -> LinearMap:
-        """Map a magnetic source through derived sheet current to E."""
-        return ionospheric_closure.tangential_current_to_E_coeffs_operator(
-            self.geometry.helmholtz_analysis_operator, self.resistance_tensor_on_grid, source_to_JS
-        )
+    def _electric_constraint_operator(self, source):
+        """Map a source to its full pointwise field-line mismatch."""
+        residuals = self.geometry.interhemispheric_electric_field_residual_maps
+        if residuals is None:
+            return None
+        key = (source, "conjugate_residual")
+        if key not in self._electric_field_operators:
+            _, north, south = self.geometry.constraint_transforms
+            self._electric_field_operators[key] = residuals[0] @ self._pointwise_E_operator(
+                source, north
+            ) + residuals[1] @ self._pointwise_E_operator(source, south)
+        return self._electric_field_operators[key]
 
     @cached_property
     def induced_poloidal_potential_to_E_coeffs_operator(self) -> LinearMap:
         """Map private induced-potential coordinates to E."""
-        potential_to_sheet_current = (
-            self.geometry.induced_Br_to_gridded_JS_operator()
-            @ self.geometry.induced_poloidal_potential_to_Br_operator
-        )
-        return self._sheet_current_source_to_E_coeffs_operator(potential_to_sheet_current)
+        return self._project_source_E_operator("induced_poloidal_potential")
 
     @cached_property
     def induced_Br_to_E_coeffs_operator(self) -> LinearMap:
@@ -227,23 +299,18 @@ class ElectrodynamicResponse:
 
     @cached_property
     def toroidal_potential_to_E_coeffs_operator(self) -> LinearMap:
-        """Map private toroidal-potential coefficients to E."""
+        """Map toroidal magnetic-potential coefficients to E."""
         return self._prepare_repeated_E_operator(
-            self._sheet_current_source_to_E_coeffs_operator(
-                self.geometry.toroidal_potential_to_gridded_JS_operator()
-            ),
-            compact_input=False,
+            self._project_source_E_operator("toroidal_potential"), compact_input=False
         )
 
     @cached_property
     def boundary_Br_to_E_coeffs_operator(self) -> LinearMap | None:
         """Map prescribed outer-boundary Br to E coefficients."""
-        boundary_Br_to_JS = self.geometry.boundary_Br_to_gridded_JS_operator()
-        if boundary_Br_to_JS is None:
+        operator = self._project_source_E_operator("boundary_Br")
+        if operator is None:
             return None
-        return self._prepare_repeated_E_operator(
-            self._sheet_current_source_to_E_coeffs_operator(boundary_Br_to_JS), compact_input=True
-        )
+        return self._prepare_repeated_E_operator(operator, compact_input=True)
 
     def _prepare_repeated_E_operator(self, op: LinearMap, *, compact_input: bool) -> LinearMap:
         """Use an explicit array when it reduces repeated work."""
@@ -256,17 +323,14 @@ class ElectrodynamicResponse:
     @cached_property
     def _interhemispheric_electric_field_constraint(self) -> LinearMap | None:
         """Linear map enforcing the E-field low-latitude constraint."""
-        outer_map = self.geometry.interhemispheric_electric_field_difference_operator
-        if outer_map is not None:
-            return outer_map @ self.toroidal_potential_to_E_coeffs_operator
-        return None
+        return self._electric_constraint_operator("toroidal_potential")
 
     # ----- Solver Setup and Execution -----
     @cached_property
     def _toroidal_potential_problem(self) -> LeastSquaresProblem:
         """Return the toroidal-potential least-squares problem."""
         logger.info("Defining new toroidal-potential least-squares problem.")
-        # Boundary radial current must match the prescribed field.
+        # Fit cap currents and homogeneous low-latitude continuity.
         operators = [
             self.geometry.radial_current_constraint_operator
             @ self.geometry.toroidal_potential_to_boundary_jr_operator
@@ -316,32 +380,6 @@ class ElectrodynamicResponse:
             preconditioner=self._toroidal_potential_preconditioner,
         )
 
-    def _toroidal_potential_rhs_entries(
-        self, boundary_jr_coeffs: Any | None, driving_E: Any
-    ) -> list[Any | None] | None:
-        """Assemble the physical right-hand sides for one solve."""
-        problem = self._toroidal_potential_problem
-        rhs_entries = [None] * len(problem.data_operators)
-        has_rhs = False
-
-        if boundary_jr_coeffs is not None:
-            rhs_entries[0] = self.geometry.radial_current_constraint_operator(boundary_jr_coeffs)
-            has_rhs = True
-
-        if (
-            self.config.enable_interhemispheric_coupling
-            and self._interhemispheric_electric_field_constraint is not None
-        ):
-            electric_field_difference = (
-                self.geometry.interhemispheric_electric_field_difference_operator(driving_E)
-            )
-            rhs_entries[1] = (
-                -self.config.interhemispheric_electric_field_weight * electric_field_difference
-            )
-            has_rhs = True
-
-        return rhs_entries if has_rhs else None
-
     # ----- Response Operators -----
 
     @cached_property
@@ -349,7 +387,7 @@ class ElectrodynamicResponse:
         """Map boundary current to the private toroidal potential."""
         logger.info("Building dense boundary-jr to toroidal-potential response matrix.")
         problem = self._toroidal_potential_problem
-        radial_current_array = self.geometry.radial_current_constraint_operator.to_array()
+        radial_current_array = self.geometry.prescribed_radial_current_operator.to_array()
         xp = get_array_module(radial_current_array)
         radial_current_rhs = xp.asarray(radial_current_array).reshape(
             problem.data_operators[0].output_shape + (-1,)
@@ -363,51 +401,21 @@ class ElectrodynamicResponse:
             output_shape=(self.geometry.horizontal_basis.coefficient_count,),
         )
 
-    @cached_property
-    def driving_E_to_toroidal_potential_operator(self) -> LinearMap | None:
-        """Map driving E to the private toroidal potential."""
-        if (
-            not self.config.enable_interhemispheric_coupling
-            or self._interhemispheric_electric_field_constraint is None
-        ):
+    def _source_to_toroidal_potential_operator(self, source):
+        """Compile a source's toroidal response from full-E mismatch."""
+        constraint = self._electric_constraint_operator(source)
+        if constraint is None:
             return None
-        logger.info("Building dense driving-E-to-toroidal-potential response matrix.")
-        n = self.geometry.horizontal_basis.coefficient_count
-        problem = self._toroidal_potential_problem
-        electric_field_rhs = (
-            -self.geometry.interhemispheric_electric_field_difference_array.reshape(
-                problem.data_operators[1].output_shape + (2 * n,)
+        key = (source, "toroidal_response")
+        if key not in self._electric_field_operators:
+            rhs = [None] * len(self._toroidal_potential_problem.data_operators)
+            rhs[1] = -self.config.interhemispheric_electric_field_weight * constraint.to_array()
+            self._electric_field_operators[key] = as_linear_map(
+                self._toroidal_potential_response_solver(rhs),
+                input_shape=constraint.input_shape,
+                output_shape=(self.geometry.horizontal_basis.coefficient_count,),
             )
-        )
-        electric_field_rhs *= self.config.interhemispheric_electric_field_weight
-        rhs_entries = [None] * len(problem.data_operators)
-        rhs_entries[1] = electric_field_rhs
-        response = self._toroidal_potential_response_solver(rhs_entries)
-        return as_linear_map(
-            response,
-            input_shape=(2, self.geometry.horizontal_basis.coefficient_count),
-            output_shape=(self.geometry.horizontal_basis.coefficient_count,),
-        )
-
-    @cached_property
-    def driving_E_to_total_E_operator(self) -> LinearMap:
-        """Map driving E to total model E."""
-        identity = identity_linear_map((2, self.geometry.horizontal_basis.coefficient_count))
-        if (
-            not self.config.enable_interhemispheric_coupling
-            or self._interhemispheric_electric_field_constraint is None
-        ):
-            return identity
-        driving_E_to_toroidal = self.driving_E_to_toroidal_potential_operator
-        return identity + self.toroidal_potential_to_E_coeffs_operator @ driving_E_to_toroidal
-
-    @cached_property
-    def driving_E_to_W_operator(self) -> LinearMap:
-        """Map driving-E coefficients to total ``W`` coefficients."""
-        return (
-            self.geometry.helmholtz_divergence_free_potential_operator
-            @ self.driving_E_to_total_E_operator
-        )
+        return self._electric_field_operators[key]
 
     @cached_property
     def _induced_poloidal_potential_response_operators(self):
@@ -421,24 +429,10 @@ class ElectrodynamicResponse:
         source_to_driving_E = self.induced_poloidal_potential_to_E_coeffs_operator
         total_E_from_source = source_to_driving_E
         boundary_jr_from_source = None
-        if (
-            self.config.enable_interhemispheric_coupling
-            and self._interhemispheric_electric_field_constraint is not None
-        ):
-            problem = self._toroidal_potential_problem
-            electric_field_rhs_operator = (
-                -self.config.interhemispheric_electric_field_weight
-                * self.geometry.interhemispheric_electric_field_difference_operator
-                @ source_to_driving_E
-            )
-            electric_field_rhs = electric_field_rhs_operator.to_array()
-            rhs_entries = [None] * len(problem.data_operators)
-            rhs_entries[1] = electric_field_rhs
-            toroidal_potential_from_source = as_linear_map(
-                self._toroidal_potential_response_solver(rhs_entries),
-                input_shape=source_to_driving_E.input_shape,
-                output_shape=(self.geometry.horizontal_basis.coefficient_count,),
-            )
+        toroidal_potential_from_source = self._source_to_toroidal_potential_operator(
+            "induced_poloidal_potential"
+        )
+        if toroidal_potential_from_source is not None:
             total_E_from_source = (
                 source_to_driving_E
                 + self.toroidal_potential_to_E_coeffs_operator @ toroidal_potential_from_source
@@ -468,25 +462,24 @@ class ElectrodynamicResponse:
             @ self.geometry.induced_Br_to_poloidal_potential_operator
         )
 
-    def _solve_toroidal_potential(self, boundary_jr_coeffs: Any | None, driving_E: Any) -> Any:
-        """Solve the private toroidal-potential response."""
-        xp = get_array_module(boundary_jr_coeffs, driving_E)
-        boundary_jr_coeffs = None if boundary_jr_coeffs is None else xp.asarray(boundary_jr_coeffs)
-        driving_E = xp.asarray(driving_E)
-        rhs_entries = self._toroidal_potential_rhs_entries(boundary_jr_coeffs, driving_E)
-        if rhs_entries is None:
-            return xp.zeros(driving_E.shape[1:], dtype=driving_E.dtype)
-
-        return self._toroidal_potential_response_solver(rhs_entries)
-
     # ----- Response Calculation -----
 
     def _solve_electric_closure(
-        self, driving_E: Any, boundary_jr_coeffs: Any | None
+        self, driving_E: Any, boundary_jr_coeffs: Any | None, driving_residual: Any | None
     ) -> tuple[Any, Any]:
-        """Complete E and return the resulting boundary current."""
+        """Fit cap current and full-E matching, then project total E."""
+        xp = get_array_module(driving_E, boundary_jr_coeffs, driving_residual)
         driving_E = self.geometry.horizontal_basis.project_helmholtz_mean_free(driving_E)
-        toroidal_potential = self._solve_toroidal_potential(boundary_jr_coeffs, driving_E)
+        rhs = [None] * len(self._toroidal_potential_problem.data_operators)
+        if boundary_jr_coeffs is not None:
+            rhs[0] = self.geometry.prescribed_radial_current_operator(boundary_jr_coeffs)
+        if driving_residual is not None:
+            rhs[1] = -self.config.interhemispheric_electric_field_weight * driving_residual
+        toroidal_potential = (
+            xp.zeros(driving_E.shape[1:], dtype=driving_E.dtype)
+            if all(value is None for value in rhs)
+            else self._toroidal_potential_response_solver(rhs)
+        )
         E_from_toroidal_potential = self.toroidal_potential_to_E_coeffs_operator(
             toroidal_potential
         )
@@ -501,30 +494,59 @@ class ElectrodynamicResponse:
         )
 
     def solve_noninductive_response(
-        self, *, u=None, Q_eff=None, E_neutral_wind=None, boundary_Br=None, boundary_jr=None
+        self,
+        *,
+        u=None,
+        Q_eff=None,
+        E_neutral_wind=None,
+        E_neutral_wind_r=None,
+        boundary_Br=None,
+        boundary_jr=None,
+        incoming_alfven_voltage=None,
     ) -> tuple[Any, Any]:
         """Solve forcing in the simulation's coefficient spaces.
 
         Tangential arrays contain two Helmholtz coefficient blocks.
-        Boundary Br uses poloidal SH coefficients; all other forcing
-        uses the horizontal basis. Input preparation owns projection
-        into these spaces. Trailing batch axes describe independent
+        Boundary Br uses poloidal SH coefficients. Neutral electric
+        forcing requires both horizontal Helmholtz coefficients and
+        radial scalar coefficients in
+        ``geometry.radial_electric_field_basis``. Other forcing uses the
+        horizontal basis. Preparation owns projection into these spaces.
+        Trailing batch axes describe independent
         forcing cases sharing this conductance response. Batch axes
         broadcast; scientific coefficient axes must match exactly.
         """
         E_shape = (2, self.geometry.horizontal_basis.coefficient_count)
-        xp = get_array_module(u, Q_eff, E_neutral_wind, boundary_Br, boundary_jr)
+        if (E_neutral_wind is None) != (E_neutral_wind_r is None):
+            raise ValueError(
+                "E_neutral_wind requires horizontal and radial coefficients together."
+            )
+        if incoming_alfven_voltage is not None and self.config.alfven_speed is None:
+            raise ValueError("Incoming Alfvén voltage requires a dynamic FAC boundary.")
+        xp = get_array_module(
+            u,
+            Q_eff,
+            E_neutral_wind,
+            E_neutral_wind_r,
+            boundary_Br,
+            boundary_jr,
+            incoming_alfven_voltage,
+        )
         sources = dict(
             u=u,
             Q_eff=Q_eff,
             E_neutral_wind=E_neutral_wind,
+            E_neutral_wind_r=E_neutral_wind_r,
             boundary_Br=boundary_Br,
             boundary_jr=boundary_jr,
+            incoming_alfven_voltage=incoming_alfven_voltage,
         )
         shapes = {name: E_shape for name in ("u", "Q_eff", "E_neutral_wind")}
         shapes.update(
+            E_neutral_wind_r=(self.geometry.radial_electric_field_basis.coefficient_count,),
             boundary_Br=(self.geometry.poloidal_basis.coefficient_count,),
             boundary_jr=(self.geometry.horizontal_basis.coefficient_count,),
+            incoming_alfven_voltage=(self.geometry.horizontal_basis.coefficient_count,),
         )
         sources = {name: xp.asarray(value) for name, value in sources.items() if value is not None}
         for name, value in sources.items():
@@ -551,13 +573,50 @@ class ElectrodynamicResponse:
             driving_E += self.boundary_Br_to_E_coeffs_operator(sources["boundary_Br"])
         if Q_eff is not None:
             driving_E += self.Q_eff_to_E_coeffs_operator(sources["Q_eff"])
+        if self.config.alfven_speed is not None:
+            if boundary_jr is not None:
+                raise ValueError("Alfvén-loaded FAC is an evolving state, not prescribed input.")
+            # Do not eliminate FAC using the old instantaneous solve.
+            # Its contribution is added from the independent magnetic T.
+            return driving_E, xp.zeros(E_shape[1:] + batch_shape)
+        # Field-line matching acts on physical fields, not on the
+        # horizontal projection assembled for Faraday evolution above.
+        driving_residual = None
+        if self.geometry.interhemispheric_electric_field_residual_maps is not None:
+            for source, values in sources.items():
+                if source != "boundary_jr":
+                    residual = self._electric_constraint_operator(source)(values)
+                    driving_residual = (
+                        residual if driving_residual is None else driving_residual + residual
+                    )
+            if driving_residual is not None:
+                shape = self.geometry.interhemispheric_electric_field_residual_maps[0].output_shape
+                driving_residual = xp.broadcast_to(driving_residual, shape + batch_shape)
         boundary_jr = sources.get("boundary_jr")
         if boundary_jr is not None:
             boundary_jr = xp.broadcast_to(boundary_jr, shapes["boundary_jr"] + batch_shape)
-        return self._solve_electric_closure(driving_E, boundary_jr)
+        return self._solve_electric_closure(driving_E, boundary_jr, driving_residual)
 
-    def solve_induced_response(self, induced_Br: Any) -> tuple[Any, Any]:
-        """Evaluate the induced response shared by Faraday feedback."""
+    def solve_induced_response(
+        self, induced_Br: Any, *, toroidal_magnetic_potential=None
+    ) -> tuple[Any, Any]:
+        """Evaluate E and radial current from the magnetic state.
+
+        Dynamic FAC requires its independent toroidal magnetic state.
+        Otherwise the ordinary algebraic closure eliminates it.
+        """
+        if self.config.alfven_speed is not None:
+            if toroidal_magnetic_potential is None:
+                raise ValueError("Dynamic FAC output requires toroidal_magnetic_potential.")
+            return (
+                self.induced_Br_to_E_coeffs_operator(induced_Br)
+                + self.toroidal_potential_to_E_coeffs_operator(toroidal_magnetic_potential),
+                self.geometry.toroidal_potential_to_boundary_jr_operator(
+                    toroidal_magnetic_potential
+                ),
+            )
+        if toroidal_magnetic_potential is not None:
+            raise ValueError("A toroidal magnetic state requires dynamic FAC evolution.")
         potential = self.geometry.induced_Br_to_poloidal_potential_operator(induced_Br)
         E_operator, jr_operator = self._induced_poloidal_potential_response_operators
         E = E_operator(potential)
@@ -569,22 +628,39 @@ class ElectrodynamicResponse:
         )
         return E, boundary_jr
 
-    def output_coefficients(self, induced_Br, E_coeffs_noninductive, boundary_jr_noninductive):
+    def output_coefficients(
+        self,
+        induced_Br,
+        E_coeffs_noninductive,
+        boundary_jr_noninductive,
+        *,
+        toroidal_magnetic_potential=None,
+    ):
         """Combine induced and prescribed responses with batch axes."""
-        E_induced, jr_induced = self.solve_induced_response(induced_Br)
+        E_induced, jr_induced = self.solve_induced_response(
+            induced_Br, toroidal_magnetic_potential=toroidal_magnetic_potential
+        )
         Phi, W = self.geometry.horizontal_basis.project_helmholtz_mean_free(
             E_coeffs_noninductive + E_induced
         )
         # Both currents came from gauge-fixed toroidal potentials;
         # retain the Laplacian's range without projecting again.
-        return {
+        fields = {
             "induced_Br": induced_Br,
             "boundary_jr": boundary_jr_noninductive + jr_induced,
             "Phi": Phi,
             "W": W,
         }
+        if toroidal_magnetic_potential is not None:
+            fields["toroidal_magnetic_potential"] = toroidal_magnetic_potential
+        return fields
 
     # ----- Induction Operators -----
+
+    @cached_property
+    def radial_alfven_operators(self):
+        """Radial Br/FAC rates for this fixed sheet response."""
+        return induction.radial_alfven_evolution_operators(self, self.config.alfven_speed)
 
     @cached_property
     def induced_poloidal_potential_feedback_operator(self) -> LinearMap:
@@ -621,26 +697,48 @@ class ElectrodynamicResponse:
         include_Q_eff: bool = True,
         include_E_neutral_wind: bool = True,
     ) -> dict[str, LinearMap]:
-        """Return physical-source maps to total ``W`` coefficients."""
-        operators = {
-            "u": self.driving_E_to_W_operator @ self.geometry.u_coeffs_to_E_coeffs_operator,
-            "boundary_jr": (
-                self.geometry.helmholtz_divergence_free_potential_operator
+        """Return instantaneous source maps to total ``W`` coefficients.
+
+        The Alfvén model exposes toroidal_magnetic_potential instead of
+        prescribed boundary_jr. Incoming voltage changes its time
+        derivative, not the instantaneous sheet electric field.
+        """
+        W = self.geometry.helmholtz_divergence_free_potential_operator
+        basis = self.geometry.horizontal_basis
+        if not basis.mean_free:
+            # Match the output gauge without a dense surface projector.
+            mean = as_linear_map(basis.scalar_mean_weights[None, :])
+            constant = as_linear_map(basis.scalar_constant_coefficients[:, None])
+            W = (identity_linear_map((basis.coefficient_count,)) - constant @ mean) @ W
+        operators = {"induced_Br": self.induced_Br_to_W_operator}
+        if self.config.alfven_speed is None:
+            operators["boundary_jr"] = (
+                W
                 @ self.toroidal_potential_to_E_coeffs_operator
                 @ self.boundary_jr_to_toroidal_potential_operator
-            ),
-            "induced_Br": self.induced_Br_to_W_operator,
-        }
-
-        if include_boundary_Br and self.boundary_Br_to_E_coeffs_operator is not None:
-            operators["boundary_Br"] = (
-                self.driving_E_to_W_operator @ self.boundary_Br_to_E_coeffs_operator
             )
+        else:
+            operators["toroidal_magnetic_potential"] = (
+                W @ self.toroidal_potential_to_E_coeffs_operator
+            )
+        driving_maps = {"u": self.geometry.u_coeffs_to_E_coeffs_operator}
+        if include_boundary_Br and self.boundary_Br_to_E_coeffs_operator is not None:
+            driving_maps["boundary_Br"] = self.boundary_Br_to_E_coeffs_operator
         if include_Q_eff:
-            operators["Q_eff"] = self.driving_E_to_W_operator @ self.Q_eff_to_E_coeffs_operator
+            driving_maps["Q_eff"] = self.Q_eff_to_E_coeffs_operator
         if include_E_neutral_wind:
-            operators["E_neutral_wind"] = self.driving_E_to_W_operator
-
+            driving_maps["E_neutral_wind"] = identity_linear_map(
+                (2, self.geometry.horizontal_basis.coefficient_count)
+            )
+            driving_maps["E_neutral_wind_r"] = self._project_source_E_operator("E_neutral_wind_r")
+        for source, driving in driving_maps.items():
+            toroidal = self._source_to_toroidal_potential_operator(source)
+            total = (
+                driving
+                if toroidal is None
+                else driving + self.toroidal_potential_to_E_coeffs_operator @ toroidal
+            )
+            operators[source] = W @ total
         return operators
 
     def source_to_induced_Br_rate_operators(

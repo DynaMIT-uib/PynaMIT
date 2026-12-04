@@ -28,6 +28,17 @@ the evolving response. Omitting a directory keeps the workflow in memory;
 ``save(directory)`` enables persistence. Live and saved results have the
 same interface.
 
+Advanced scripts can consume evolution without collecting a history::
+
+    for times, outputs in simulation.iter_evolve_to_time(20.0, batch_size=32):
+        Br = outputs["dynamic"]["induced_Br"]  # coefficients, trailing time axis
+        # Compute diagnostics here using the array backend.
+
+This does not append to results or write files. Each yield leaves the live
+state at its last sample; closing the iterator leaves that checkpoint in place.
+``record_state()`` explicitly records it. The ordinary ``evolve_to_time``
+consumes the same numerical iterator and batches history updates and disk writes.
+
 ``pynamit.simulation`` is an implementation namespace, not a second set of
 workflow re-exports. This avoids loading the high-level simulation while result
 evaluation imports lower-level schema, geometry, or equation modules.
@@ -47,13 +58,13 @@ Ownership
      - Owns
      - Does not own
    * - ``SimulationConfig``
-     - Immutable physical and numerical choices; normalization
+     - Immutable physical assumptions and numerical experiment options
      - Operators, datasets, or solver state
    * - ``SimulationSchema``
      - Field spaces, units, and storage metadata
      - Numerical basis construction or file access
    * - ``SimulationGeometry``
-     - Bases, main field, and fixed MIT-specific spatial maps
+     - Coefficient bases, model grid, main field, and fixed MIT-specific spatial maps
      - Time-dependent forcing, experiment controls, or full saved settings
    * - ``InputPreparation``
      - Physical input conversion, projection, and input histories
@@ -62,11 +73,11 @@ Ownership
      - Fixed-conductance closure, constraint solve, and reusable maps
      - Forcing histories or evolving magnetic state
    * - ``Simulation``
-     - Live time and induced Br; explicit initial conditions and restoration
+     - Live time and magnetic states; explicit initial conditions and restoration
      - State implicitly reconstructed from editable output rows
    * - ``_TimeEvolution``
-     - Input intervals, reusable forcing response, sampling, and writes
-     - Generic integrator algorithms
+     - Input intervals, reusable forcing response, backend-native samples
+     - Result histories, disk writes, or generic integrator algorithms
    * - ``SimulationResults``
      - Prepared inputs together with output histories and restart artifacts
      - Live dynamic state or a second response model
@@ -86,6 +97,12 @@ the current constraints, and Faraday's law evolves induced radial magnetic
 field. Their functions live together by equation in
 ``simulation.electrodynamics``, while ``geometry.py`` and
 ``response.py`` own reusable state. See :doc:`numerical_model`.
+
+With an explicit radial Alfvén load, ribbon induction also evolves the
+toroidal magnetic potential instead of imposing FAC algebraically. This uses
+the same input scheduling, integrators, output and restart objects; no exterior
+fluid simulation is needed. The dipole/MAGE boundary closure remains separate
+unfinished work, not a radial substitution. See :doc:`boundary_response`.
 
 Package and dependency boundaries
 ---------------------------------
@@ -126,21 +143,30 @@ simulation. The GUI calls the same workflows as scripts.
 Composition and lifetime
 ------------------------
 
-``SimulationGeometry.from_bases`` accepts actual Kompe objects.
+``SimulationGeometry.from_bases(sh_basis, model_grid=grid, ...)`` accepts
+actual Kompe objects. The poloidal, horizontal, and conductance bases define
+coefficient spaces; ``model_grid`` independently defines the points and weights
+where physical coupling is evaluated. An SH simulation does not need a CS
+coefficient basis just to use a cubed-sphere sampling grid.
 ``InputPreparation.from_geometry`` and ``Simulation.from_geometry``
 reuse that geometry. ``Simulation.from_inputs`` shares compatible geometry,
 including materialized operators, while copying coefficient histories into an
 independent trajectory. Physical changes create fresh geometry caches;
 run-policy changes do not discard compatible spatial operators.
 
-Geometry retains only spatial construction settings. Time origin, integrator,
-and solver policy are supplied to the consuming preparation or simulation;
-``SimulationConfig.from_geometry`` combines them with the spatial defaults.
-In-memory equations use the actual bases. File-format restrictions are checked
-by ``SimulationConfig.validate_geometry_for_storage`` before any writes, not
-while defining the mathematical objects. The standard saved recipe describes
-Schmidt-normalized SH truncations and global CS bases; unsupported spaces fail
-explicitly at saving rather than reopening with different mathematics.
+Geometry retains physical spatial settings and actual objects. Time origin,
+integrator, and solver policy belong to the consuming preparation or simulation.
+``SimulationConfig`` contains no mirrored basis resolution or family. Omitted
+solver/remapping defaults are resolved against the actual horizontal basis at
+construction. The ordinary ``Simulation(Nmax=..., Mmax=..., Ncs=...)`` and
+``InputPreparation(...)`` convenience constructors remain available.
+
+Version-6 settings contain Kompe basis definitions, including SH normalization
+and mode selection/order, plus numeric model-grid coordinates and optional
+quadrature weights. Shared basis parents and aliases are restored together.
+Unsupported Python implementations fail at serialization, rather than silently
+being replaced. Version-4/5 archives have explicit readers; saving upgrades
+their settings.
 The horizontal basis must still provide the operations required by MIT,
 including a Laplacian within its coefficient space; an arbitrary selection of
 CS nodes need not define such a discretization.
@@ -184,8 +210,9 @@ from a series of hidden numerical heuristics.
 Configuration and extension
 ---------------------------
 
-``SimulationConfig`` normalizes physical-domain invariants, bases, solver
-policies, and persisted settings once, before constructing numerical state.
+``SimulationConfig`` normalizes physical-domain invariants and experiment
+policies before constructing numerical state. Bases validate their own parameters;
+geometry owns their role in the model, not a second resolution recipe.
 Use ``from_config`` for a normalized configuration or
 ``dataclasses.replace`` for a deliberate validated change. Constructor
 keywords remain explicit for IPython inspection; replacing them with nested

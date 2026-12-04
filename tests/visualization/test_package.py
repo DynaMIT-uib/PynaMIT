@@ -24,6 +24,7 @@ def test_package_entry_points_are_available():
     assert mage.ForcingSettings.__name__ == "ForcingSettings"
     assert callable(mage.prepare_forcing)
     assert callable(mage.prepare_inputs)
+    assert callable(mage.read_plasma_boundary)
 
 
 def test_optional_namespaces_advertise_only_the_common_api():
@@ -42,6 +43,7 @@ def test_optional_namespaces_advertise_only_the_common_api():
         "prepare_forcing",
         "prepare_inputs",
         "write_input_projection_diagnostics",
+        "read_plasma_boundary",
     }.issubset(dir(mage))
 
 

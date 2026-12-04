@@ -1,0 +1,398 @@
+Archived directory index, 2026-11-12 16:55 UTC
+=============================================
+
+This preserves the previous detailed status and preceding controls. It is
+not the current workflow or acceptance statement.
+
+IGRF validation experiment
+==========================
+
+**Experimental; full physical validation remains incomplete.** This is
+a fixed-2020, degree-13 IGRF benchmark, not a MAGE trajectory or another public
+``Simulation`` API. The formulation, assumptions, numerical results and
+acceptance limits are in ``docs/source/igrf_validation.rst``. Earlier
+development notes are preserved in ``DEVELOPMENT_HISTORY.rst``; they
+are not instructions to use every historical numerical path.
+
+Current calculation
+-------------------
+
+The completed correction targets **linear-algebra conditioning, not higher
+resolution or changed physics**. The dense upper work matrix produces
+negative quadratic work on a combination of saved iteration updates,
+despite the passive impedance. The sampled-factor control preserves
+positive work and avoids forming the ill-conditioned normal matrix.
+``joint-upper-factored-work-20261112`` has completed that factor with
+the unchanged physical rule: sampled work is positive ``0.0190000562``
+on the direction where the rounded matrix gives negative work. The
+direct homogeneous lower-work control also passes. The corrected solve
+has completed with direct homogeneous correction actions. Its final
+independent work residual is ``2.71869e-12``; the ``1e-13`` target is
+still unmet. Independent boundary/current/ribbon checks are running on
+that solve's exact state. They are not completed validation. The factor's analytic limits,
+physical load and cancellation tests pass (18 parametrized cases).
+The roughly 2.2-GB ``longitude-*.npy`` factor cache stays on disk but
+is excluded from Git; its input manifest, hashes, driver, saved states
+and diagnostic results remain visible. It is a regenerable operator,
+not a replacement for the validation evidence. Current factor and
+direct-correction drivers are archived in
+``passivity-factor-drivers-20261112T1455.tar.gz``.
+
+The same-rule association control agrees within ``1.72e-8`` on the
+weak directions. Its old wording "before Green integration" refers
+only to contracting coordinate maps before the raw Green field map,
+not to contracting quadrature-node sources. Source order 32 to 48 is a
+separate control: the sampled actual field changes by at most ``3.13e-7``
+relatively, versus up to ``0.00434`` for weak-direction fields. These
+selected-block results do not certify the whole upper operator. The
+factor fixes a confirmed rounding defect, but the current state's
+normalized action changes by only ``4.29e-15``. Whether it remedies
+the independent ribbons must be decided from the corrected solve.
+The final state's completed cap paths retain 1.367--1.763 mV defects
+with mixed changes, so the Gram fix alone is insufficient. The broader
+observer is still running.
+
+Additional completed controls narrow the error attribution:
+
+* ``upper-source-contraction-20261112`` contracts source amplitudes
+  before Green integration and agrees within ``2.60e-11`` on the
+  selected cap components. This is not a relative bound for the total
+  cancelling field.
+* ``current-inverse-paths-20261112`` compares lower source inversion
+  directly with Green fields: the maximum discrepancy is 0.007565 mV
+  at the solve's rule and 0.000641 mV at its finer control. The original
+  ribbon defects are much larger and predominantly upper-end errors
+  against the independent voltage reference.
+* ``upper-spline-control-20261112`` is a **failed, fixed-current
+  diagnostic**, not an adopted space. Its unsplit work rule does not
+  resolve its spline knots. The order-six knot-split control reduces
+  the maximum 32-interval error from 30.2 to 2.78 mV. Angle splines
+  give 2.04--3.07 mV, not a benchmark improvement. An order-ten work
+  control is running; no replacement is adopted.
+* ``upper-native-fixed-20261112`` solves the existing upper block to
+  roundoff with corrected currents held fixed. The residual falls
+  from ``9.31e-12`` to ``8.08e-16`` but changes the critical ribbons
+  by less than 2 nV. Tightening that block solve does not fix them.
+
+The representation-control drivers are preserved in
+``upper-representation-drivers-20261112T1627.tar.gz``. Failed trials
+remain evidence, not additional supported model paths.
+
+The focused factor/energy/work/dynamic-reader regression run passes
+544 tests. This overlaps the broader test run below.
+
+The current candidate is ``joint-factored-upper-solve-20261112.npz``.
+Its preceding comparison is ``joint-closed-upper-recycled-20261112.npz``.
+The following results describe that preceding comparison.
+Its 16,008-coordinate solve and independent final work audit are complete.
+The residual is ``1.35080e-11``, just above the ``1e-11`` target; this
+miss remains explicit. Same-state boundary power and reciprocity agree
+to about ``1e-14`` relatively. The independent boundary/current/ribbon
+observer is complete as ``joint-closed-upper-validation-20261112``;
+its source/path/iteration controls and omitted-upper-test checks have
+separate records. No matching dynamic trajectory has been computed.
+
+The four critical cap arcs retain 1.317--1.785 mV defects. Their completed
+fixed-state source/path controls change those values by at most
+``3.08e-10/8.24e-13 V``, respectively; integration is not the main
+cause on these paths. The last solve update changes one by 0.06222 mV,
+so iteration sensitivity is still reported separately. Independent
+retracing changes two cap arcs by 0.074 and 0.467 mV, and the other two
+by less than 0.001 mV; it does not remove their defects. The independent
+current comparison finds closed-patch errors of about 0.10--0.45%,
+well above its reference/quadrature changes. The completed fixed-space
+iteration control misses its ``1e-13`` target, stopping at ``1.05e-11``.
+Its independent cap ribbons change by at most 0.03061 mV and still fail
+closure. That control uses the old dense upper operator. Omitted-mode
+checks are complete: the
+largest individual added-SH moment is ``2.89e-9`` and a selected
+20-test dual norm is ``4.67e-9``, against ``4.83e-13`` for its gradient
+control. These are not whole-solution error bounds. None is a matched
+magnetic-energy/dynamic validation.
+The dynamic
+reader rejects both preconditioner-only matrices and explicitly
+steady-only interface trials; neither supplies a physical transient.
+
+The new full IGRF-focused regression run passes 1,693 tests. Sources
+for the geometry, current, iteration and test-norm controls are
+preserved in ``joint-controls-drivers-20261112T1408.tar.gz``. That
+archive also contains running/queued drivers; it does not imply their
+numerical checks have finished.
+
+Preceding controls
+~~~~~~~~~~~~~~~~~~
+
+The preceding candidate is ``cap-upper-refreshed-krylov-20261112.npz``.
+Its independent final work residual is ``3.96e-12`` relative to the
+drive. Its smaller-upper-space counterpart has residual ``5.81e-12``;
+both retain bounded-cap degree 16. The final physical re-evaluation
+agrees with the Krylov prediction to about ``2e-15`` relative to the
+same drive. This is a completed steady solve, not a validated dynamic
+history. ``cap-upper-corrected-comparison-20261112`` exports the exact
+checked states, both degree-12 parents and the preceding search states.
+The matched boundary/current/interface/ribbon observer is complete
+on that batch. Its 160 checks retain electric defects despite very
+accurate current conservation. The drivers are preserved in
+``observer-drivers-20261112T0928.tar.gz``.
+
+The degree-12 parent is ``upper-joint-work-corrected-20261112.npz``,
+with physical-work residual ``4.74e-12``. Its upper SH/order extension
+is 24/20 to 32/24; all FAC, sheet and lower-potential coordinates remain
+free. The degree-16 comparison retains that full coupled response.
+
+Independent seed/iterate/final ribbon probes are complete under
+``upper-joint-corrected-ribbons-20261112``. The critical cap defect
+decreases from 2.034 to 1.877 mV, but one cap and both closed probes
+worsen. The last solve update changes that cap defect by only
+0.0000453 mV. Separate omitted-test controls
+identify unresolved upper-potential and bounded-cap radial directions;
+they do not by themselves establish the full cause or convergence.
+
+The first cap degree-16 fixed-correction sequence did not converge.
+``cap-upper-balanced-20261112`` preserves the fixed-correction iterates
+and completed path preparations; its unfinished observers were stopped
+after the work residual began increasing. Those checkpoints are not
+lost, and ``checks_complete`` remains false. The matrix-update audit
+``cap-preconditioner-residual-20261112.json`` separates accurate LU
+updates from their inaccurate approximation to physical work.
+``cap-upper-minres-audit-20261112.json`` independently confirms affine
+residual reuse to about ``3e-15`` relative to the drive.
+``cap-upper-krylov-20261112.parts`` retains two further physical work
+evaluations. Slow improvement with the inherited matrix motivated the
+closed-current preconditioner refresh, not additional physical terms.
+The resumed calculation uses those saved states and the unchanged
+physical work; its residual normalization must not change when the
+preconditioner changes. The corresponding driver sources are preserved
+in ``solver-control-drivers-20261112T0858.tar.gz``.
+The completed resumed record is ``cap-upper-refreshed-krylov-20261112``.
+Its saved preconditioner-action control improves the first four update
+errors by factors 89--603. The work evaluator's gradient reuse passed
+the independent fine-rule control before this resumed solve began.
+Completed numerical-control reports retain their executed driver and
+input hashes. An in-progress ``.parts`` directory is not an accepted
+state or a dynamic validation. The new steady boundary-power check
+``cap-upper-corrected-power-20261112.json`` closes below ``4e-15`` of
+total dissipation, including the lower current/potential cross terms.
+This does not supply the missing magnetic energy or validate dynamics.
+
+``cap-upper-corrected-arcs-20261112`` reports mixed spatial behavior:
+the critical cap defect decreases to 1.342 mV, but its other leg
+increases to 1.976 mV. The independent-current comparison additionally
+shows that reference radial refinement materially changes cap currents,
+even though reference voltages were much more stable. Keep those two
+observables' uncertainty budgets separate. The radial K128 reference
+is complete: wide cap currents change by about 0.002 A from K64,
+and cap endpoint voltage errors by at most 10.34 microvolts. Narrow
+near-interface currents remain more reference-sensitive. The
+omitted-upper-test check is complete and identifies
+added harmonic and longitude directions, with a separate scalar-gradient
+control. Neither is a new magnetic trajectory or full validation.
+
+The reused electric Hodge fields now locate the closed gradient
+mismatch immediately outside the retained degree-19/order-32 FAC
+space, particularly degrees 20--22 and order 33. See
+``cap-upper-corrected-mapping-spectrum-20261112`` and the independent
+direct-field decomposition ``cap-upper-corrected-electric-hodge-20261112``.
+The new ``closed-p24-m36-extension-20261112.parts`` contains an exact
+nested current extension and both Hall work directions. Its coupled
+solve is complete, with final independent work residual ``1.0900e-11``,
+just above the declared ``1e-11`` target. Its direct-field validation
+is complete in ``closed-p24-m36-validation-20261112``. The critical
+closed ribbon improves from 0.24538 to -0.01395 mV; the largest closed
+edge defect becomes 0.04492 mV. Improvement is not uniform: some edges
+worsen, cap ribbons remain as large as 1.84319 mV, and the largest
+interface-crossing loop grows from 0.02309 to 0.05010 mV. Current
+continuity and same-state steady boundary power pass their independent
+checks, but neither implies dynamic magnetic-energy acceptance.
+The seed control independently matches the added work to endpoint
+voltage moments, while preserving every old equation.
+It is not yet an accepted physical equilibrium. Raw current storage degree 24 is not the
+old physical cutoff; the initial diagnostic that confused these is
+explicitly retained under ``storage-cutoff-rejected`` and superseded.
+The historical voltage-band summary's fixed longitude cutoff 28 was
+also removed; tests now require it to report high orders and count
+Nyquist power correctly. No physical state was altered by that repair.
+
+``upper-nested-space-control-20261112`` records a passing complete
+SH36/order32 extension. SH38 and SH40 fail the unchanged unit-gradient reconstruction
+check because of nearly overlapping coordinates. The failed scaling,
+pivoting and quadrature controls are retained, not hidden by a relaxed
+threshold or mode deletion. Also note that ``numpy.longdouble`` on this
+runtime has float64 precision: preceding arithmetic-order controls are
+not higher-precision checks.
+
+The upper work preparation exposed radial underintegration at order
+48. Independent controls separate it from longitude resolution and
+show order 96 agreeing with 128 on the most sensitive tested physical
+potential fields. ``joint-upper-complete-q96-20261112`` contains
+the completed entire upper form, including current and cross terms,
+at order 96. The joint closed/upper continuation is complete as
+``joint-closed-upper-recycled-20261112``. It reuses seven verified
+physical lower-work evaluations, replacing their upper action and
+drive exactly, before new corrections and an independent final audit.
+That audit gives ``1.35080e-11`` versus a target of ``1e-11``; the
+missed target remains explicit. The same-state power and reciprocity
+checks are complete, as are the full boundary/current/ribbon observers
+and separate source/path/omitted-test controls summarized above.
+The brief earlier ``joint-closed-upper-work-corrected-20261112.parts``
+was interrupted during its first evaluation and retains only a seed;
+do not treat it as a completed solve. The original
+SH36 order-48 border remains diagnostic evidence only. Neither a small
+work residual nor the earlier steady-power balance validates a future
+dynamic history or its complete magnetic energy.
+
+Use ``docs/source/igrf_validation.rst`` for current numerical results,
+scope and acceptance gates. The former chronological status section is
+preserved in ``docs/source/igrf_validation_history.rst``, under the
+2026-11-12 record. Earlier checkpoints remain evidence only for their
+own physical fields and state hashes.
+
+Ordinary sequence: prepare nested fields/work, continue the corrected
+state using the matrix only as a preconditioner, re-evaluate physical
+work, and observe that exact state independently. Only after steady
+closure should matched magnetic-energy and dynamic checks proceed.
+No old trajectory or energy acceptance is inherited.
+
+Where to work
+-------------
+
+* ``experiments/igrf`` owns reusable experimental field, boundary and
+  energy calculations; ``scripts/tools/check_igrf_*.py`` contains the
+  underlying geometry/source checks. This directory owns the recorded
+  validation experiments and their resumable drivers.
+* ``closed_potential_refinement.py`` adds exact nested potential
+  directions, retains both Hall work directions, and re-solves all
+  unknowns. ``potential_refinement.py`` constructs the scalar spaces.
+* ``coordinated_steady_check.py`` crosses FAC and potential resolution
+  in one coupled form, with direct boundary, current and ribbon checks.
+  With ``--work-audit``, each retained equation is independently
+  re-evaluated on the audit's lower rule and cached upper form; the
+  inherited matrix is only a preconditioner. Physical evaluations are
+  batched across all subspaces and checkpointed before each update.
+  New checkpoints also retain the electric Hodge fields, lower power
+  and integrated sources already computed by that evaluation. Modal
+  attribution can reuse them rather than repeat expensive work; older
+  work-only checkpoints are preserved without inventing those fields.
+  This separates spatial refinement from inherited work-integration
+  error without changing any boundary law or fitting a ribbon.
+  ``--closed-longitudes`` additionally crosses closed-current Fourier
+  support with FAC degree and potential knots; it does not silently
+  hold longitude fixed in a claimed joint current refinement.
+* ``steady_patch_checks.py`` and ``steady_ribbon_checks.py`` observe a
+  saved state independently through physical Green fields. Keep the
+  diagnostic path sizes fixed while refining the numerical spaces.
+  ``upper_closure_check.py`` additionally varies upper work quadrature.
+  With no ``--cases``, it leaves the saved state unchanged; an explicit
+  ``--norm-reference`` can supply a matching matrix for norms and
+  assembly comparison only, never a replacement physical solve.
+  ``steady_validation.py`` combines the matched parent/final-state
+  path checks with final-audit Hodge fields and boundary power. It
+  requires the producer's exact nested transfer and explicitly named
+  upper operator. A missed work-iteration target remains visible even
+  when the independent physical observations finish.
+* ``interface_current_refinement.py`` assembles either an enlarged
+  interface Fourier band or bounded-cap radial family, retaining every
+  old physical coordinate. ``cap_upper_check.py`` reuses that one border
+  to cross cap degree and upper-potential support. It embeds both
+  corrected parents exactly, checks their physical-work identity,
+  and re-evaluates every retained equation in both coupled solves.
+  Its boundary/current/ribbon observers share the same saved state
+  batch. No prior magnetic-energy or dynamic acceptance is transferred.
+* ``steady_current_comparison.py`` compares transported FAC integrals
+  with the independent steady voltage/current solve. It reads either
+  matching saved steady states, a coordinated report, or its completed
+  state checkpoint with verified preparation inputs. ``--cell-reference``
+  reuses independent finite-cell currents without re-solving the reference.
+  Keep
+  its original narrow interface patches separate from the wider ribbon
+  patches; both reference resolution and perimeter quadrature are
+  reported. Neither automatic current continuity nor imposed electric
+  mapping is treated as independent physical acceptance.
+* ``closed_current_approximation.py`` separates approximation capacity
+  from the currents selected by the magnetic equilibrium. It fits
+  independent voltage-reference cell currents with polynomial and
+  logarithmic FACs, and tests different held-out patches. The fit is
+  never substituted into a physical state. Keep endpoint disagreement,
+  reference sensitivity, integration accuracy and held-out failures
+  visible; the interior band does not validate the separating sheet.
+* ``steady_closed_log_control.py`` is a diagnostic subspace screen,
+  not the current model. It omits only closed logarithmic coordinates
+  and reports the omitted work. It did not improve the wider current
+  diagnostics and does not justify deleting that physical family.
+* ``sheet_source_work.py`` checks lower work by source reciprocity;
+  its ``lower_cross_work`` also assembles new current and potential
+  directions with the same three-component law and both Hall signs.
+  ``circuit_sheet_work.py`` reconstructs the physical sheet current
+  before applying its load law. Neither substitutes an old state.
+  ``closed_gradient_work.py`` independently tests this reconstructed
+  current against prescribed conjugate gradients. It separates CF
+  source-inversion error from tied/free DF work and retains the source
+  mean contribution. Its compact closed tests do not certify the cap
+  or interface traces, nor Faraday for the solved electric field.
+* ``local_curl_check.py`` tests compact bulk Faraday moments directly
+  from the load field. ``steady_closure_check.py`` separates gradient
+  mapping error, circulating fields and reconstruction uncertainty;
+  ``--work-reports`` reuses verified electric Hodge arrays.
+  It also accepts a completed work-refinement report directly and
+  verifies the final checkpoint against the observed state's hash.
+* ``closed_work_response.py`` propagates independently measured work
+  discrepancies through the coupled operator and observes their
+  physical ribbon response. It is a sensitivity calculation, not a
+  replacement equilibrium or a correction fitted to the ribbon.
+  Upper-closure reports supply consecutive quadrature differences,
+  rather than assuming the inherited matrix is erroneous. For a state
+  without a matrix, ``--preconditioner`` identifies an approximate
+  response operator in exactly the same physical coordinates.
+  Complete-work reports propagate the unfinished physical residual,
+  separating iteration uncertainty from spatial approximation error.
+* ``steady_work_refinement.py`` re-solves those audited rows and
+  re-evaluates the physical work after every update. A partial audit
+  yields a mixed-quadrature control. A complete-work audit plus an
+  explicit ``--preconditioner`` instead replaces every physical row;
+  its fixed upper impedance block is assembled once and reused.
+  Neither mode saves the old matrix as though it were the new operator.
+* ``steady_work.py`` and ``manufactured_steady.py`` provide small,
+  complete-assembly controls and physical manufactured forcing. They
+  distinguish assembly accuracy from finite-space approximation.
+  ``steady_work.py --steady ... --state-only`` evaluates every lower
+  and upper work row of one state, without constructing an entire new
+  matrix or assuming it is attached to that state's archive.
+  The state audit now saves the fixed upper block for reuse by
+  ``steady_work_refinement.py``. ``--workers`` parallelizes independent
+  upper longitudes in bounded batches, preserving summation order;
+  it does not enable concurrent native BLAS threads.
+
+Field exports retain ``closed_log_steady_lifting``: despite its name,
+this flag selects a tied physical potential, not a solved equilibrium.
+After the balanced run finished, source reconstruction and its work
+adjoint were corrected to honor ``False`` as well as ``True``. The
+completed run used ``True``; its numerical branch is unchanged. Tests
+now independently require zero tied DF fields/work for unpaired logs.
+The earlier ``regional-closed-m28-magnetic-fields-l96.npz`` export
+omitted that flag. Its already computed paired-potential energies are
+unchanged, but the old export alone must not be used to infer an
+unpaired boundary field. Fresh exports preserve the flag; archived
+evidence is not silently rewritten. The current steady runs read their
+original physical-state archives and are unaffected by this export fix.
+
+Evidence and execution
+----------------------
+
+Each completed calculation file has a JSON companion with its state
+hash, geometry, numerical controls and scope. ``.parts`` directories
+are resumable preparations, not automatically completed results.
+Do not overwrite or silently repurpose them. Old energy checks do
+not validate a new state or trajectory.
+
+Run these CPU experiments with ``OPENBLAS_NUM_THREADS=1``,
+``OMP_NUM_THREADS=1`` and ``VECLIB_MAXIMUM_THREADS=1``. Parallelism is
+at independent physical paths; native concurrent BLAS corruption was
+separately reproduced and must not be reintroduced. Add the repository,
+``src`` and the matching Kompe source to ``PYTHONPATH``.
+
+The current work targets steady Faraday and mapping first. At steady
+state, both zero surface circulation and equal oriented field-line
+endpoint voltages follow from Faraday and ``E.B0=0``; no displacement
+current or time differencing is involved. Dynamic acceptance additionally
+requires magnetic energy, both boundary powers, volume/interface
+checks and ribbon flux rates on the same re-solved trajectory.

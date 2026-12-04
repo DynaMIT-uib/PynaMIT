@@ -13,15 +13,10 @@ from pynamit.simulation.geometry import SimulationGeometry
 from pynamit.simulation.schema import INPUT_VARIABLES, build_simulation_schema
 
 
-def _geometry_and_schema(config):
-    geometry = SimulationGeometry.from_config(config)
+def _geometry_and_schema(config=None, **spatial_options):
+    config = SimulationConfig() if config is None else config
+    geometry = SimulationGeometry.from_config(config, Nmax=3, Mmax=2, Ncs=4, **spatial_options)
     return geometry, build_simulation_schema(geometry, config)
-
-
-def _settings(**attrs):
-    defaults = {"Nmax": 3, "Mmax": 2, "Ncs": 4}
-    defaults.update(attrs)
-    return SimulationConfig(**defaults)
 
 
 def test_horizontal_basis_kind_is_simulation_policy():
@@ -63,7 +58,7 @@ def test_remapping_settings_require_model_nodes_in_cs_mode():
 
 def test_sh_schema_uses_mean_free_sh_inputs_and_outputs():
     """SH mode keeps the established mean-free SH storage choices."""
-    geometry, schema = _geometry_and_schema(_settings())
+    geometry, schema = _geometry_and_schema()
 
     assert geometry.horizontal_basis is geometry.poloidal_basis
     assert geometry.solid_harmonics.basis is geometry.horizontal_basis
@@ -71,7 +66,7 @@ def test_sh_schema_uses_mean_free_sh_inputs_and_outputs():
     assert schema.input_field_spaces["boundary_Br"].basis is geometry.poloidal_basis
     assert schema.input_field_spaces["u"].basis is geometry.poloidal_basis
     assert schema.input_field_spaces["Q_eff"].basis is geometry.poloidal_basis
-    assert schema.input_field_spaces["conductance"].basis is geometry.sh_basis
+    assert schema.input_field_spaces["conductance"].basis is geometry.conductance_basis
     assert all(
         space.basis is geometry.horizontal_basis
         for space in schema.output_field_spaces["dynamic"].values()
@@ -90,21 +85,24 @@ def test_sh_schema_uses_mean_free_sh_inputs_and_outputs():
 
 def test_cs_schema_separates_poloidal_and_surface_output_spaces():
     """Keep radial magnetic quantities in mean-free SH space."""
-    geometry, schema = _geometry_and_schema(_settings(horizontal_basis_kind="cs"))
+    geometry, schema = _geometry_and_schema(horizontal_basis_kind="cs")
 
-    assert geometry.horizontal_basis is geometry.cs_basis
+    assert geometry.horizontal_basis.kind == "CS"
     assert geometry.solid_harmonics.basis is geometry.poloidal_basis
     assert schema.input_field_spaces["boundary_Br"].basis is geometry.poloidal_basis
+    series = schema.create_input_series(time_origin="2020-01-01")
     assert all(
-        space.basis is geometry.cs_basis
-        for key, space in schema.input_field_spaces.items()
+        series.get_field_space(key, variable).basis is geometry.horizontal_basis
+        for key, variables in schema.input_variables.items()
+        for variable in variables
         if key != "boundary_Br"
     )
 
     output_spaces = schema.output_field_spaces["dynamic"]
     assert output_spaces["induced_Br"].basis is geometry.poloidal_basis
     assert all(
-        output_spaces[name].basis is geometry.cs_basis for name in ("boundary_jr", "Phi", "W")
+        output_spaces[name].basis is geometry.horizontal_basis
+        for name in ("boundary_jr", "Phi", "W")
     )
     assert output_spaces["induced_Br"].mean_free
     assert not output_spaces["boundary_jr"].mean_free
@@ -115,34 +113,34 @@ def test_cs_schema_separates_poloidal_and_surface_output_spaces():
 def test_remapping_does_not_change_coefficient_spaces():
     """Remapping leaves coefficient spaces fixed."""
     geometry, schema = _geometry_and_schema(
-        _settings(
+        SimulationConfig(
             boundary_jr_remapping="CS",
             boundary_Br_remapping="CS",
-            conductance_basis="CS",
             u_remapping="CS",
             Q_eff_remapping="CS",
             E_neutral_wind_remapping="CS",
-        )
+        ),
+        conductance_basis="CS",
     )
 
     assert schema.input_field_spaces["boundary_jr"].basis is geometry.poloidal_basis
-    assert schema.input_field_spaces["conductance"].basis is geometry.cs_basis
+    assert schema.input_field_spaces["conductance"].basis is geometry.conductance_basis
 
 
 def test_sh_schema_can_store_conductance_on_cs_grid():
     """CS conductance storage keeps the SH horizontal basis."""
-    geometry, schema = _geometry_and_schema(_settings(conductance_basis="CS"))
+    geometry, schema = _geometry_and_schema(conductance_basis="CS")
 
     assert geometry.horizontal_basis is geometry.poloidal_basis
-    assert schema.input_field_spaces["conductance"].basis is geometry.cs_basis
+    assert schema.input_field_spaces["conductance"].basis is geometry.conductance_basis
     assert not schema.input_field_spaces["conductance"].mean_free
 
 
 @pytest.mark.parametrize("horizontal_basis_kind", ["SH", "CS"])
 def test_schema_creates_independent_input_series_with_physical_metadata(horizontal_basis_kind):
     """Input streams keep their units and UTC origin in either basis."""
-    config = _settings(horizontal_basis_kind=horizontal_basis_kind)
-    geometry, schema = _geometry_and_schema(config)
+    config = SimulationConfig()
+    geometry, schema = _geometry_and_schema(config, horizontal_basis_kind=horizontal_basis_kind)
     series = schema.create_input_series(time_origin=config.t0)
     other = schema.create_input_series(time_origin=config.t0)
     expected_units = {
@@ -155,8 +153,10 @@ def test_schema_creates_independent_input_series_with_physical_metadata(horizont
     }
 
     for key, units in expected_units.items():
-        space = schema.input_field_spaces[key]
-        data = {name: np.zeros(space.shape) for name in schema.input_variables[key]}
+        data = {
+            name: np.zeros(series.get_field_space(key, name).shape)
+            for name in schema.input_variables[key]
+        }
         series.add_entry(key, data, time=3.0)
         dataset = series.datasets[key]
         row = series.get_entry(key, 3.0)
@@ -173,8 +173,8 @@ def test_schema_creates_independent_input_series_with_physical_metadata(horizont
 @pytest.mark.parametrize("horizontal_basis_kind", ["SH", "CS"])
 def test_schema_creates_independent_output_series_with_physical_metadata(horizontal_basis_kind):
     """Output streams keep units and mixed SH/CS coefficient layouts."""
-    config = _settings(horizontal_basis_kind=horizontal_basis_kind)
-    geometry, schema = _geometry_and_schema(config)
+    config = SimulationConfig()
+    geometry, schema = _geometry_and_schema(config, horizontal_basis_kind=horizontal_basis_kind)
     series = schema.create_output_series(time_origin=config.t0)
     other = schema.create_output_series(time_origin=config.t0)
     expected_units = {"induced_Br": "T", "boundary_jr": "A m-2", "Phi": "V m-1", "W": "V m-1"}
@@ -196,19 +196,19 @@ def test_schema_creates_independent_output_series_with_physical_metadata(horizon
 
 def test_schema_mean_free_projection_is_operational_for_cs_potential_space():
     """Surface-potential metadata applies the CS mean-free gauge."""
-    geometry, schema = _geometry_and_schema(_settings(horizontal_basis_kind="CS"))
+    geometry, schema = _geometry_and_schema(horizontal_basis_kind="CS")
     field_space = schema.output_field_spaces["dynamic"]["Phi"]
     coeffs = np.linspace(0.0, 1.0, field_space.coefficient_count) + 5.0
 
     projected = field_space.project_mean_free(coeffs)
 
     assert projected.shape == coeffs.shape
-    np.testing.assert_allclose(geometry.cs_basis.scalar_mean(projected), 0.0, atol=1e-12)
+    np.testing.assert_allclose(geometry.horizontal_basis.scalar_mean(projected), 0.0, atol=1e-12)
 
 
 def test_schema_mappings_are_ordinary_independent_dictionaries():
     """Keep storage metadata inspectable without aliasing constants."""
-    geometry, schema = _geometry_and_schema(_settings())
+    geometry, schema = _geometry_and_schema()
 
     schema.input_variables["new"] = ("value",)
 

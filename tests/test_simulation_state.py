@@ -192,7 +192,7 @@ def test_failed_equilibrium_imposition_does_not_move_the_state(simulation, monke
     def fail(*args):
         raise RuntimeError("Equilibrium solve failed.")
 
-    monkeypatch.setattr(induction, "equilibrium_induced_Br", fail)
+    monkeypatch.setattr(induction, "equilibrium_state", fail)
     with pytest.raises(RuntimeError, match="Equilibrium solve failed"):
         simulation.set_state(
             simulation.equilibrium_coefficients(time=0.2, interpolation=True)["induced_Br"],

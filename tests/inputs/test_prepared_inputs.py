@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import xarray as xr
 from kompe.constants import EARTH_RADIUS_M
+from kompe.math import content_fingerprint
 from tests import example_scenario
 
 import pynamit
@@ -24,8 +25,6 @@ from pynamit.simulation.input_manifest import (
     available_prepared_inputs,
     clear_prepared_input_package,
     input_dataset_requirements,
-    input_geometry_settings,
-    input_projection_settings,
     prepared_input_contract,
     read_input_manifest,
     validate_input_manifest,
@@ -42,6 +41,48 @@ from pynamit.workflows.prepared_inputs import (
 )
 
 prepare_example_inputs = example_scenario.prepare_example_inputs
+
+
+def test_saved_cap_current_domain_is_inherited_and_enforced(tmp_path, backend):
+    """File and in-memory workflows agree on where current is data."""
+    config = SimulationConfig(
+        enable_pfac_coupling=False,
+        enable_interhemispheric_coupling=True,
+        interhemispheric_coupling_latitude=45.0,
+    )
+    preparation = pynamit.InputPreparation.from_config(config, Nmax=2, Mmax=1, Ncs=4)
+    space = preparation.schema.input_field_spaces["boundary_jr"]
+    preparation.set_coefficients("boundary_jr", np.zeros(space.shape))
+    preparation["boundary_jr"].attrs["minimum_magnetic_latitude_deg"] = 45.0
+    preparation.set_conductance(
+        pedersen=np.full(preparation.model_grid.size, 5.0),
+        hall=np.full(preparation.model_grid.size, 3.0),
+        grid=preparation.model_grid,
+    )
+    preparation.save(tmp_path / "inputs", artifact_storage="netcdf")
+    preparation.write_manifest(source="test")
+    simulation = run_from_inputs(
+        preparation.input_directory,
+        simulation_directory=tmp_path / "inherited",
+        final_time=0.0,
+        run_dynamic=False,
+        artifact_storage="netcdf",
+    )
+    assert simulation.config.enable_interhemispheric_coupling
+    assert simulation.config.interhemispheric_coupling_latitude == 45.0
+    assert simulation.inputs["boundary_jr"].attrs["minimum_magnetic_latitude_deg"] == 45.0
+
+    with pytest.raises(ValueError, match="prescribed only poleward"):
+        run_from_inputs(
+            preparation.input_directory,
+            simulation_directory=tmp_path / "global",
+            final_time=0.0,
+            enable_interhemispheric_coupling=False,
+            artifact_storage="netcdf",
+        )
+    uncoupled = Simulation(Nmax=2, Mmax=1, Ncs=4, enable_pfac_coupling=False)
+    with pytest.raises(ValueError, match="prescribed only poleward"):
+        load_prepared_inputs_into_simulation(uncoupled, preparation.input_directory)
 
 
 def test_saved_fit_policy_is_inherited_or_explicitly_overridden(tmp_path):
@@ -257,11 +298,8 @@ def test_adapter_cannot_return_another_geographic_grid(tmp_path, monkeypatch):
 
 def test_prepared_input_compatibility_ignores_simulation_only_settings():
     """Run-only settings can change without invalidating inputs."""
-    input_config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8)
+    input_config = SimulationConfig()
     simulation_config = SimulationConfig(
-        Nmax=4,
-        Mmax=3,
-        Ncs=8,
         RM=8.0e6,
         enable_pfac_coupling=False,
         enable_interhemispheric_coupling=True,
@@ -270,51 +308,39 @@ def test_prepared_input_compatibility_ignores_simulation_only_settings():
         integrator="exponential",
     )
 
-    validate_prepared_input_compatibility(
-        input_config.to_dataset(), simulation_config.to_dataset()
-    )
-    validate_prepared_input_compatibility(
-        input_config.to_dataset(), simulation_config.to_dataset(), input_datasets=("u",)
-    )
+    validate_prepared_input_compatibility(input_config, simulation_config)
+    validate_prepared_input_compatibility(input_config, simulation_config, input_datasets=("u",))
 
 
 def test_prepared_input_compatibility_catches_projection_mismatch():
     """Projection settings remain part of the input package boundary."""
-    input_config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8)
-    simulation_config = SimulationConfig(Nmax=5, Mmax=3, Ncs=8)
+    input_config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8)
+    simulation_config = pynamit.InputPreparation(Nmax=5, Mmax=3, Ncs=8)
 
-    with pytest.raises(ValueError, match="Nmax"):
-        validate_prepared_input_compatibility(
-            input_config.to_dataset(), simulation_config.to_dataset()
-        )
+    with pytest.raises(ValueError, match="basis"):
+        validate_prepared_input_compatibility(input_config.settings, simulation_config.settings)
 
 
 def test_input_manifest_records_projection_settings(tmp_path):
     """The manifest records the projection-space input contract."""
-    config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8, horizontal_basis_kind="CS")
+    config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8, horizontal_basis_kind="CS")
 
     manifest = write_input_manifest(
-        tmp_path, config.to_dataset(), input_datasets=("conductance", "boundary_jr"), source="test"
+        tmp_path, config.settings, input_datasets=("conductance", "boundary_jr"), source="test"
     )
 
     loaded = read_input_manifest(tmp_path)
     assert loaded == manifest
     assert loaded["kind"] == "pynamit_prepared_inputs"
-    assert loaded["version"] == 7
-    assert "input_datasets" not in loaded
-    assert "input_projection_settings" not in loaded
-    assert "t0" not in loaded["input_contract"]["coefficient_space"]
-    assert loaded["input_contract"]["coefficient_space"] == input_projection_settings(config)
-    assert loaded["input_contract"]["geometry"] == input_geometry_settings(config)
-    assert loaded["input_contract"]["geometry"]["input_time_origin"] == config.t0
-    assert (
-        loaded["input_contract"]["geometry"]["horizontal_coordinate_system"] == "centered_dipole"
+    assert loaded["version"] == 10
+    assert "input_contract" not in loaded
+    assert loaded["input_datasets"] == ["conductance", "boundary_jr"]
+    assert loaded["settings_fingerprint"] == content_fingerprint(
+        prepared_input_contract(config.settings, ["conductance", "boundary_jr"])
     )
-    assert loaded["input_contract"]["input_datasets"] == ["conductance", "boundary_jr"]
-    assert loaded["input_contract"]["dataset_requirements"] == {}
     assert (
         validate_input_manifest(
-            tmp_path, config.to_dataset(), available_inputs=("conductance", "boundary_jr")
+            tmp_path, config.settings, available_inputs=("conductance", "boundary_jr")
         )
         == loaded
     )
@@ -322,42 +348,38 @@ def test_input_manifest_records_projection_settings(tmp_path):
 
 def test_input_manifest_records_geometry_bound_dataset_requirements(tmp_path):
     """Boundary Br declares the extra run geometry it requires."""
-    config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8, RM=7.0e6, main_field_kind="igrf")
+    config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8, RM=7.0e6, main_field_kind="igrf")
 
     write_input_manifest(
         tmp_path,
-        config.to_dataset(),
+        config.settings,
         input_datasets=("boundary_Br", "Q_eff", "E_neutral_wind"),
         source="test",
     )
 
     loaded = read_input_manifest(tmp_path)
-    assert loaded["input_contract"] == prepared_input_contract(
-        config, ["boundary_Br", "Q_eff", "E_neutral_wind"]
-    )
-    assert loaded["input_contract"]["geometry"]["RM"] == 7.0e6
-    assert loaded["input_contract"]["geometry"]["main_field_kind"] == "igrf"
-    assert loaded["input_contract"]["dataset_requirements"] == {"boundary_Br": ["RM"]}
+    contract = prepared_input_contract(config.settings, ["boundary_Br", "Q_eff", "E_neutral_wind"])
+    assert loaded["settings_fingerprint"] == content_fingerprint(contract)
+    assert contract["dataset_requirements"] == {"boundary_Br": ["RM"]}
+    assert loaded["input_datasets"] == ["boundary_Br", "Q_eff", "E_neutral_wind"]
     assert input_dataset_requirements(("conductance", "u")) == {}
 
 
 def test_input_manifest_validation_catches_stale_dataset_lists(tmp_path):
     """Manifest datasets should match the stored artifacts."""
-    config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8)
-    write_input_manifest(
-        tmp_path, config.to_dataset(), input_datasets=("boundary_jr",), source="test"
-    )
+    config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8)
+    write_input_manifest(tmp_path, config.settings, input_datasets=("boundary_jr",), source="test")
 
     with pytest.raises(ValueError, match="listed but missing"):
-        validate_input_manifest(tmp_path, config.to_dataset(), available_inputs=())
+        validate_input_manifest(tmp_path, config.settings, available_inputs=())
 
     with pytest.raises(ValueError, match="stored but not listed"):
         validate_input_manifest(
-            tmp_path, config.to_dataset(), available_inputs=("boundary_jr", "conductance")
+            tmp_path, config.settings, available_inputs=("boundary_jr", "conductance")
         )
     validate_input_manifest(
         tmp_path,
-        config.to_dataset(),
+        config.settings,
         available_inputs=("boundary_jr", "conductance"),
         allow_unlisted=True,
     )
@@ -401,58 +423,48 @@ def test_available_prepared_inputs_follows_schema_order(tmp_path):
 
 def test_input_manifest_validation_catches_contract_mismatch(tmp_path):
     """Manifest contracts should describe the settings artifact."""
-    config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8)
-    changed_config = SimulationConfig(Nmax=5, Mmax=3, Ncs=8)
-    write_input_manifest(
-        tmp_path, config.to_dataset(), input_datasets=("boundary_jr",), source="test"
-    )
+    config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8)
+    changed_config = pynamit.InputPreparation(Nmax=5, Mmax=3, Ncs=8)
+    write_input_manifest(tmp_path, config.settings, input_datasets=("boundary_jr",), source="test")
 
     with pytest.raises(ValueError, match="does not match the settings artifact"):
         validate_input_manifest(
-            tmp_path, changed_config.to_dataset(), available_inputs=("boundary_jr",)
+            tmp_path, changed_config.settings, available_inputs=("boundary_jr",)
         )
 
 
 def test_prepared_inputs_require_matching_main_field():
     """Projected packages cannot be reused with another main field."""
-    input_config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8, main_field_kind="igrf")
-    simulation_config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8, main_field_kind="dipole")
+    input_config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8, main_field_kind="igrf")
+    simulation_config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8, main_field_kind="dipole")
 
     with pytest.raises(ValueError, match="main_field_kind"):
-        validate_prepared_input_compatibility(
-            input_config.to_dataset(), simulation_config.to_dataset()
-        )
+        validate_prepared_input_compatibility(input_config.settings, simulation_config.settings)
 
 
 def test_prepared_inputs_require_matching_input_time_origin():
     """Projected packages retain their physical input time origin."""
-    input_config = SimulationConfig(
+    input_config = pynamit.InputPreparation(
         Nmax=4, Mmax=3, Ncs=8, main_field_kind="kaiju_dipole", t0="2011-10-24 18:00:10"
     )
-    simulation_config = SimulationConfig(
+    simulation_config = pynamit.InputPreparation(
         Nmax=4, Mmax=3, Ncs=8, main_field_kind="kaiju_dipole", t0="2011-10-24 18:10:10"
     )
 
     with pytest.raises(ValueError, match="input_time_origin"):
-        validate_prepared_input_compatibility(
-            input_config.to_dataset(), simulation_config.to_dataset()
-        )
+        validate_prepared_input_compatibility(input_config.settings, simulation_config.settings)
 
 
 def test_br_inputs_require_matching_magnetosphere_radius():
     """Boundary Br inputs are tied to their projection radius."""
-    input_config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8, RM=7.0e6)
-    simulation_config = SimulationConfig(Nmax=4, Mmax=3, Ncs=8, RM=8.0e6)
+    input_config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8, RM=7.0e6)
+    simulation_config = pynamit.InputPreparation(Nmax=4, Mmax=3, Ncs=8, RM=8.0e6)
 
-    validate_prepared_input_compatibility(
-        input_config.to_dataset(), simulation_config.to_dataset()
-    )
+    validate_prepared_input_compatibility(input_config.settings, simulation_config.settings)
 
     with pytest.raises(ValueError, match="RM"):
         validate_prepared_input_compatibility(
-            input_config.to_dataset(),
-            simulation_config.to_dataset(),
-            input_datasets=("boundary_Br",),
+            input_config.settings, simulation_config.settings, input_datasets=("boundary_Br",)
         )
 
 
@@ -472,7 +484,9 @@ def test_prepare_and_run_from_inputs_smoke(tmp_path):
     )
     assert (input_directory / INPUT_MANIFEST_FILENAME).exists()
     manifest = read_input_manifest(input_directory)
-    assert manifest["input_contract"]["coefficient_space"]["Nmax"] == 2
+    assert manifest["settings_fingerprint"] == content_fingerprint(
+        prepared_input_contract(prepared.settings, manifest["input_datasets"])
+    )
     assert manifest["metadata"]["external_input_source"] in {"auto", "fallback", "native"}
     assert manifest["metadata"]["empirical_input_conditions"] == {
         "event_time": "2001-05-12T21:45:00",
@@ -548,7 +562,7 @@ def test_manual_input_preparation_writes_a_reusable_package(tmp_path):
     reopened = pynamit.InputPreparation.from_directory(input_directory, artifact_storage="netcdf")
 
     assert manifest["source"] == "test"
-    assert manifest["input_contract"]["input_datasets"] == ["conductance"]
+    assert manifest["input_datasets"] == ["conductance"]
     assert set(reopened) == {"conductance"}
     assert not hasattr(reopened, "_time_evolution")
 
@@ -718,10 +732,11 @@ def test_loading_prepared_inputs_transfers_simulation_ownership(tmp_path, artifa
     prepared = prepare_example_inputs(
         input_directory, Nmax=2, Mmax=1, Ncs=8, artifact_storage=artifact_storage, use_wind=False
     )
-    simulation = Simulation(
+    simulation = Simulation.from_config(
+        prepared.config,
+        geometry=prepared.geometry,
         simulation_directory=simulation_directory,
         artifact_storage=artifact_storage,
-        **prepared.config.to_kwargs(),
     )
     wind_shape = simulation.results.schema.input_field_spaces["u"].shape
     simulation.inputs.set_coefficients("u", np.zeros(wind_shape), time=0.0)

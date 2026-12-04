@@ -10,9 +10,9 @@ from tests.example_scenario import run_example
 @pytest.mark.native_hwm_precision
 def test_2d_igrf_pfac_hc_wind_Q_eff(regression_approx):
     """Test wind driving represented through the Q_eff input path."""
-    expected_coeff_norm = 1.0496896083297866e-08
-    expected_coeff_max = 3.5247827387229366e-09
-    expected_coeff_min = -1.9956990711998042e-09
+    expected_coeff_norm = 1.326000353014418e-08
+    expected_coeff_max = 5.493808303790711e-09
+    expected_coeff_min = -3.0041737358226615e-09
     expected_n_coeffs = 228
 
     simulation = run_example(

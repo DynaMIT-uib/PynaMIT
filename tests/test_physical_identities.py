@@ -26,6 +26,7 @@ from pynamit.simulation.electrodynamics.ionospheric_closure import (
     hall_geometry_tensor,
     joule_heating_from_current,
     pedersen_geometry_tensor,
+    perpendicular_resistance_tensor,
     resistance_tensor_on_grid,
 )
 from pynamit.simulation.electrodynamics.magnetic_boundary import (
@@ -76,7 +77,13 @@ def test_thin_sheet_closure_is_the_limit_of_three_dimensional_ohms_law(varying_w
         etaP=etaP,
         etaH=etaH,
     )
-    actual = np.asarray(electric_field_on_grid(J[:, 1:].T, resistance)) + Ewind
+    vector_resistance = perpendicular_resistance_tensor(etaP, etaH, b.T)
+    actual = np.einsum("ijp,jp->ip", vector_resistance, J.T) + np.asarray(Ewind)
+    np.testing.assert_allclose(
+        actual[1:],
+        electric_field_on_grid(J[:, 1:].T, resistance) + np.asarray(Ewind)[1:],
+        atol=1e-17,
+    )
 
     # Columns of b-cross are independently computed with numpy.cross.
     bb = b[..., None] * b[:, None, :]
@@ -85,10 +92,10 @@ def test_thin_sheet_closure_is_the_limit_of_three_dimensional_ohms_law(varying_w
         SigmaP[:, None, None] * (np.eye(3) - bb) + SigmaH[:, None, None] * b_cross + 1e7 * bb
     )
     expected = np.linalg.solve(conductivity, (J - q)[..., None])[..., 0]
-    np.testing.assert_allclose(actual.T, expected[:, 1:], rtol=2e-6, atol=3e-8)
+    np.testing.assert_allclose(actual.T, expected, rtol=2e-6, atol=3e-8)
     if not varying_wind:
         np.testing.assert_allclose(
-            np.asarray(Ewind).T, -np.cross(winds[0], B)[:, 1:], rtol=1e-13, atol=1e-17
+            np.asarray(Ewind).T, -np.cross(winds[0], B), rtol=1e-13, atol=1e-17
         )
 
     # For the single-wind sheet, friction is J_perp dot E'_perp;

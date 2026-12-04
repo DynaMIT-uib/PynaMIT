@@ -7,6 +7,8 @@ import pytest
 import xarray as xr
 from kompe.math import LinearMap, as_linear_map, get_array_module, linear_evolution
 
+from pynamit import Simulation
+from pynamit.simulation.config import SimulationConfig
 from pynamit.simulation.electrodynamics import induction
 from pynamit.simulation.evolution import _TimeEvolution
 from pynamit.simulation.response import ElectrodynamicResponse
@@ -24,6 +26,7 @@ class _FakeResponse:
         self.induced_poloidal_potential_feedback_operator = as_linear_map(np.eye(1))
         identity = as_linear_map(np.eye(1))
         self.geometry = SimpleNamespace(
+            poloidal_basis=SimpleNamespace(coefficient_count=1),
             main_field=SimpleNamespace(kind="radial"),
             induced_poloidal_potential_faraday_rate_scale=1.0,
             induced_Br_to_poloidal_potential_operator=identity,
@@ -33,13 +36,23 @@ class _FakeResponse:
         )
 
     @staticmethod
+    def output_coefficients(Br, E, jr, *, toroidal_magnetic_potential=None):
+        assert toroidal_magnetic_potential is None
+        xp = get_array_module(Br, E, jr)
+        return {"induced_Br": Br, "forcing": xp.broadcast_to(E, Br.shape)}
+
+    @staticmethod
     def solve_noninductive_response():
         return np.zeros(1), np.zeros(1)
 
 
 class _FakeSimulation:
+    evolve_to_time = Simulation.evolve_to_time
+    _evolution_state = Simulation._evolution_state
+    _set_evolution_state = Simulation._set_evolution_state
+
     def __init__(self, *, integrator="euler"):
-        self.config = SimpleNamespace(
+        self.config = SimulationConfig(
             integrator=integrator, save_equilibria=False, enable_pfac_coupling=False
         )
         self._response = _FakeResponse()
@@ -48,13 +61,22 @@ class _FakeSimulation:
         self.current_time = np.float64(0.0)
         self.induced_Br = None
         self.recorded = []
+        self.samples = {"dynamic": [], "equilibrium": []}
         self.saved = []
         self.inputs = {}
+        self._time_evolution = _TimeEvolution(self)
 
         def save_output(key, _store):
             self.saved.append(key)
 
-        output_series = SimpleNamespace(datasets={}, save=save_output)
+        def add_entries(key, fields, times):
+            self.recorded.extend((key, float(time)) for time in times)
+            self.samples[key].extend(
+                (float(time), float(Br[0]), float(E[0]))
+                for time, Br, E in zip(times, fields["induced_Br"], fields["forcing"], strict=True)
+            )
+
+        output_series = SimpleNamespace(datasets={}, save=save_output, add_entries=add_entries)
         self.results = SimpleNamespace(
             input_series=SimpleNamespace(
                 variables={"conductance": ()},
@@ -69,6 +91,7 @@ class _FakeSimulation:
                 output_field_spaces={"dynamic": {"induced_Br": SimpleNamespace(shape=(1,))}}
             ),
         )
+        self.inputs = self.results
 
     @property
     def response(self):
@@ -90,15 +113,15 @@ def test_evolution_rejects_invalid_time_step(dt):
     """Invalid time steps fail before entering the run loop."""
     simulation = _FakeSimulation()
     with pytest.raises(ValueError, match="dt must be finite and greater than zero"):
-        _TimeEvolution(simulation).evolve_to_time(1.0, dt=dt, quiet=True)
+        simulation.evolve_to_time(1.0, dt=dt, quiet=True)
 
 
 def test_progress_reports_physical_output_times(monkeypatch, capsys):
     """Progress is about output time, not hidden solver step counts."""
-    evolution = _TimeEvolution(_FakeSimulation())
-    monkeypatch.setattr(induction, "equilibrium_induced_Br", lambda *_args, **_kwargs: np.zeros(1))
-    monkeypatch.setattr(evolution, "_record_output_snapshot", lambda *_args, **_kwargs: None)
-    evolution.evolve_to_time(
+    simulation = _FakeSimulation()
+    evolution = simulation._time_evolution
+    monkeypatch.setattr(induction, "equilibrium_state", lambda *_args, **_kwargs: np.zeros(1))
+    evolution.simulation.evolve_to_time(
         1e-4, dt=1e-8, output_interval=1e-4, samples_per_write=1, sample_equilibrium=True
     )
     assert "Output at t = 0 / 0.0001 s" in capsys.readouterr().out
@@ -109,7 +132,7 @@ def test_evolution_rejects_invalid_sample_intervals(value):
     """The output interval is a positive finite physical duration."""
     simulation = _FakeSimulation()
     with pytest.raises(ValueError, match="output_interval"):
-        _TimeEvolution(simulation).evolve_to_time(1.0, output_interval=value, quiet=True)
+        simulation.evolve_to_time(1.0, output_interval=value, quiet=True)
 
 
 @pytest.mark.parametrize(
@@ -126,7 +149,7 @@ def test_evolution_rejects_ambiguous_runtime_option_types(kwargs, match):
     simulation = _FakeSimulation()
 
     with pytest.raises(ValueError, match=match):
-        _TimeEvolution(simulation).evolve_to_time(**kwargs)
+        simulation.evolve_to_time(**kwargs)
 
 
 def test_evolution_rejects_backfill_from_later_checkpoint():
@@ -140,7 +163,7 @@ def test_evolution_rejects_backfill_from_later_checkpoint():
     )
 
     with pytest.raises(ValueError, match="precedes the active checkpoint"):
-        _TimeEvolution(simulation).evolve_to_time(5.0, sample_equilibrium=True, quiet=True)
+        simulation.evolve_to_time(5.0, sample_equilibrium=True, quiet=True)
 
 
 def test_evolution_records_and_saves_exact_off_grid_target(monkeypatch):
@@ -153,13 +176,8 @@ def test_evolution_records_and_saves_exact_off_grid_target(monkeypatch):
         lambda _response, _forcing, **_options: _linear_samples,
     )
 
-    evolution = _TimeEvolution(simulation)
-    monkeypatch.setattr(
-        evolution,
-        "_record_output_snapshot",
-        lambda key, *_values, time: simulation.recorded.append((key, time)),
-    )
-    evolution.evolve_to_time(
+    evolution = simulation._time_evolution
+    evolution.simulation.evolve_to_time(
         0.25,
         dt=0.1,
         output_interval=1.0,
@@ -185,19 +203,9 @@ def test_evolution_sampling_and_writing_share_the_requested_streams(
         "build_induction_stepper",
         lambda _response, _forcing, **_options: _linear_samples,
     )
-    monkeypatch.setattr(
-        induction, "equilibrium_induced_Br", lambda *_args, **_kwargs: np.array([10.0])
-    )
-    samples = {"dynamic": [], "equilibrium": []}
-
-    def record(key, induced_Br, *_args, time):
-        times = np.atleast_1d(time)
-        values = np.broadcast_to(np.asarray(induced_Br).reshape(-1), times.shape)
-        samples[key].extend(zip(times, values, strict=True))
-
-    evolution = _TimeEvolution(simulation)
-    monkeypatch.setattr(evolution, "_record_output_snapshot", record)
-    evolution.evolve_to_time(
+    monkeypatch.setattr(induction, "equilibrium_state", lambda *_args, **_kwargs: np.array([10.0]))
+    evolution = simulation._time_evolution
+    evolution.simulation.evolve_to_time(
         0.55,
         dt=0.1,
         output_interval=0.2,
@@ -214,12 +222,12 @@ def test_evolution_sampling_and_writing_share_the_requested_streams(
     ):
         writes = [stream for stream in simulation.saved if stream == key]
         if enabled:
-            times, values = np.asarray(samples[key]).T
+            times, values, _ = np.asarray(simulation.samples[key]).T
             np.testing.assert_allclose(times, [0.0, 0.2, 0.4, 0.55])
             np.testing.assert_allclose(values, times if key == "dynamic" else offset)
             assert writes == [key] * 3
         else:
-            assert samples[key] == []
+            assert simulation.samples[key] == []
             assert writes == []
 
 
@@ -239,7 +247,7 @@ def test_evolution_does_not_rewrite_outputs_that_already_reach_target(monkeypatc
         pytest.fail("Completed output should not require an electrodynamic solve.")
 
     monkeypatch.setattr(simulation.response, "solve_noninductive_response", unexpected_solve)
-    _TimeEvolution(simulation).evolve_to_time(0.4, sample_equilibrium=True, quiet=True)
+    simulation.evolve_to_time(0.4, sample_equilibrium=True, quiet=True)
 
     assert simulation.current_time == 0.5
     assert simulation.saved == []
@@ -257,7 +265,7 @@ def test_block_kernel_preserves_linear_map_execution(integrator, materialized):
         feedback.to_matrix()
     identity = as_linear_map(xp.eye(1))
     response = SimpleNamespace(
-        config=SimpleNamespace(integrator=integrator),
+        config=SimulationConfig(integrator=integrator),
         induced_poloidal_potential_feedback_operator=feedback,
         geometry=SimpleNamespace(
             induced_poloidal_potential_faraday_rate_scale=1.0,
@@ -318,7 +326,9 @@ def test_changed_responses_reuse_compiled_array_steps(backend, data_source, kind
             diagonal_linear_map(-rates) if kind == "diagonal" else as_linear_map(-xp.diag(rates))
         )
         response = SimpleNamespace(
-            config=SimpleNamespace(integrator="exponential" if kind == "exponential" else "euler"),
+            config=SimulationConfig(
+                integrator="exponential" if kind == "exponential" else "euler"
+            ),
             geometry=geometry,
             induced_poloidal_potential_feedback_operator=feedback,
         )
@@ -342,7 +352,7 @@ def test_scipy_step_uses_feedback_operator():
     """Accept a structured feedback operator at the SciPy boundary."""
     identity = as_linear_map(np.eye(1))
     response = SimpleNamespace(
-        config=SimpleNamespace(integrator="RK45"),
+        config=SimulationConfig(integrator="RK45"),
         induced_poloidal_potential_feedback_operator=as_linear_map(np.array([[-1.0]])),
         geometry=SimpleNamespace(
             induced_poloidal_potential_faraday_rate_scale=1.0,
@@ -371,7 +381,7 @@ def test_induction_does_not_modify_state_when_operator_returns_a_view(materializ
     if materialized:
         feedback.to_matrix()
     response = SimpleNamespace(
-        config=SimpleNamespace(integrator="euler"),
+        config=SimulationConfig(integrator="euler"),
         induced_poloidal_potential_feedback_operator=feedback,
         geometry=SimpleNamespace(
             induced_poloidal_potential_faraday_rate_scale=1.0,
@@ -457,7 +467,7 @@ def test_induction_blocks_match_coupled_manufactured_solution(integrator, steps)
         surface_to_poloidal_operator=identity,
     )
     response = SimpleNamespace(
-        config=SimpleNamespace(integrator=integrator),
+        config=SimulationConfig(integrator=integrator),
         geometry=geometry,
         induced_poloidal_potential_feedback_operator=as_linear_map(feedback),
     )
@@ -503,7 +513,7 @@ def test_scipy_step_transfers_only_completed_forcing(backend, data_source, steps
 
     identity = as_linear_map(jnp.eye(1))
     response = SimpleNamespace(
-        config=SimpleNamespace(integrator="RK45"),
+        config=SimulationConfig(integrator="RK45"),
         induced_poloidal_potential_feedback_operator=as_linear_map(jnp.array([[-1.0]])),
         geometry=SimpleNamespace(
             induced_poloidal_potential_faraday_rate_scale=1.0,
@@ -528,23 +538,26 @@ def test_scipy_step_transfers_only_completed_forcing(backend, data_source, steps
 @pytest.mark.requires_jax
 @pytest.mark.parametrize("backend", ["jax"], ids=["backend=jax"])
 @pytest.mark.parametrize("data_source", ["fallback"], ids=["data=fallback"])
-def test_output_snapshot_stays_on_jax_until_storage_boundary(backend, data_source):
+def test_output_batches_stay_on_jax_without_storage(backend, data_source):
     """Keep output snapshots on JAX until the storage boundary."""
     import jax.numpy as jnp
 
     captured = {}
     geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(project_helmholtz_mean_free=lambda values: values)
+        horizontal_basis=SimpleNamespace(project_helmholtz_mean_free=lambda values: values),
+        poloidal_basis=SimpleNamespace(coefficient_count=1),
     )
     response = SimpleNamespace(
+        config=SimulationConfig(),
         geometry=geometry,
-        solve_induced_response=lambda induced: (
+        solve_induced_response=lambda induced, **_kwargs: (
             jnp.zeros((2, *induced.shape)),
             jnp.zeros_like(induced),
         ),
     )
     response.output_coefficients = ElectrodynamicResponse.output_coefficients.__get__(response)
     simulation = SimpleNamespace(
+        config=response.config,
         response=response,
         geometry=geometry,
         current_time=np.float64(0.0),
@@ -556,73 +569,14 @@ def test_output_snapshot_stays_on_jax_until_storage_boundary(backend, data_sourc
     )
 
     evolution = _TimeEvolution(simulation)
-    evolution._record_output_snapshot(
-        "dynamic", jnp.ones(1), jnp.ones((2, 1)), jnp.ones(1), response, time=0
+    outputs = evolution._sample_coefficients(
+        jnp.ones((1, 3)), response, jnp.ones((2, 1)), jnp.ones(1), False, None
     )
     assert not captured
-    evolution._flush_output_samples()
-
-    assert set(captured) == {"induced_Br", "boundary_jr", "Phi", "W"}
-    assert all("jax" in type(values).__module__ for values in captured.values())
-
-
-def test_output_batches_share_response_without_sharing_forcing():
-    """Batch held responses without changing individual inputs."""
-    xp = get_array_module()
-    calls = []
-    stored = []
-
-    def induced_response(scale):
-        def solve(induced_Br):
-            calls.append((scale, induced_Br.shape))
-            E = xp.stack((scale * induced_Br, -scale * induced_Br))
-            return E, 2 * scale * induced_Br
-
-        response = SimpleNamespace(
-            solve_induced_response=solve,
-            geometry=SimpleNamespace(
-                horizontal_basis=SimpleNamespace(project_helmholtz_mean_free=lambda values: values)
-            ),
-        )
-        response.output_coefficients = ElectrodynamicResponse.output_coefficients.__get__(response)
-        return response
-
-    first, second = induced_response(2), induced_response(3)
-    simulation = SimpleNamespace(
-        geometry=SimpleNamespace(
-            horizontal_basis=SimpleNamespace(project_helmholtz_mean_free=lambda values: values)
-        ),
-        results=SimpleNamespace(
-            output_series=SimpleNamespace(add_entries=lambda *args: stored.append(args))
-        ),
-    )
-    evolution = _TimeEvolution(simulation)
-    # A response recurs after a change; preserve chronological order.
-    scales = [2, 2, 3, 3, 2]
-    for time, response in enumerate((first, first, second, second, first)):
-        simulation.current_time = time
-        evolution._record_output_snapshot(
-            "dynamic",
-            xp.array([time + 1.0]),
-            xp.array([[10.0 * time], [20.0 * time]]),
-            xp.array([30.0 * time]),
-            response,
-            time=time,
-        )
-    assert not calls and not stored
-    evolution._flush_output_samples()
-    assert calls == [(2, (1, 2)), (3, (1, 2)), (2, (1, 1))]
-    assert len(stored) == 1
-    key, fields, times = stored[0]
-    assert key == "dynamic"
-    np.testing.assert_array_equal(times, list(range(5)))
-    time = np.arange(5.0)[:, None]
-    induced = np.array(scales)[:, None] * (time + 1)
-    np.testing.assert_array_equal(fields["induced_Br"], time + 1)
-    np.testing.assert_array_equal(fields["Phi"], 10 * time + induced)
-    np.testing.assert_array_equal(fields["W"], 20 * time - induced)
-    np.testing.assert_array_equal(fields["boundary_jr"], 30 * time + 2 * induced)
-    assert not evolution._output_samples
+    fields = outputs["dynamic"]
+    assert set(fields) == {"induced_Br", "boundary_jr", "Phi", "W"}
+    assert all("jax" in type(values).__module__ for values in fields.values())
+    assert all(values.shape == (1, 3) for values in fields.values())
 
 
 def _scalar_response(integrator, rate=-1.0):
@@ -631,11 +585,13 @@ def _scalar_response(integrator, rate=-1.0):
 
     identity = identity_linear_map((1,))
     return SimpleNamespace(
-        config=SimpleNamespace(integrator=integrator),
+        output_coefficients=_FakeResponse.output_coefficients,
+        config=SimulationConfig(integrator=integrator),
         induced_poloidal_potential_feedback_operator=diagonal_linear_map(
             get_array_module().array([rate])
         ),
         geometry=SimpleNamespace(
+            poloidal_basis=SimpleNamespace(coefficient_count=1),
             induced_poloidal_potential_faraday_rate_scale=1.0,
             induced_Br_to_poloidal_potential_operator=identity,
             induced_poloidal_potential_to_Br_operator=identity,
@@ -687,14 +643,14 @@ def test_scipy_tolerances_refer_to_physical_Br(monkeypatch):
 def test_invalid_output_times_and_integration_tolerances_fail_at_boundary(kwargs):
     """Reject unsupported requests before numerical work."""
     with pytest.raises(ValueError):
-        _TimeEvolution(_FakeSimulation()).evolve_to_time(1.0, **kwargs)
+        _FakeSimulation().evolve_to_time(1.0, **kwargs)
 
 
 @pytest.mark.parametrize("integrator", ["exponential", "RK45"])
 def test_dt_is_only_an_euler_control(integrator):
     """Do not silently ignore an irrelevant integration control."""
     with pytest.raises(ValueError, match="dt controls Euler"):
-        _TimeEvolution(_FakeSimulation(integrator=integrator)).evolve_to_time(1.0, dt=0.1)
+        _FakeSimulation(integrator=integrator).evolve_to_time(1.0, dt=0.1)
 
 
 @pytest.mark.parametrize("duration", [0.735, 3e-7])
@@ -705,15 +661,13 @@ def test_explicit_final_only_output_still_integrates(duration, monkeypatch):
     simulation.response.geometry.main_field = SimpleNamespace(kind="radial")
     simulation.geometry = simulation.response.geometry
     simulation.response.solve_noninductive_response = lambda: (np.ones(1), np.zeros(1))
-    evolution = _TimeEvolution(simulation)
-    values = []
-    monkeypatch.setattr(
-        evolution, "_record_output_snapshot", lambda key, Br, *_, time: values.append(Br)
-    )
-    evolution.evolve_to_time(
+    evolution = simulation._time_evolution
+    evolution.simulation.evolve_to_time(
         duration, dt=0.1, output_times=[duration], quiet=True, initialize_from_equilibrium=False
     )
-    np.testing.assert_allclose(values, [[duration]], atol=1e-14)
+    np.testing.assert_allclose(
+        np.asarray(simulation.samples["dynamic"])[:, 1], [duration], atol=1e-14
+    )
 
 
 @pytest.mark.parametrize("integrator", ["euler", "exponential", "RK45"])
@@ -726,33 +680,22 @@ def test_forcing_changes_at_its_timestamp_not_the_next_output(integrator, monkey
     simulation.results.input_series.iter_intervals = lambda start, stop, **_kwargs: iter(
         [(start, 0.15, {"source": 1}), (0.15, stop, {"source": 2}), (stop, stop, {"source": 2})]
     )
-    evolution = _TimeEvolution(simulation)
+    evolution = simulation._time_evolution
     monkeypatch.setattr(
         evolution,
         "_response_and_forcing",
         lambda entries: (response, np.array([entries["source"]]), np.zeros(1)),
     )
-    samples = []
-    monkeypatch.setattr(
-        evolution,
-        "_record_output_snapshot",
-        lambda key, Br, E, *_, time: samples.extend(
-            zip(
-                np.atleast_1d(time),
-                np.asarray(Br).reshape(-1),
-                np.full(np.size(time), E[0]),
-                strict=True,
-            )
-        ),
-    )
-    evolution.evolve_to_time(
+    evolution.simulation.evolve_to_time(
         0.45,
         dt=0.1 if integrator == "euler" else None,
         output_times=[0.15, 0.45],
         quiet=True,
         initialize_from_equilibrium=False,
     )
-    np.testing.assert_allclose(samples, [[0.15, 0.15, 2], [0.45, 0.75, 2]], atol=1e-14)
+    np.testing.assert_allclose(
+        simulation.samples["dynamic"], [[0.15, 0.15, 2], [0.45, 0.75, 2]], atol=1e-14
+    )
 
 
 @pytest.mark.requires_jax
@@ -790,17 +733,13 @@ def test_identical_input_records_do_not_restart_accepted_steps(integrator, dupli
     simulation = _FakeSimulation(integrator=integrator)
     simulation.results.input_series = series
     response = _scalar_response(integrator)
-    evolution = _TimeEvolution(simulation)
+    evolution = simulation._time_evolution
     monkeypatch.setattr(
         evolution,
         "_response_and_forcing",
         lambda entries: (response, entries["source"]["value"], np.zeros(1)),
     )
-    samples = []
-    monkeypatch.setattr(
-        evolution, "_record_output_snapshot", lambda key, Br, *_, time: samples.append(Br)
-    )
-    evolution.evolve_to_time(
+    evolution.simulation.evolve_to_time(
         0.3,
         dt=0.1 if integrator == "euler" else None,
         output_times=[0.3],
@@ -810,7 +749,9 @@ def test_identical_input_records_do_not_restart_accepted_steps(integrator, dupli
         atol=1e-12,
     )
     expected = 1 - 0.9**3 if integrator == "euler" else 1 - np.exp(-0.3)
-    np.testing.assert_allclose(samples, [[expected]], rtol=1e-9)
+    np.testing.assert_allclose(
+        np.asarray(simulation.samples["dynamic"])[:, 1], [expected], rtol=1e-9
+    )
 
 
 @pytest.mark.parametrize("jump", [0.3, 3 * 0.1])
@@ -828,32 +769,19 @@ def test_exponential_jump_has_no_output_step_delay_or_anticipation(jump, monkeyp
     simulation = _FakeSimulation(integrator="exponential")
     simulation.results.input_series = series
     response = _scalar_response("exponential")
-    evolution = _TimeEvolution(simulation)
+    evolution = simulation._time_evolution
     monkeypatch.setattr(
         evolution,
         "_response_and_forcing",
         lambda entries: (response, entries["source"]["value"], np.zeros(1)),
     )
-    samples = []
-    monkeypatch.setattr(
-        evolution,
-        "_record_output_snapshot",
-        lambda key, Br, E, *_, time: samples.extend(
-            zip(
-                np.atleast_1d(time),
-                np.asarray(Br).reshape(-1),
-                np.full(np.size(time), E[0]),
-                strict=True,
-            )
-        ),
-    )
     times = np.array([0.3 - 0.5e-6, 0.3, 0.3 + 0.5e-6, 0.4])
-    evolution.evolve_to_time(
+    evolution.simulation.evolve_to_time(
         0.4, output_times=times, initialize_from_equilibrium=False, quiet=True
     )
     before = 1 - np.exp(-times)
     after = 2 + ((1 - np.exp(-0.3)) - 2) * np.exp(-(times - 0.3))
-    samples = np.asarray(samples)
+    samples = np.asarray(simulation.samples["dynamic"])
     np.testing.assert_array_equal(samples[:, 0], times)
     np.testing.assert_allclose(samples[:, 1], np.where(times < 0.3, before, after), atol=1e-14)
     np.testing.assert_array_equal(samples[:, 2], [1, 2, 2, 2])

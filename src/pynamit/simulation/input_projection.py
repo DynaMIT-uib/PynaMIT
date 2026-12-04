@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from kompe import SphericalGrid
-from kompe.math import LeastSquaresSolver, get_array_module
+from kompe.cubed_sphere.global_remapping import GlobalCSRemapper
+from kompe.math import LeastSquaresSolver, diagonal_linear_map, get_array_module
 from kompe.spherical_transform import SphericalTransform
 
 from pynamit.simulation.electrodynamics import ionospheric_closure
@@ -49,11 +50,26 @@ class _InputProjector:
             tolerance=preparation.config.least_squares_tolerance,
             preconditioner=preparation.config.least_squares_preconditioner,
         )
+        self._transforms = {}
+        self._remapper = GlobalCSRemapper()
 
-    def projection_transform(self, key: str) -> SphericalTransform:
+    def projection_transform(self, key: str, variable=None) -> SphericalTransform:
         """Return the shared projection transform for one input."""
-        basis = self.preparation.schema.input_field_spaces[key].basis
-        return self.preparation.geometry.horizontal_transform.with_basis(basis)
+        basis = self.preparation.input_series.get_field_space(key, variable).basis
+        if basis.signature not in self._transforms:
+            geometry = self.preparation.geometry
+            native_grid = getattr(basis, "native_grid", None)
+            self._transforms[basis.signature] = (
+                geometry.horizontal_transform.with_basis(basis)
+                if native_grid is None
+                or native_grid.analysis_signature == geometry.model_grid.analysis_signature
+                else SphericalTransform(
+                    basis,
+                    native_grid,
+                    area_weighted=self.preparation.config.area_weighted_least_squares,
+                )
+            )
+        return self._transforms[basis.signature]
 
     def require_no_exclusive_conflict(self, key: str) -> None:
         """Reject mutually exclusive input streams."""
@@ -151,17 +167,24 @@ class _InputProjector:
         return values[:, 0, :], values[:, 1, :], grid.lat, grid.lon
 
     def fit_Q_eff_from_neutral_wind(self, input_time, wind_coeff_rows, *, reg_lambda=None):
-        """Fit stored Q_eff coefficients to wind-driven E."""
+        """Fit Q_eff to pointwise wind E before field projection."""
         response = None
         q_field_space = self.preparation.schema.input_field_spaces["Q_eff"]
-        q_eff_synthesis_operator = q_field_space.basis.helmholtz_synthesis_operator(
-            self.preparation.geometry.model_grid
-        )
+        transform = self.preparation.geometry.horizontal_transform
+        weighting = None
+        if transform.sqrt_weights is not None:
+            xp = get_array_module(transform.sqrt_weights)
+            shape = (3, transform.grid.size)
+            weighting = diagonal_linear_map(
+                xp.broadcast_to(transform.sqrt_weights, shape),
+                input_shape=shape,
+                output_shape=shape,
+            )
         q_coeff_rows = []
-        cached_resistance_tensor = None
         solve_Q_eff = None
         series = self.preparation.input_series
         for time_value, wind_coeffs in zip(input_time, wind_coeff_rows, strict=True):
+            previous = response
             response = ElectrodynamicResponse.from_conductance(
                 self.preparation.geometry,
                 self.preparation.config,
@@ -169,41 +192,42 @@ class _InputProjector:
                 series.get_entry("conductance", time_value),
                 previous=response,
             )
-            E_wind_coeffs = self.preparation.geometry.u_coeffs_to_E_coeffs_operator(wind_coeffs)
-            resistance_tensor = response.resistance_tensor_on_grid
-            if resistance_tensor is not cached_resistance_tensor:
-                cached_resistance_tensor = resistance_tensor
-                Q_eff_to_E_operator = ionospheric_closure.tangential_current_to_E_coeffs_operator(
-                    self.preparation.geometry.helmholtz_analysis_operator,
-                    resistance_tensor,
-                    q_eff_synthesis_operator,
-                )
+            E_wind = response._pointwise_E_operator("u", transform)(wind_coeffs)
+            if weighting is not None:
+                E_wind = weighting(E_wind)
+            if response is not previous:
+                Q_eff_to_E_operator = response._pointwise_E_operator("Q_eff", transform)
+                if weighting is not None:
+                    Q_eff_to_E_operator = weighting @ Q_eff_to_E_operator
                 solve_Q_eff = ionospheric_closure.build_Q_eff_coefficient_solver(
                     Q_eff_to_E_operator,
                     solver=self.solver,
                     reg_lambda=reg_lambda,
                     gauge_constraints=q_field_space.basis.helmholtz_gauge_constraints,
                 )
-            q_coeffs = solve_Q_eff(E_wind_coeffs)
+            q_coeffs = solve_Q_eff(E_wind)
             q_coeff_rows.append(
                 q_field_space.validate_coefficients(q_coeffs, name="Q_eff coefficients")
             )
         xp = get_array_module(*q_coeff_rows)
         return xp.stack(q_coeff_rows)
 
-    def _project_rows(self, key, rows, *, input_grid, sqrt_weights=None, reg_lambda=None):
+    def _project_rows(
+        self, key, rows, *, variable=None, input_grid, sqrt_weights=None, reg_lambda=None
+    ):
         """Remap and fit samples, returning coefficient time rows."""
-        transform = self.projection_transform(key)
-        schema = self.preparation.schema
+        transform = self.projection_transform(key, variable)
+        field_space = self.preparation.input_series.get_field_space(key, variable)
         config = self.preparation.config
-        mapping = (
-            config.conductance_basis
-            if key == "conductance"
-            else getattr(config, f"{key}_remapping")
-        )
-        remapper = self.preparation.geometry.cs_basis.remapper if mapping == "CS" else None
+        if key == "conductance":
+            mapping = self.preparation.geometry.conductance_basis.kind
+        elif key == "incoming_alfven_voltage":
+            mapping = "direct"  # The radial Alfvén model currently uses SH.
+        else:
+            mapping = getattr(config, f"{key}_remapping")
+        remapper = self._remapper if mapping == "CS" else None
         remap = None
-        if schema.input_field_spaces[key].representation == "helmholtz":
+        if field_space.representation == "helmholtz":
             analyze = transform.analyze_helmholtz_samples
             if remapper is not None:
                 remap = remapper.tangential_operator(input_grid, transform.grid)
@@ -237,41 +261,51 @@ class _InputProjector:
         """Project gridded input data and store coefficient entries."""
         if not isinstance(input_grid, SphericalGrid):
             raise TypeError("grid must be a SphericalGrid in the simulation model frame.")
+        if key not in self.preparation.schema.input_variables:
+            raise ValueError(f"{key!r} is not an input for this boundary model.")
         self.require_no_exclusive_conflict(key)
         if key == "boundary_Br" and self.preparation.config.RM is None:
             raise ValueError("boundary_Br requires a finite magnetospheric radius RM.")
         if (
             key == "conductance"
-            and self.preparation.config.conductance_basis == "CS"
+            and self.preparation.geometry.conductance_basis.kind == "CS"
             and (sqrt_weights is not None or reg_lambda is not None)
         ):
             raise ValueError(
                 "CS conductance stores nodal values; fitting controls are not applicable."
             )
-        field_space = self.preparation.schema.input_field_spaces[key]
-        # All variables share this grid and coefficient space. Analyze
-        # their time rows together, retaining scientific component axes.
-        # Tangential setters have already stacked normalized components.
-        normalized = (
-            input_data
-            if field_space.representation == "helmholtz"
-            else {
-                var: _scalar_sample_rows(values, input_grid) for var, values in input_data.items()
-            }
-        )
+        # Batch variables sharing a space (e.g. both conductance logs).
+        # Radial E is a scalar field, not a horizontal potential.
+        groups = {}
+        normalized = {}
+        for var, values in input_data.items():
+            space = self.preparation.input_series.get_field_space(key, var)
+            normalized[var] = (
+                values
+                if space.representation == "helmholtz"
+                else _scalar_sample_rows(values, input_grid)
+            )
+            groups.setdefault(space.signature, []).append(var)
         input_time = self.resolve_input_times(time, normalized)
         for var, values in normalized.items():
             self._validate_time_rows(key, var, values, input_time)
         xp = get_array_module(*normalized.values())
-        batches = list(normalized.values())
-        samples = batches[0] if len(batches) == 1 else xp.concatenate(batches, axis=0)
-        projected = self._project_rows(
-            key, samples, input_grid=input_grid, sqrt_weights=sqrt_weights, reg_lambda=reg_lambda
-        )
-        projected_data = {
-            var: projected[index * input_time.size : (index + 1) * input_time.size]
-            for index, var in enumerate(normalized)
-        }
+        projected_data = {}
+        for variables in groups.values():
+            batches = [normalized[var] for var in variables]
+            samples = batches[0] if len(batches) == 1 else xp.concatenate(batches, axis=0)
+            projected = self._project_rows(
+                key,
+                samples,
+                variable=variables[0],
+                input_grid=input_grid,
+                sqrt_weights=sqrt_weights,
+                reg_lambda=reg_lambda,
+            )
+            projected_data.update(
+                (var, projected[index * input_time.size : (index + 1) * input_time.size])
+                for index, var in enumerate(variables)
+            )
         self._store_input_rows(key, projected_data, input_time)
 
     def _store_input_rows(self, key: str, projected_data: dict[str, Any], input_time) -> None:

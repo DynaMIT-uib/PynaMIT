@@ -1,0 +1,808 @@
+.. _igrf-validation:
+
+IGRF induction validation
+=========================
+
+Status, 2026-10-28: **experimental; full physical acceptance is incomplete.**
+This is a fixed-2020 IGRF13 benchmark, not a MAGE trajectory or a
+production ``Simulation`` feature. Passing tests or closing a finite
+energy budget does not change that status.
+
+The latest full-current test exposes a significant integration error
+hidden by the smooth reference: radial orders 8 and 12 change one
+current direction's complete particular-field energy by 9.96%, while
+the aggregate matrix change is only 1.89e-6. Some mixed directions are
+more sensitive. The new form is therefore NOT an accepted dynamic
+energy matrix. The contracted IGRF refinement now reduces the largest
+selected-field change to 0.0411% at radial order 20; independently
+refining source order 18 to 24 changes 0.0143%. An analytic dipole
+degree-five current reproduces the large coarse-rule error without
+any Green reconstruction. The corrected full 994-current assembly is
+now complete, with all physical currents retained. Its largest scaled
+entry change is 0.0269% relative to the preceding 12/18 rule; the
+generalized symmetric changes range from -0.203% to +0.112%. Both
+radial and source quadrature change, and the generalized comparison
+is sensitive to the nearly dependent metric. These are observed
+refinements, not error bounds or full-model validity. In particular,
+the dynamic Faraday discrepancy has not been validated away.
+
+The current resolved-scale study extends the original four loops to
+36 closed-side, cap-side, asymmetric crossing and combined patches at
+three apex longitudes, on both footpoint legs. Matched two-, four- and
+eight-interval lower-potential re-solves use identical source forcing
+and work quadrature. At perimeter order 24 the worst circulation
+residual decreases from 95.47 to 71.19 to 55.72 parts per million of
+``perimeter * parent tangential-electric RMS``. This is evidence of
+spatial improvement of these observables, not a solution-error bound
+or monotone convergence of every patch. Perimeter-order refinement
+changes these normalized residuals by at most 2.12e-8, and the targeted
+source-order refinement changes them by at most 8.56e-13. Current
+continuity includes
+independent volume-FAC and sheet-line flux integrals on the same
+patches, with residuals around 1e-9 and source-flux quadrature changes
+around 1e-8. The worst consecutive field change is 0.020% on the tested
+perimeters, but its maximum does not decrease between the two
+refinements. Uniform asymptotic convergence is not established.
+The complete refinement record is at the front of
+:ref:`igrf-validation-recent-controls`.
+
+Dynamic validation has a concrete additional requirement: the current
+steady trial omitted independent logarithmic potential curvature.
+The unrestricted basis extension now restores 196 such directions,
+preserving the reference fields, but does not carry over its steady
+constraint or an old energy matrix. The available 523-coordinate
+volume-energy preparation does not cover the current 945 regular plus
+49 logarithmic current coordinates. The preparation script now uses
+the actual saved basis instead of rebuilding an older one from options.
+New pilot source integrals cover all 994 coordinates, and both magnetic
+current moments and complete toroidal energy now include the closed
+logarithmic FACs with all cross terms. Independent analytic dipole
+checks pass. IGRF current-energy quadrature is being checked across the
+whole current space, not only the saved reference; coarse rules that
+look accurate for that reference are insufficient for some individual
+current tests. With all 994 coordinates present, angle order 18 to 24
+at fixed longitude resolution now changes the worst self-energy-scaled
+matrix entry by 2.23e-6. Longitude refinement remains the larger
+uncertainty (2.80e-4 in that metric). This checks toroidal energy on
+one interior sphere, not the complete gap-plus-ball integral.
+There is still no accepted complete dynamic
+energy matrix or coupled trajectory yet. A tested analytic dynamic
+patch identity verifies the diagnostic, not an IGRF transient.
+
+The new potential-source energy calculation uses the exact bounded
+kernel of the inverse surface Laplacian composed with the Laplace
+single layer. It avoids nested Green solves for the tied FAC potential,
+retains the finite diagonal and all cross terms, and does not soften
+the source. Independent solid-harmonic tests check its eigenvalues and
+its cross energy with free harmonics. Periodic cusp integration and
+separate transverse/longitude refinements substantially reduce the
+quadrature sensitivity. The poloidal current-energy block now also
+includes all 994 coordinates and the regular lower ball, without
+double-counting the toroidal field. Adding the degree-33--64 integration
+band changes the aggregate poloidal form by 0.0592%, but some individual
+poloidal self energies by 5.74%; that larger figure is not a percentage
+error in the full energy or solution. Radial quadrature changes are much
+smaller. However, an independent direct-source check subsequently
+finds up to 6.53% error in selected poloidal-driving current moments
+from the 20-node radial interpolation. Source quadrature itself agrees
+to about 2e-12. Thus those degree increments combine harmonic-tail
+and source-interpolation errors, not pure angular convergence. The
+radial source representation must be corrected before accepting them.
+The targeted correction now succeeds on five fields: in the 33--64
+band alone, the worst sampled moment discrepancy falls from 0.723
+at 20 radial nodes to 1.40e-6 at 40 and 1.64e-7 at 60. The selected
+energy block changes by 3.21e-9 between 40 and 60 nodes. The subsequent
+40-node rebuild now covers all 994 current coordinates; its corrected
+poloidal form differs from the preceding form by at most 7.56e-5 in
+self-energy-scaled entries. This is not a trajectory or an omitted-tail
+bound; the earlier small energy-quadrature changes were not evidence
+of accurate source interpolation.
+The regular/logarithmic reference's complete toroidal gap
+integral is stable under radial refinement to a scaled entry change
+of 1.74e-8, but that does not approve the all-current gap form.
+The full 994-current gap integral is now assembled and combined with
+the corrected poloidal energy, including the lower ball. The coarse
+8/12 radial comparison failed; the completed 20/24 correction gives
+the smaller full-space changes described above. The last retained
+poloidal band contributes up to 2.62% of an individual current's
+complete particular-field energy: harmonic-tail convergence is not
+established. Free/tied potential energy and every potential/current
+pairing still belong in the complete model. These are pieces
+of the complete energy, not a replacement trajectory or evidence that
+the dynamic Faraday discrepancy has disappeared. See the current
+energy-block section in :ref:`igrf-validation-recent-controls`.
+
+An independent free-potential energy control now distinguishes source
+moments from kernel integration. Point-sampling the bounded kernel
+can alias higher spatial modes even when the source moments agree.
+Analytic Fourier tests verify the continuous-periodic remedy. A
+continuous radial source rule also retains the signed fluxes at panel
+endpoints; it must still pass refinement checks on the physical
+potential trial. Neither a positive discrete matrix nor accurate
+energy for the reference field alone certifies that trial.
+
+The first joint free/tied-potential check now includes both independently
+integrated cross directions on fourteen fixed fields. Free-source
+refinement changes the free/free block by up to 0.298%, but the tested
+free/tied cross blocks by about 0.0008% on the self-energy scale. The
+tied-source rule is held fixed in that comparison. Longitude refinement
+from 128 to 192 changes the tested entries by at most 0.0494%. The
+independent harmonic/source cross identity agrees within 1.36e-6 on
+the self-energy scale. The full lower-potential block is now complete:
+3342 free and 398 tied directions, with both cross directions integrated
+independently. Across all 1088 native harmonic free fields, the independent
+cross identity differs by at most 6.04e-5 on that scale. The scaled
+quadratic-form spectrum has no negative direction distinguishable from
+roundoff (smallest eigenvalue -9.76e-16, largest 36.06); no eigenvalue
+floor or rank cutoff was applied. This is not yet the complete magnetic
+energy, an all-direction quadrature error bound or a coupled re-solve.
+
+Complete-term 4924-coordinate energy assemblies now also exist at trace
+degrees 32 and 64. They are not accepted for evolution: entrywise checks
+expose upper-energy quadrature and harmonic-tail errors hidden by matrix
+norms and positivity. Upper quadrature refinement reduces its largest
+scaled change to 5.51e-6 at degree 64, but degree 32/64 still changes
+some upper self energies by 36.9%. An independently tested regular-ball
+source kernel now evaluates the upper free/free term without a harmonic
+cutoff. Its source quadrature is still being refined; current cross terms
+remain separate convergence checks. A fresh coupled boundary-work solve
+is running. No new dynamic trajectory has been validated.
+
+An invertible QR of the known FAC source functions now distinguishes
+poor coordinate conditioning from magnetic-representation error.
+It retains every field and coupling, with no eigenvalue truncation or
+new physical assumption. In these coordinates the complete energy
+passes the numerical-rank gate. The upper source-order 48/64 change
+is at most 0.132% over all mixed energy directions. However, holding
+the source-integrated free-potential and particular-current forms fixed,
+the degree-32/64 reflected/current pairings change mixed energies by
+up to 22.61%. This is a remaining energy-representation error, not a
+measured trajectory error. It must not be hidden by positivity,
+entrywise comparisons or a better-conditioned solve. The raw forms
+and their reciprocity defects are preserved in the current record.
+
+The complete degree-65--96 mixed-field check has now finished for the
+two most sensitive combinations from the earlier degree-32/64 control.
+It retains the reflected
+field, both potential/current cross directions and the particular-current
+band, without counting the source-integrated free energies twice.
+Their total energies change by -2.138% and +2.076% relative to degree 64.
+A coordinated degree-32/64 comparison, also matching the retained
+particular-current bands, gives -22.09% and +18.26% on that same scale.
+The smaller new increment is encouraging, but the next omitted band,
+other directions and dynamic Faraday remain unvalidated. Same-band
+potential/source quadrature refinement changes the largest energy-scaled
+entry by 2.90e-12; a separate radial/Green refinement changes 2.62e-15.
+The latter integrates the same source interpolant, whose independent
+sampled moment check differs from direct evaluation by up to 0.01772%.
+That moment error is not a total-energy error bound. The remaining
+2% increment is not explained by the tested quadrature errors.
+An independent manufactured volume integral tests the mixed-band
+identity itself. All reports retain the same physical probes and
+input hashes; no new simulation states or physical assumptions enter.
+
+The finite-patch diagnostic now also accepts one fully coupled saved
+steady state directly. Earlier broad patch comparisons held currents
+fixed while changing the lower potential. The new path uses all saved
+potentials, FACs and sheets together and independently integrates the
+volume and sheet source currents. Analytic orientation/unit tests and
+complete-state/restart tests pass. The coupled solve is still running:
+this prepares its lower Faraday/current checks, not a new physical
+validation result. Upper mapping and interface traces remain separate
+checks; dynamic Faraday will also require the magnetic-flux-rate term.
+
+The degree-65--96 current evaluation is also complete on three sensitive
+currents. Its largest energy increment is 0.0558%, compared with about
+2.62% for the preceding band on that current. Independent source and
+radial interpolation checks are much smaller than these increments.
+This supports a decreasing tail on the tested fields without adding
+simulation degrees of freedom; it does not bound the full current space.
+
+The intended spatial acceptance is convergence at scales resolved by
+the discretization, not pointwise accuracy tens of metres from an
+idealized current-sheet footprint. Those near-interface probes remain
+stress diagnostics. Independent finite-patch Faraday balances,
+interface transmission/current balances and full energy on the same
+trajectory remain required. For a fixed patch S, the dynamic check is
+``integral_boundary(S) E.dl + integral_S db_r/dt dS = 0``; a steady
+circulation check alone does not validate the flux-rate term.
+The first scale-aware manufactured checks use interface-crossing patches
+about 110--1080 km across and 625--825 km along the footprint. Increasing
+lower potentials from 3146 to 3734 reduces the worst tested normalized
+circulation from 0.116% to 0.051%, while the metre-scale stress curls
+worsen. Not every patch improves monotonically. These are unchanged
+solutions and independently integrated loops; they are not filtered
+fields or acceptance of the physical FAC-forced model.
+
+The corrected physical fixed-current solve now also has independent
+finite-patch results: four interface-crossing patches at one apex
+longitude, 219--462 km across and 674--748 km along the footprint.
+Its absolute circulation residual is 0.72--1.57 parts per million of
+``perimeter * parent tangential-electric RMS``. Perimeter-order 12/24
+and source-order 24/32 comparisons change that dimensionless residual
+by at most 9.90e-9 and 1.34e-13, respectively. The parent was already
+at 0.60--3.23 parts per million; two patches improve and two worsen.
+These physical and manufactured normalizations are different. Small
+signed loop integrals do not imply small pointwise curls, and four
+loops do not establish spatial convergence or uniform accuracy.
+This is encouraging resolved-scale evidence for the steady lower
+equation, not acceptance of a coupled dynamic trajectory. The canonical
+report is ``corrected-physical-loops-si.json`` in the interface-transmission
+validation directory; an explicit reporting-only SI conversion corrects
+the original report without changing any normalized residual or field.
+
+The newest interface control enforces the necessary steady logarithmic
+balance with paired current/potential sources. It does not impose that
+steady condition on dynamics: the total normal magnetic-field rate
+remains part of the time-dependent equation. The preliminary regular
+subspace re-solve sharply reduces closed-side curl, but leaves nonzero
+mapping and cap errors. The full paired-source steady solve is complete
+but its independent lower curls are worse. Independent Poisson and
+block-solve checks put source-integration and linear-solve errors far
+below that discrepancy at the tested points. A local regular-potential
+refinement also worsens the lower curls, even with the parent currents
+held fixed. Its self-work quadrature is demonstrably underresolved by
+the inherited rule, but correcting that block alone worsens the error:
+the current/potential cross-work must be checked consistently with it.
+The distinction between remaining work-integration and spatial errors
+is not yet resolved.
+The consistent work preparation was stopped when distinct near-footprint
+quadrature nodes rounded to coincident Cartesian points. The same-chart
+Green evaluation now retains their algebraically differenced separation;
+no points, weights or physical equations are changed. All ten failed
+samples now converge in source quadrature. Rechecking the earlier
+closed-side Faraday probe leaves its finite discrepancy essentially
+unchanged. The restarted work calculation stopped after eight completed
+longitudes because the disk could not write the next checkpoint.
+Separate efficiency checks exposed a polar source-quadrature weakness:
+the longitude metric collapses there, leaving stretched integration
+triangles. A source-panel rule based on the local polar radius passes
+independent dipole and two-meridian IGRF convergence checks and is now
+installed in the experimental lower-current scalar/gradient evaluation.
+The installed code reproduces the tested candidate exactly at the six
+longitude-zero probes, and 284 focused regression tests pass. A complete
+meridian check now evaluates 768 points and all 3146 potential-test
+moments: source orders 24/32 agree to 1.873e-10 in the work-vector norm.
+The correction changes the old meridian work by only 8.512e-10; it does
+not remove the independently refreshed closed-side Faraday residual.
+Disk space has been recovered without deleting scientific evidence.
+The fresh 128-longitude consistent-work preparation and lower-potential
+solve are now complete. Old source-rule checkpoints were not reused.
+The corrected stress curls are 3.95%/4.02% on the two closed legs and
+0.484%/0.082% on the cap legs, versus 4.90%/5.77% and 1.41%/0.202% in
+the parent. Consistent integration removes the much larger block-only
+error, but does not eliminate the original pointwise discrepancy.
+This holds currents fixed, so it is not a coupled dynamic validation.
+Independent finite-patch circulation checks of this physical corrected
+field are complete at the four patches summarized above. Broader spatial
+coverage, coupled re-solving and matching dynamic checks remain open.
+Independent manufactured lower solves now recover three analytic currents
+on this same IGRF geometry to below 6e-13 relative L2 error. A separate
+closed-sphere gradient-work identity converges to below 9e-11. These
+regular-sector tests exclude several basic assembly and conformity
+errors, but do not test the real singular FAC forcing. An adjoint audit
+also explains the earlier block-only deterioration quantitatively: a
+1.94e-4 energy-dual work inconsistency produces large changes in local
+curl. Thus small work norms alone cannot certify that derivative.
+The equation is locally nondegenerate at the failing footprint probes;
+its magnetic-equator degeneracy is elsewhere. These controls and their
+limits are recorded in the interface-transmission validation directory.
+The complete direct-source interface check approaches zero tangential
+electric jump and sheet-current imbalance at eight sampled longitudes.
+It supports the necessary jump conditions, but is not source-order or
+spatial-resolution convergence of the nonzero local Faraday residual.
+Out-of-space manufactured solutions now expose a separate limitation:
+global current errors decrease with potential refinement, but some
+near-footprint curls worsen. Reintegrating both matrix and forcing at
+32/192 instead of 24/128 leaves those defects essentially unchanged.
+Thus a compatible analytic lower problem can reproduce the qualitative
+failure without FAC Green integration. A variable-resistance identity
+also shows why cancelling the leading singularity leaves higher-order
+nonpolynomial potentials to resolve. This is evidence for a numerical
+representation mechanism, not proof that it is the sole cause of the
+physical benchmark's discrepancy. The completed corrected solve remains
+a fixed-current integration control, not full-model acceptance.
+Adding 98 higher-order logarithmic potential directions improves an
+independent manufactured log case's worst local curl by about 7.6,
+but worsens the cap control by about 4.1 despite improving both global
+field errors. This mixed result is retained as diagnostic evidence;
+the enrichment is not installed in the physical benchmark. It supports
+testing the neighboring remainder spaces together, not declaring a
+single missing logarithmic term to be the complete fix.
+No corrected coupled solution is asserted from these local repairs
+and diagnostics.
+There is no accepted solution, matching energy or trajectory yet. The
+derivation and reproducible controls are at the front of
+:ref:`igrf-validation-recent-controls`.
+
+The selected equations and present validation gate are below. Dated
+experiments, superseded trajectories and rejected representations are
+preserved in :ref:`igrf-validation-recent-controls` and the older
+:ref:`igrf-validation-history`; they are not additional active models.
+
+Selected physical problem
+-------------------------
+
+The background field is fixed. The perturbation is linear, and the gap
+neglects plasma inertia and displacement current while retaining magnetic
+induction. Away from explicitly represented current sheets,
+
+.. math::
+
+   \nabla\cdot\mathbf b=0,\qquad
+   \nabla\times\mathbf b=\mu_0\alpha\mathbf B_0,\qquad
+   \mathbf B_0\cdot\nabla\alpha=0,
+
+.. math::
+
+   \mathbf E\cdot\mathbf B_0=0,\qquad
+   \dot{\mathbf b}+\nabla\times\mathbf E=0.
+
+FAC follows the actual traced background field, including its rate.
+Separating surfaces carry explicit sheets. Radial quadrature endpoints
+are not radial conducting field lines. The field below the ionosphere
+is regular and potential; its magnetic energy is retained.
+
+At the ionosphere, the magnetic jump supplies
+
+.. math::
+
+   \mathbf K=\mu_0^{-1}\mathbf n\times(\mathbf b^+-\mathbf b^-).
+
+The sheet resistance and neutral-wind law determine tangential electric
+field. The benchmark uses its stated nonuniform Pedersen/Hall loads and
+zero wind. Its field-aligned projection makes the lower scalar equation
+degenerate at the magnetic equator; the code must not divide by a shifted
+normal field or remove that region.
+
+At the upper sphere, the prescribed reference drives a passive correction:
+
+.. math::
+
+   \mathbf g=-\mu_0^{-1}\mathbf n\times\mathbf b,\qquad
+   \mathbf E_t=Z\mathbf g+
+       (\mathbf E_{M,t}-Z\mathbf g_M).
+
+Here :math:`Z` is the full tangential impedance, including its grazing
+degeneracy. It is a selected local load, not an exterior magnetosphere
+simulation or a guarantee of transparency to every exterior mode.
+There is no independent clamp on the perturbation's normal magnetic
+field. Ideality fixes the normal electric component where
+:math:`\mathbf B_0\cdot\mathbf n\ne0`, including the drive contribution.
+Grazing traces require their own compatible limit.
+
+The fixed IGRF benchmark retains its declared upper load: density
+2e-18 kg/m³ and Boris speed 1e6 m/s, with
+:math:`v=|B_0|/\sqrt{\mu_0\rho+|B_0|^2/c_B^2}`. This is the specified
+bounded-speed impedance for this experiment, not a gap density profile
+or a claim that it is the physical Alfvén speed of a MAGE run. It is
+held fixed in the recorded comparisons.
+
+Induction maps the electric field through the gap via the complete
+magnetic ribbon flux, including both current and potential fields.
+Closed lines use both ionospheric loads; cap lines use the ionospheric
+and upper loads. A gap density profile is not required to solve this
+reduced problem. It would help assess its physical timescale regime:
+fast reduced transients are not automatically controlled approximations
+to finite-speed Alfvén propagation.
+
+What is actually solved and checked
+-----------------------------------
+
+Magnetic coordinates determine the volume fields, sheet currents and
+boundary traces. The finite weak evolution is
+
+.. math::
+
+   H\dot x=-D x-f(t).
+
+``H`` contains gap energy, the lower potential ball, and all cross terms.
+``D`` uses the constitutive boundary fields. An invertible coordinate
+change enforces the net-current and singular-residue conditions; there
+is no demonstrated algebraic overdetermination. This does **not** prove
+that every finite weak solution has a continuum ideal electric field.
+
+Independent checks evaluate boundary electric laws at new points, compare
+their spatial curl with the saved ODE magnetic rate, integrate complete
+ribbon fluxes, and compare circulation with enclosed current. Time
+differences are not used to manufacture agreement. Reports identify the
+exact trajectory by SHA256; results from an older history are not
+silently transferred to a new one.
+
+Steady-source and cap-current audit, 2026-10-26
+------------------------------------------------------------
+
+A direct-source assembly is now implemented to remove the failed
+interpolant from the model's numerical definition. The transported FACs
+and sheets determine a Green potential and gradient at the actual work
+points. Both boundary laws use those physical fields; no extra Poisson
+state, smoothing, rank cutoff or changed constitutive law is introduced.
+The resulting operators are reusable during evolution. New stored
+states explicitly select direct evaluation, and old scalar-interpolant
+energy readers reject them. Their energy must be assembled consistently.
+
+Analytic dipole, Hall-work, source/batch and storage-contract tests pass.
+**The first direct-source steady re-solves are complete but fail their
+electric checks; matching energy and dynamic validation remain
+outstanding.** The old degree-24 state still has nonzero
+electric curl when evaluated directly; this is not evidence that merely
+changing the diagnostic repaired the solve. The transmission audit
+records implementation details, measured preparation cost, and the
+explicit next solve command. The following results are from the older
+interpolated-source formulation, not the new assembly path.
+
+The first direct assembly exposed a separate precision failure in the
+near-footprint sheet kernel: adaptive integration could not converge
+when repeatedly subtracting rounded positions. An algebraically
+equivalent Fourier displacement and normalized-vector difference fixes
+the isolated failure without loosening tolerance or moving points.
+The restarted assembly has separate provenance. This repairs a source
+integration blocker, not yet the steady electric or dynamic equations.
+At finer work quadrature, the longitude seam exposed the corresponding
+absolute-coordinate loss of precision. Every sheet integral now uses
+observation-centred longitude offsets and multiplicative Fourier phases;
+the unchanged fine-grid seam and non-seam integrals converge without
+softening or relaxed tolerance.
+
+The coarse direct degree-9/12 states have good current continuity but unacceptable
+steady mapping and curl. An inexpensive control isolates substantial
+work underintegration: the unchanged lower potential-only block differs
+by 6.4% under the initial order-8, 64-longitude rule. At order 24 and
+128 longitudes, that discrepancy is about 1.3e-8 relative. The fresh
+degree-12 whole-system assembly and solve are now complete at this
+finer rule; none of the old matrix blocks is spliced into it.
+Independent source-order-48 checks at the identical probes reduce
+cap mapping errors from 0.953%/0.876% to 0.0328%/0.0511%, and the
+closed mapping error from 21.76% to 0.300%. The two lower closed curl
+residuals fall from 235.1/356.7 to 0.180/0.288 in local :math:`|E|/a` units,
+not percentage field errors. This strongly implicates underintegration
+in the coarse failure, but the remaining nonzero curls and limited
+probe coverage prevent acceptance. Completed source-order-64 and step
+halving controls leave the lower curls essentially unchanged: these
+remaining residuals are not explained by diagnostic differentiation noise
+at those probes. Independent work tests, interfaces and matching
+dynamics/energy remain.
+Separately, degree 24 reaches
+floating-point limits in its current-coordinate dissipation Gram matrix.
+It requires physical basis conditioning, not a mode cutoff or added
+resistance. The current representation is not yet a converged model.
+
+There are several independent approximation orders, not one global
+resolution setting. The current fine trial retains closed-line FACs
+through transverse degree 5/Fourier order 20, bounded-cap enrichment
+through degree 12/order 12, and sheet Fourier order 12. The lower
+potential combines SH degree 32 with degree-5 splines on four intervals
+and explicit interface functions; the upper potential uses SH degree 16
+and regional radial order 10. The stored ``current_degree=24`` is a padded
+array layout, not degree-24 resolution in all regions. The transmission
+audit inventories these spaces separately from geometry and integration
+rules. Their coordinated spatial convergence remains to be demonstrated;
+accurate integration alone does not supply missing spatial functions.
+
+New fixed-state tests of additional closed FAC degrees 6/8 and local
+potential splines have small integrated work residuals, but do not
+certify local Faraday convergence. A direct-source decomposition now
+isolates the remaining closed-side growth: at longitude 2.7, the change
+in curl between chart distances 0.0075 and 0.00375 matches the lower
+potential's logarithmic curvature prediction within about 0.006% and
+0.15% on the two legs. The current direct trial permits this potential
+shape while retaining polynomial-only closed FACs. Its coupled interface
+balance must be checked; neither removing a shape nor raising every
+polynomial order is a demonstrated cure. This is evidence about the
+fine direct steady state, not a transferred conclusion from an older
+trajectory.
+
+Fixed-state controls now distinguish matrix error from its effect on
+the actual solution. The coarse potential power changes by only about
+0.005%, while its dual equation error is about 0.745%; correcting that
+block alone does not systematically improve the local electric curls.
+Matched-longitude checks find comparable integration errors in mixed
+FAC/potential work. At the original nodes, separately reconstructed
+physical moments reproduce the saved potential rows to about 2e-14.
+This supports the bookkeeping but does not validate the quadrature.
+The full fine re-solve must therefore be checked by independent
+individual equations, not only its algebraic residual or total energy.
+If those equations converge while local electric tests fail, the
+approximation space and interface conditions remain the next target;
+underintegration is not yet a demonstrated explanation of every error.
+
+The coordinated cap-FAC ladder now reaches transverse degrees 9, 12,
+18 and 24 at Fourier degree 12. At the original near-footprint probe,
+mapping errors are **0.4645%, 0.09771%, 0.2957%, 4.0709%**. All are
+actual re-solves with identical probes, but the common lower-source
+interpolation is inadequate for the larger spaces. This is not a
+converged sequence, and degree 12 is not accepted just because that
+particular probe improves.
+
+There is a concrete diagnosis: at a closed-side degree-24 probe,
+replacing the stored scalar interpolant with direct Green evaluation
+reduces the normalized current-continuity defect from **65.126 to
+1.68e-5**. That normalization is local current divided by radius, not
+a percentage. The electric curl remains nonzero: the state must be
+re-solved with corrected source operators, not just evaluated more
+accurately. Doubling the lower potential mesh and retaining all its
+directions does not fix this current-source failure. Full QR of the
+sampled potential fields makes that mesh control numerically usable;
+it changes coordinates without dropping modes or shifting equations.
+
+The next gate is source-grid refinement, reassembly and a fresh solve
+at fixed physical trial space, with independent current and electric
+checks. There is no new validated dynamical trajectory or complete
+energy matrix. Completed results, hashes and source controls are at
+the front of the transmission audit's ``README.rst``. The following
+paragraphs preserve the earlier, lower-degree controls.
+
+The rebuilt geometry, both boundary-source preparations and the volume
+current moments are complete. The new steady solution is
+``igrf_interface_transmission_2026-10-24/work-angle-q24-n128.npz``;
+there is not yet a new dynamical trajectory or complete magnetic-energy
+matrix on this geometry.
+
+Targeted cap-current refinement now reduces the original **4.31%**
+near-footprint mapping error to **0.796%**, at the same probe and with
+the same physical boundary laws. The bounded-cap p/m sequence 5/3,
+6/3, 9/3, 9/8 gives 4.30946%, 2.03105%, 1.71737%, 0.795893%.
+The last case adds 176 balanced currents to the 3669-coordinate
+control. Existing FACs, sheets and potentials remain; all coefficients
+are re-solved. At the earlier, more distant probe, 1.72% falls to
+0.0235%. Finer work quadrature and independent Green evaluation
+confirm the improvement. No smoothing or fitted correction is used.
+
+This identifies a substantial cap-current approximation error, but is
+**not complete steady validation**. The local lower Faraday derivative
+does not improve monotonically and still fails an independent check.
+Adding paired lower potentials lowers some curls but barely changes
+mapping and introduces strongly overlapping directions; it is a
+diagnostic control, not the selected architecture. The new candidate
+``cap-p9-m8-w24.npz`` has its own current/interface checks, but no new
+H, dynamic trajectory or energy acceptance. Exact results, hashes,
+source controls and reproduction commands are at the front of the
+transmission audit's ``README.rst``. The paragraphs below describe the
+retained control and earlier rejected trials, not the latest error.
+
+A combined re-solve also retains 49 logarithmic closed currents. Its
+cap mapping error remains 0.797%. The northern closed-side curl at
+24 m falls from 0.824 to 0.084 in radius-normalized units, but other
+closed probes worsen and the cap curl remains nonzero. This is useful
+evidence for coordinating the current/potential asymptotics, not a
+uniform convergence or dynamic-validity certificate.
+
+The lower scalar interpolation had assumed physical-polar Fourier
+regularity in an apex-longitude chart. That assumption is false in
+general: smooth physical fields can have first-angle terms in even as
+well as odd Fourier modes. Interpolating in the traced cap angle fixes
+that mismatch without extra source samples, modes or smoothing. Saved
+mu slopes use the proper chain rule; work and diagnostics differentiate
+the identical scalar. The fresh steady solve retains all 3669 state
+coordinates and both physical boundary laws.
+
+Independent checks show substantial but incomplete improvement:
+
+* Maximum sampled cap lower-current continuity defect: 9.98e-3 to
+  4.20e-6 relative to local ``|K|/a``.
+* Maximum sampled closed-side ``|curl E|/(|E|/a)``: 0.759 to 0.146.
+  Fresh Green sources and halved diagnostic stencils retain the
+  remaining defect. This normalization is not a percentage error in E.
+* On the original probes the endpoint-mapping defect reaches 1.72%.
+  Closer to the footprint it rises to about 4.31%. Direct Green sources
+  at both ends, at orders 32/40, retain this larger defect; the original
+  1.72% was not an interface bound.
+* Independent near-footprint contour integrals give maximum
+  ``|integral E.dx|/(max|E|*perimeter) = 1.57e-5``. Contour orders 8/12
+  agree to 6.1e-15 in that normalization. This is a small-scale integral
+  observable, not a replacement for the local Faraday equation.
+
+Independent weak tests now distinguish solved equations from unresolved
+directions. All 2558 retained lower potential tests close to 2.66e-12
+in normalized work. Additional C1 closed-belt knot directions give
+4.79e-7, with order-16/24 changes below 7.16e-15. These are work norms,
+not pointwise electric errors. Testing 28 free-DF directions from the
+already saved bounded-cap CF scalars gives only 2.53e-10; that particular
+scalar-sharing enrichment is not indicated as the main cure.
+
+The mapping error is predominantly transverse to the footprint, so the
+small along-interface electric jump does not constrain it. A jump in
+the sheet-normal electric component is allowed; imposing another
+continuity condition there would change the model without justification.
+The current trial also has much less cap-transverse freedom than its
+total coordinate count suggests. Independent additional cap-current
+tests must be separated from the potential tests before attributing
+the mapping defect to either space.
+
+The six-direction cap-current check now uses conforming Green fields,
+not the inconclusive global-SH approximation of the TEST current.
+New p6/m0 directions give signed work imbalances -2.54e-5 and +2.20e-5,
+normalized by absolute lower-plus-upper test work. Retained p4/p5
+controls close within 8.25e-18 in raw work; doubling longitude samples
+changes the new moments by only 0.040% and 0.0054%. This resolves genuine
+omitted current directions, but does not establish that they explain
+the entire cap mapping discrepancy. These work ratios are not local
+electric-field errors.
+
+The closed-side Faraday growth has a more specific diagnosis. A fixed-state
+distance scan isolates an unmatched logarithmic curl in the free potential.
+Its explicit ``x^2 log|x|`` curvature predicts the observed growth coefficient
+to within 0.08% at two longitudes and both legs, over a controlled near-interface
+range. At longitude 0.7 on the northern closed side, moving from 1532 to 383,
+96 and 24 metres from the footprint increases ``a|curl E|/|E|`` from 0.149
+to 0.226, 0.305 and 0.383 while E stays bounded. Halved diagnostic stencils
+and fresh Green source orders 32/40 retain the defect. This is not
+divergence of B, a time instability, or a demonstrated divergence of
+successively re-solved models. Sampling closer exposes the logarithm.
+
+The current polynomial closed-FAC family is bounded, whereas the free
+potential family explicitly permits logarithmic curvature. The continuous
+model also permits integrable, field-aligned logarithmic FAC profiles;
+their constitutive contribution could participate in the missing balance.
+Thus the finding is an unmatched current/potential/rate asymptotic balance,
+not proof that the potential logarithm is forbidden or that a boundary law
+is inconsistent. The next representation must coordinate these terms and
+re-solve, not delete the potential shape or cancel its measured residual.
+In dynamics the same balance includes the logarithmic normal magnetic rate.
+
+The first coupled logarithmic-current trial has now been implemented and
+re-solved, retaining the old magnetic modes and both physical boundary
+laws. Two source-preparation errors were isolated independently: the
+new source logarithm needed an exact graded quadrature, and the shared
+footprint trace must not average a less regular closed-side extrapolation
+into the smooth no-source cap. The latter can make curvature error grow
+under refinement even while scalar error decreases. Manufactured tests
+reproduce the mechanism; the regular-side trace reduces the sampled cap
+gradient discrepancy from 4.29e-3 to 1.49e-6 with no new samples.
+
+This is not yet a cure for steady closure. The first corrected coupled
+re-solve still has a 4.309% near-footprint mapping error and a nonzero
+logarithmic Faraday defect. Current-source accuracy, finite weak work,
+and the strong boundary equations remain separate acceptance tests.
+Adding an admissible source family does not by itself enforce their
+asymptotic compatibility. No residual is fitted away, and the energy
+matrix of an older trajectory is not reused for this new trial.
+
+Matching closed logarithmic-current and potential longitude degree 24,
+then independently re-solving at work orders 16/24, leaves the mapping
+error at 4.3103%.
+The cross-work matrices agree within 8.4e-12 relative. Fresh direct
+Green evaluation confirms the closed-side Faraday error on that state;
+source interpolation changes its northern 24-m curl from 0.37000 to
+0.36891, not to zero. These controls reject insufficient work quadrature
+and that closed-current longitude mismatch as the main explanations.
+They do not exclude the separately confirmed cap-current limitation or
+establish that the remaining coupled approximation is convergent.
+The current gate remains steady closure; no new dynamic or energy
+acceptance is claimed. The focused updated selection passes 200 tests.
+
+Small work errors do not contradict this strong-derivative failure.
+Removing overlap with retained tests in the physical Pedersen norm leaves
+a selected 12-direction complement residual of 1.44e-6, stable at
+quadrature orders 16/24. No eigenvalue clipping or regularization is used.
+This is not a complete error bound. The exact local logarithmic balance
+and finite integral norm are also checked symbolically; the focused
+interface/workflow/steady-electric run passes 77 tests.
+
+Increasing work quadrature alone is not a cure. Magnetic energy is not
+involved in the steady solve D x = -f and cannot repair this defect.
+The remaining steady residual must be isolated in the retained trial
+and its interface representation before claiming dynamic acceptance;
+it is not yet established that generic spatial refinement suffices.
+The detailed reports, hashes and reproduction are in that audit's
+``README.rst``. No residual has been subtracted from a physical field.
+
+The accompanying code audit fixes propagation of the direct-source
+diagnostic option and ensures representation metadata survives partial
+source loading. Six repeated geometry readers now share one complete
+volume/endpoint loader. An older Green probe explicitly rejects newer
+scalar-source histories rather than evaluating a different lifting.
+The follow-up audit found four lightweight readers that still dropped
+the first angle artifact's legacy coordinate key. A shared file-schema
+reader now preserves it, and energy-band checks reject incompatible
+interpolation coordinates even when the sampled arrays are identical.
+This bug did not affect the current steady diagnostics.
+New cap source preparations also store their radial/Fourier degrees,
+preventing equal-row-count arrays from silently changing mathematical
+meaning. These are persistence fixes, not changes to the solved state.
+Historical trials remain identifiable and reproducible; they do not
+serve as acceptance evidence for the new solution. A selected
+pole-vanishing FAC/potential basis is also now clearly distinguished
+from a universal interpolation rule for arbitrary IGRF fields.
+
+The earlier focused CPU regression run passed 420 tests; Ruff and strict Sphinx
+checks pass. Repeating the independent boundary, current, mapping and
+interface checks after cleanup gives exactly the same numerical results
+on the same saved steady solution. The remaining physical residuals
+are retained, not repaired by a diagnostic change.
+
+The active validation path is source/geometry consistency, independent
+steady potential/current tests, boundary/mapping convergence, then
+complete energy and dynamics on one frozen trajectory. The current
+gate is steady closure. This avoids spending further physical-energy
+work on superseded states, while retaining independent analytic tests
+of the energy algorithms.
+
+A subsequent reuse cleanup contracts fixed scalar sources once per
+steady check, shares geometry derivatives between source families,
+selects test columns with slices, and supports small upper field batches
+without a full output map. Adaptive Green quadrature still uses raw
+unit-source columns: early contraction with tiny physical amplitudes
+must not weaken its absolute tolerance. Repeated weak tests are exactly
+unchanged; boundary/mapping differences are at rounding level. The weak
+check still takes about 70 seconds, so this is not evidence of an
+end-to-end performance gain or of improved physical closure.
+The subsequent broader regression run passes 447 tests, including the
+workflow, interface transmission, spectral energy, steady electric,
+interface potential, tube-field, toroidal energy, boundary-work, current
+and field-line induction suites. This is a separate run, not an
+addition to the earlier 420-test count or a physical acceptance claim.
+
+Why earlier improvements did not finish validation
+---------------------------------------------------
+
+* **Current-conforming integration worked for Ampere checks.** Transported
+  volume FAC and explicit separating sheets avoid replacing a physical
+  current singularity with a smooth truncated magnetic expansion. This
+  checks magnetic reconstruction, not the electric boundary law.
+* **Matching work quadratures fixed an assembly inconsistency.** Enriching
+  lower potentials while using underresolved cross terms made results
+  worse. All pairings now use one physical load on one rule. Combining a
+  direct source block with truncated spectral cross blocks was rejected:
+  it can destroy passivity and is no longer an available solve option.
+* **Interface shapes removed specific trace defects.** Shared value/slope,
+  logarithmic curvature and pole-vanishing particular liftings represent
+  known local behavior. Their improvements were real but not uniform
+  convergence of the coupled boundary equations.
+* **Gauge-independent projection removed a numerical artifact.** A large
+  constant can alias into nonconstant harmonics on inexact scalar
+  quadrature. C1 potentials are now projected from their physical surface
+  gradients. Overlapping columns use the same quadrature; exact harmonic
+  columns must not be spliced into an otherwise approximate projection
+  before a cancellation-sensitive coordinate change.
+* **Positive energy was too weak a numerical check.** An enriched trial
+  had positive eigenvalues at roundoff yet was unresolved by its energy
+  expansion. Every audit trajectory now rejects numerically rank-deficient
+  scaled energy, rather than integrating it or applying regularization.
+
+Energy and retained-moment successes must be interpreted at their actual
+strength. The ODE enforces its retained test equations; its algebraic
+energy identity follows from those matrices. Neither checks omitted
+moments. A small error in a potential can have a much larger derivative
+error: surface gradients and electric curls weight small-scale modes
+more strongly than magnetic energy does. Thus small energy changes and
+large pointwise Faraday defects are not contradictory.
+
+Remaining acceptance requirements
+----------------------------------
+
+The newer steady states must first pass independently reintegrated
+boundary equations and nested spatial convergence. An algebraic residual,
+a conditional correction or a good source interpolation is insufficient.
+
+The matching magnetic energy must then resolve the same potential/current
+space, including every cross term, the lower ball and upper reflection.
+Its source, observation and field-representation uncertainties must be
+checked separately. A positive matrix is not an accuracy certificate.
+
+Only then can a re-solved dynamic history be tested consistently for both
+boundary Faraday laws, complete ribbon induction, volume and interface
+current checks, and independent energy balance. Each report must identify
+that same trajectory. The reference energy must not be attached to the
+new steady coefficients.
+
+Use finite-area or off-interface observables where the selected model
+permits singular sheets. Passing the reduced equations would still not
+establish validity at timescales where neglected inertia or propagation
+matters. No missing physical condition has been proved, but convergence
+alone has not yet been established either.
+
+Development evidence
+--------------------
+
+The detailed controls, rejected representations and older numerical
+results are in the development record. Their dates and named trajectories
+matter; historical references to "current" do not describe acceptance now.
+The current experiments and hashes are in
+``docs/validation/igrf_interface_transmission_2026-10-24/``; earlier
+controls remain in ``docs/validation/igrf_interface_potential_audit_2026-10-14/``.
+
+.. toctree::
+   :maxdepth: 1
+
+   igrf_validation_history

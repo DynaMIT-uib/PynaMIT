@@ -19,9 +19,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from kompe import GlobalCSMesh
 
 from pynamit.plotting.figure_settings import FIGURE_DEFAULTS_FILENAME, FigureSettings
-from pynamit.simulation.config import SimulationConfig, dipole_fac_integration_radii
+from pynamit.simulation.config import (
+    SimulationConfig,
+    dipole_coupling_latitude,
+    dipole_fac_integration_radii,
+)
+from pynamit.simulation.geometry import SimulationGeometry
 from pynamit.storage import ArtifactStore
 from pynamit.workflows.mage.projection import MAGE_MAIN_FIELD_KIND
 from pynamit.workflows.prepared_inputs import run_from_inputs
@@ -42,7 +48,6 @@ class SimulationSweep:
     cache_operators: bool = True
     magnetic_boundary_shielding: bool = False
     fac_integration_points: int = 40
-    interhemispheric_coupling_latitude: float = 35.0
     interhemispheric_electric_field_weight: float = 1e-5
     dt: float | None = None
     final_time: float | None = None
@@ -83,6 +88,7 @@ class _SimulationTarget:
     operator_cache_directory: Path | None
     final_time: float
     fac_integration_radii: np.ndarray
+    interhemispheric_coupling_latitude: float
 
 
 def _last_projected_input_time(input_store: ArtifactStore) -> float:
@@ -138,20 +144,37 @@ def _build_simulation_targets(settings: SimulationSweep) -> tuple[_SimulationTar
         input_store = ArtifactStore(
             projection_directory, preferred_dataset_storage=settings.artifact_storage
         )
-        input_config = SimulationConfig.from_settings(input_store.load_dataset("settings"))
+        input_settings = input_store.load_dataset("settings")
+        input_config = SimulationConfig.from_settings(input_settings)
         if input_config.main_field_kind != MAGE_MAIN_FIELD_KIND:
             raise RuntimeError(
                 f"MAGE projection {projection_directory} uses main_field_kind="
                 f"{input_config.main_field_kind!r}; expected {MAGE_MAIN_FIELD_KIND!r}."
             )
-        actual_resolution_name = f"N{input_config.Nmax}_M{input_config.Mmax}_Ncs{input_config.Ncs}"
-        if actual_resolution_name != resolution_name:
+        geometry = SimulationGeometry.from_settings(input_settings)
+        sh = geometry.poloidal_basis.root_basis
+        expected_grid = GlobalCSMesh(resolution).cell_centers
+        if (sh.max_degree, sh.max_order) != (resolution, resolution) or (
+            geometry.model_grid.analysis_signature != expected_grid.analysis_signature
+        ):
             raise RuntimeError(
-                f"Projection directory {projection_directory} contains "
-                f"{actual_resolution_name}, not {resolution_name}."
+                f"Projection directory {projection_directory} does not contain "
+                f"the bases and model grid described by {resolution_name}."
             )
         if input_config.RM is None:
             raise RuntimeError("The projected boundary-Br input requires a finite RM.")
+        coupling_latitude = dipole_coupling_latitude(input_config.RI, input_config.RM)
+        radial_current = input_store.load_dataset("boundary_jr")
+        if radial_current is None or not np.isclose(
+            radial_current.attrs.get("minimum_magnetic_latitude_deg", np.nan),
+            coupling_latitude,
+            rtol=0.0,
+            atol=1e-10,
+        ):
+            raise RuntimeError(
+                "The MAGE current input must declare the RI/RM dipole caps as its fitted "
+                "domain. Re-prepare and re-project old zero-filled MAGE forcing."
+            )
         final_time = (
             _last_projected_input_time(input_store)
             if settings.final_time is None
@@ -169,6 +192,7 @@ def _build_simulation_targets(settings: SimulationSweep) -> tuple[_SimulationTar
                 fac_integration_radii=dipole_fac_integration_radii(
                     input_config.RI, input_config.RM, settings.fac_integration_points
                 ),
+                interhemispheric_coupling_latitude=coupling_latitude,
             )
         )
     return tuple(targets)
@@ -197,6 +221,11 @@ def main(settings: SimulationSweep = SETTINGS) -> None:
         )
         print(f"Writing simulation directory: {target.simulation_directory}", flush=True)
         print(f"Running through projected time t={target.final_time:g} s", flush=True)
+        print(
+            "RI/RM dipole coupling latitude: "
+            f"{target.interhemispheric_coupling_latitude:.6g} degrees",
+            flush=True,
+        )
         simulation = run_from_inputs(
             target.projection_directory,
             simulation_directory=target.simulation_directory,
@@ -207,7 +236,7 @@ def main(settings: SimulationSweep = SETTINGS) -> None:
             fac_integration_radii=target.fac_integration_radii,
             enable_pfac_coupling=True,
             enable_interhemispheric_coupling=True,
-            interhemispheric_coupling_latitude=settings.interhemispheric_coupling_latitude,
+            interhemispheric_coupling_latitude=target.interhemispheric_coupling_latitude,
             interhemispheric_electric_field_weight=(
                 settings.interhemispheric_electric_field_weight
             ),

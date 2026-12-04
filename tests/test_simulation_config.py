@@ -9,9 +9,13 @@ import xarray as xr
 from kompe.constants import EARTH_RADIUS_M
 from kompe.math import LEAST_SQUARES_SOLVER_ENV
 
-from pynamit import Simulation
+from pynamit import InputPreparation, Simulation, SimulationGeometry
 from pynamit.coordinates import decimal_year
-from pynamit.simulation.config import SimulationConfig, dipole_fac_integration_radii
+from pynamit.simulation.config import (
+    SimulationConfig,
+    dipole_coupling_latitude,
+    dipole_fac_integration_radii,
+)
 
 
 @pytest.mark.parametrize("factory", ["simulation", "inputs", "geometry", "config"])
@@ -23,8 +27,6 @@ def test_construction_respects_session_backend_without_changing_environment(
 
     from kompe.math import get_array_module, get_backend
 
-    from pynamit import InputPreparation, SimulationGeometry
-
     monkeypatch.delenv("KOMPE_USE_JAX", raising=False)
     settings = dict(Nmax=2, Mmax=1, Ncs=4, main_field_kind="radial")
     if factory == "simulation":
@@ -32,10 +34,14 @@ def test_construction_respects_session_backend_without_changing_environment(
     elif factory == "inputs":
         item = InputPreparation(**settings)
     elif factory == "geometry":
-        geometry = SimulationGeometry.from_config(SimulationConfig(**settings))
+        geometry = SimulationGeometry.from_config(
+            SimulationConfig(main_field_kind="radial"), Nmax=2, Mmax=1, Ncs=4
+        )
         item = Simulation.from_geometry(geometry)
     else:
-        item = Simulation.from_config(SimulationConfig(**settings))
+        item = Simulation.from_config(
+            SimulationConfig(main_field_kind="radial"), Nmax=2, Mmax=1, Ncs=4
+        )
     assert get_backend() == backend
     assert "KOMPE_USE_JAX" not in os.environ
     assert item.geometry.backend == backend
@@ -60,25 +66,23 @@ def test_saved_projection_settings_preserve_basis_and_remapping():
         "u_projection_basis": "SH",
     }
     config = SimulationConfig.from_settings(saved)
-    assert config.conductance_basis == "CS"
     assert config.boundary_jr_remapping == "CS"
     assert config.boundary_Br_remapping == "direct"
     assert config.u_remapping == "direct"
-    for name, value in saved.items():
-        assert config.to_attrs()[name] == value
+    assert config.to_attrs()["boundary_jr_remapping"] == "CS"
+    assert not set(saved).intersection(config.to_attrs())
 
 
 def test_simulation_constructs_from_normalized_config(tmp_path):
     """A public config can construct a simulation directly."""
-    config = SimulationConfig(
-        Nmax=2, Mmax=1, Ncs=4, main_field_kind="radial", enable_pfac_coupling=False
-    )
+    config = SimulationConfig(main_field_kind="radial", enable_pfac_coupling=False)
 
     simulation = Simulation.from_config(
-        config, simulation_directory=tmp_path, artifact_storage="netcdf"
+        config, Nmax=2, Mmax=1, Ncs=4, simulation_directory=tmp_path, artifact_storage="netcdf"
     )
 
-    assert simulation.config.to_dataset().identical(config.to_dataset())
+    resolved = SimulationConfig.from_geometry(simulation.geometry, **config.to_kwargs())
+    assert simulation.config.to_dataset().identical(resolved.to_dataset())
     assert simulation.results.simulation_directory == str(tmp_path)
 
 
@@ -92,11 +96,12 @@ def test_operator_cache_is_a_nonphysical_runtime_preference(tmp_path):
     """Restart can change or omit the disposable operator-cache path."""
     simulation_directory = tmp_path / "run"
     first_cache = tmp_path / "first-cache"
-    config = SimulationConfig(
-        Nmax=2, Mmax=1, Ncs=4, main_field_kind="radial", enable_pfac_coupling=False
-    )
+    config = SimulationConfig(main_field_kind="radial", enable_pfac_coupling=False)
     original = Simulation.from_config(
         config,
+        Nmax=2,
+        Mmax=1,
+        Ncs=4,
         simulation_directory=simulation_directory,
         artifact_storage="netcdf",
         operator_cache_directory=first_cache,
@@ -115,14 +120,15 @@ def test_operator_cache_is_a_nonphysical_runtime_preference(tmp_path):
     assert "operator_cache_directory" not in reloaded.config.to_kwargs()
 
 
-def test_simulation_config_normalizes_projection_defaults():
+def test_preparation_resolves_projection_defaults_from_actual_bases():
     """Projection settings inherit from basis and wind route."""
-    config = SimulationConfig(u_remapping="CS")
+    inputs = InputPreparation(Nmax=2, Mmax=1, Ncs=4, u_remapping="CS")
+    config = inputs.config
 
-    assert config.horizontal_basis_kind == "SH"
+    assert inputs.geometry.horizontal_basis.kind == "SH"
     assert config.boundary_jr_remapping == "direct"
     assert config.boundary_Br_remapping == "direct"
-    assert config.conductance_basis == "SH"
+    assert inputs.geometry.conductance_basis.kind == "SH"
     assert config.u_remapping == "CS"
     assert config.Q_eff_remapping == "CS"
     assert config.E_neutral_wind_remapping == "direct"
@@ -130,39 +136,46 @@ def test_simulation_config_normalizes_projection_defaults():
 
 def test_simulation_config_cs_mode_requires_cs_horizontal_projection_routes():
     """Require CS projection only for CS horizontal fields."""
-    config = SimulationConfig(horizontal_basis_kind="cs")
+    inputs = InputPreparation(Nmax=2, Mmax=1, Ncs=4, horizontal_basis_kind="cs")
+    config = inputs.config
 
-    assert config.horizontal_basis_kind == "CS"
+    assert inputs.geometry.horizontal_basis.kind == "CS"
     assert config.boundary_jr_remapping == "CS"
     assert config.boundary_Br_remapping == "CS"
-    assert config.conductance_basis == "CS"
+    assert inputs.geometry.conductance_basis.kind == "CS"
     assert config.u_remapping == "CS"
     assert config.Q_eff_remapping == "CS"
     assert config.E_neutral_wind_remapping == "CS"
 
     with pytest.raises(ValueError, match="boundary_jr_remapping"):
-        SimulationConfig(horizontal_basis_kind="CS", boundary_jr_remapping="direct")
+        InputPreparation(
+            Nmax=2, Mmax=1, Ncs=4, horizontal_basis_kind="CS", boundary_jr_remapping="direct"
+        )
 
-    mixed = SimulationConfig(
-        horizontal_basis_kind="CS", boundary_Br_remapping="direct", conductance_basis="SH"
+    mixed = InputPreparation(
+        Nmax=2,
+        Mmax=1,
+        Ncs=4,
+        horizontal_basis_kind="CS",
+        boundary_Br_remapping="direct",
+        conductance_basis="SH",
     )
-    assert mixed.boundary_Br_remapping == "direct"
-    assert mixed.conductance_basis == "SH"
+    assert mixed.config.boundary_Br_remapping == "direct"
+    assert mixed.geometry.conductance_basis.kind == "SH"
 
 
 def test_simulation_config_chooses_solver_default_for_horizontal_basis(monkeypatch):
     """Choose defaults suited to dense SH and structured CS systems."""
     monkeypatch.delenv(LEAST_SQUARES_SOLVER_ENV, raising=False)
-    assert SimulationConfig(horizontal_basis_kind="SH").least_squares_solver == "normal_pinv"
-    assert SimulationConfig(horizontal_basis_kind="CS").least_squares_solver == "lsmr"
+    assert SimulationConfig().least_squares_solver is None
+    for kind, solver in [("SH", "normal_pinv"), ("CS", "lsmr")]:
+        inputs = InputPreparation(Nmax=2, Mmax=1, Ncs=4, horizontal_basis_kind=kind)
+        assert inputs.config.least_squares_solver == solver
 
 
 def test_simulation_config_dataset_roundtrip_preserves_stored_sentinels():
     """The settings dataset is the canonical serialized config."""
     config = SimulationConfig(
-        Nmax=3,
-        Mmax=2,
-        Ncs=4,
         RM=None,
         magnetic_boundary_shielding=False,
         main_field_B0=None,
@@ -200,12 +213,11 @@ def test_simulation_config_from_minimal_settings_accepts_missing_defaults():
 
     config = SimulationConfig.from_settings(settings)
 
-    assert config.Nmax == 3
-    assert config.Mmax == 2
     assert config.least_squares_preconditioner is None
-    assert config.Ncs == 4
-    assert config.horizontal_basis_kind == "SH"
-    assert config.conductance_basis == "SH"
+    assert config.least_squares_solver is None
+    assert not {"Nmax", "Mmax", "Ncs", "horizontal_basis_kind", "conductance_basis"}.intersection(
+        config.to_kwargs()
+    )
 
 
 def test_simulation_config_preserves_decimal_main_field_epoch():
@@ -296,25 +308,25 @@ def test_simulation_config_from_settings_is_a_reader_not_an_override_api():
 
 def test_simulation_config_changes_use_dataclass_replace():
     """Deliberate changes construct and validate a new configuration."""
-    settings = xr.Dataset(attrs={"Nmax": 3, "Mmax": 2, "Ncs": 4})
+    settings = xr.Dataset(attrs={"RI": 7.0e6})
     config = SimulationConfig.from_settings(settings)
-    changed = replace(config, Nmax=4)
-    assert changed.Nmax == 4
-    assert config.Nmax == 3
+    changed = replace(config, RI=7.1e6, fac_integration_radii=None)
+    assert changed.RI == 7.1e6
+    assert config.RI == 7.0e6
     assert SimulationConfig.from_settings(config) is config
 
 
 @pytest.mark.parametrize("representation", ["mapping", "attrs", "data_vars"])
 def test_simulation_config_reads_scalar_settings_at_one_boundary(representation):
     """Mappings and stored datasets use the same normalization."""
-    values = {"Nmax": np.array(3), "Mmax": np.array(2), "Ncs": np.array(4)}
+    values = {"RI": np.array(7.0e6), "RM": np.array(8.0e6), "main_field_epoch": np.array(2011.5)}
     settings = values
     if representation == "attrs":
         settings = xr.Dataset(attrs=values)
     elif representation == "data_vars":
         settings = xr.Dataset({name: ((), value) for name, value in values.items()})
     config = SimulationConfig.from_settings(settings)
-    assert (config.Nmax, config.Mmax, config.Ncs) == (3, 2, 4)
+    assert (config.RI, config.RM, config.main_field_epoch) == (7.0e6, 8.0e6, 2011.5)
 
 
 def test_simulation_config_enforces_radial_boundary_invariants():
@@ -358,6 +370,26 @@ def test_dipole_fac_integration_radii_use_uniform_magnetic_latitude():
     np.testing.assert_allclose(np.diff(magnetic_latitude), np.diff(magnetic_latitude)[0])
 
 
+@pytest.mark.parametrize("radius_ratio", [1.01, 2.0, 4.0, 10.0])
+def test_dipole_coupling_boundary_separates_internal_and_external_field_lines(radius_ratio):
+    """The limiting dipole line has its apex exactly at RM."""
+    RI = 6.5e6
+    RM = radius_ratio * RI
+    latitude = dipole_coupling_latitude(RI, RM)
+    apex_radius = RI / np.cos(np.deg2rad([latitude - 0.01, latitude, latitude + 0.01])) ** 2
+    assert apex_radius[0] < RM < apex_radius[2]
+    assert apex_radius[1] == pytest.approx(RM)
+
+
+@pytest.mark.parametrize(
+    "RI, RM", [(0, 7e6), (7e6, 7e6), (8e6, 7e6), (np.nan, 8e6), (7e6, np.inf)]
+)
+def test_dipole_coupling_requires_a_finite_gap(RI, RM):
+    """The model requires a nonempty, finite radial gap."""
+    with pytest.raises(ValueError, match="finite radii"):
+        dipole_coupling_latitude(RI, RM)
+
+
 @pytest.mark.parametrize("n_points", [1, 2.5, np.nan])
 def test_dipole_fac_integration_radii_require_an_integer_point_count(n_points):
     """FAC integration requires an integral number of points."""
@@ -378,10 +410,6 @@ def test_simulation_config_derives_missing_fac_grid_from_loaded_radii():
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"Nmax": 0}, "Nmax"),
-        ({"Mmax": -1}, "Mmax"),
-        ({"Nmax": 2, "Mmax": 3}, "Mmax"),
-        ({"Ncs": 3}, "Ncs must be even"),
         ({"RI": EARTH_RADIUS_M}, "reference radius"),
         ({"interhemispheric_coupling_latitude": 91}, "interhemispheric_coupling_latitude"),
         (
@@ -407,3 +435,18 @@ def test_simulation_config_rejects_invalid_space_and_physical_settings(kwargs, m
     """Reject values that cannot define the numerical domain."""
     with pytest.raises(ValueError, match=message):
         SimulationConfig(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("spatial_options", "message"),
+    [
+        ({"Nmax": 0, "Mmax": 0}, "nonconstant harmonic"),
+        ({"Mmax": -1}, "max_order"),
+        ({"Nmax": 2, "Mmax": 3}, "max_order"),
+        ({"Ncs": 3, "horizontal_basis_kind": "CS"}, "even"),
+    ],
+)
+def test_spatial_construction_rejects_invalid_bases(spatial_options, message):
+    """Validate resolutions where the actual basis is constructed."""
+    with pytest.raises(ValueError, match=message):
+        InputPreparation(**(dict(Nmax=2, Mmax=1, Ncs=4) | spatial_options))

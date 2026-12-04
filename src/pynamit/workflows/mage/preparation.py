@@ -17,9 +17,11 @@ not a height-resolved ``u x B`` source. The projection step uses
 the PynaMIT sheet-radius main field and sheet resistance, matching the
 thin-sheet ``JS -> E_S`` closure.
 
-The prepared file is the minimal projection contract, not a diagnostic
-archive. It is written atomically so a failed preparation cannot replace
-the last complete forcing file.
+Supplying ``gamera_log`` additionally retains native MHD boundary fields
+and their initial state for explicit wave-boundary calculations. These
+plasma histories are not prescribed as extra sheet forcing. The file is
+written atomically so a failed preparation cannot replace the last
+complete forcing file.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from kompe.constants import EARTH_RADIUS_M
 from pynamit.coordinates import wrap_longitude_180
 from pynamit.geomagnetism.kaiju_geopack import kaiju_geopack_sm
 from pynamit.workflows.mage.gamera import (
+    GameraBoundaryReader,
     _centered_dipole_alignment_attrs,
     _datetime_from_mjd,
     _gamera_background_field,
@@ -53,6 +56,7 @@ from pynamit.workflows.mage.gamera import (
     _pynamit_dipole_B0_T,
     _validate_gamera_dynamic_field_units,
 )
+from pynamit.workflows.mage.plasma import read_gamera_run_metadata, write_plasma_boundary
 from pynamit.workflows.mage.prepared_forcing import (
     CONDUCTANCE_FLOOR_MODEL,
     HALL_CONDUCTANCE_FLOOR_S,
@@ -79,7 +83,12 @@ from pynamit.workflows.mage.tiegcm import (
 
 @dataclass(frozen=True)
 class ForcingSettings:
-    """Inputs and output policy for one MAGE forcing preparation."""
+    """Inputs and output policy for one MAGE forcing preparation.
+
+    gamera_log enables native plasma histories on inner_index and its
+    next outer shell. The original run log supplies density units and
+    Boris/corotation settings absent from the history-file metadata.
+    """
 
     gamera_directory: Path
     output_path: Path
@@ -88,6 +97,7 @@ class ForcingSettings:
     tiegcm_path: Path | None = None
     compression: str = "lzf"
     max_steps: int | None = None
+    gamera_log: Path | None = None
 
 
 # Coupled-source time axis
@@ -205,7 +215,7 @@ def _create_output_datasets(
     output["jr"].attrs["units"] = "uA m-2"
     output["jr"].attrs["description"] = (
         "outward radial current from upward-positive REMIX FAC times abs(source unit_br); "
-        "zero outside REMIX coverage"
+        "NaN outside REMIX coverage (unobserved, not prescribed zero)"
     )
     output["SP"].attrs["units"] = "S"
     output["SP"].attrs["description"] = (
@@ -383,6 +393,9 @@ def _validate_settings(settings: ForcingSettings) -> None:
 def prepare_forcing(settings: ForcingSettings) -> Path:
     """Prepare the HDF5 forcing file."""
     _validate_settings(settings)
+    plasma_metadata = (
+        None if settings.gamera_log is None else read_gamera_run_metadata(settings.gamera_log)
+    )
     from netCDF4 import Dataset
 
     try:
@@ -416,7 +429,8 @@ def prepare_forcing(settings: ForcingSettings) -> Path:
         )
     length_scale_m = _gamera_length_scale_m(gsph)
     mag_m0_nT = _gamera_dipole_strength_nT(gsph)
-    bx0, by0, bz0 = _gamera_background_field(gsph, settings.inner_index)
+    if plasma_metadata is None:
+        bx0, by0, bz0 = _gamera_background_field(gsph, settings.inner_index)
     print(f"Using GAMERA length scale: {length_scale_m:.6g} m", flush=True)
     axes = _gamera_internal_dipole_axes(mag_m0_nT)
     print(f"Using GAMERA dipole MagM0: {mag_m0_nT:.6g} nT", flush=True)
@@ -436,7 +450,8 @@ def prepare_forcing(settings: ForcingSettings) -> Path:
         n_steps = min(n_steps, int(settings.max_steps))
     if n_steps <= 0:
         raise RuntimeError("GAMERA contains no forcing steps after its initial state.")
-    _validate_gamera_dynamic_field_units(gsph, gsph.s0 + 1)
+    gamera_steps = [int(step) for step in gsph.sids[1 : n_steps + 1]]
+    _validate_gamera_dynamic_field_units(gsph, gamera_steps[0])
 
     with Dataset(tiegcm_path, mode="r") as tiegcm:
         _validate_tiegcm_variables(tiegcm, n_steps)
@@ -464,7 +479,6 @@ def prepare_forcing(settings: ForcingSettings) -> Path:
                 f"Hall {HALL_CONDUCTANCE_FLOOR_S:g} S",
                 flush=True,
             )
-            gamera_steps = [gsph.s0 + out_step + 1 for out_step in range(n_steps)]
             remix_times = [
                 radial_current_reader.source_time(gamera_step) for gamera_step in gamera_steps
             ]
@@ -499,6 +513,22 @@ def prepare_forcing(settings: ForcingSettings) -> Path:
                 _create_output_datasets(
                     output, n_steps, ionosphere_lat.shape, boundary_lat.shape, settings.compression
                 )
+                if plasma_metadata is not None:
+                    print("Retaining native GAMERA plasma boundary and initial state", flush=True)
+                    with GameraBoundaryReader(
+                        gamera_directory,
+                        tag=settings.tag,
+                        radial_indices=(settings.inner_index, settings.inner_index + 1),
+                    ) as plasma_reader:
+                        plasma_steps = [gsph.s0, *gamera_steps]
+                        write_plasma_boundary(
+                            output.create_group("plasma_boundary"),
+                            plasma_reader,
+                            plasma_metadata,
+                            steps=plasma_steps,
+                            **_h5_dataset_kwargs(settings.compression),
+                        )
+                        bx0, by0, bz0 = plasma_reader.B0[:, 0] * 1e9
 
                 for out_step, (gamera_step, gamera_time) in enumerate(
                     zip(gamera_steps, gamera_times, strict=True)
@@ -521,9 +551,15 @@ def prepare_forcing(settings: ForcingSettings) -> Path:
                         gamera_step, ionosphere_lon, ionosphere_lat, gamera_time
                     ).astype(np.float32)
 
-                    bx = gsph.GetVar("Bx", gamera_step)[settings.inner_index] - bx0
-                    by = gsph.GetVar("By", gamera_step)[settings.inner_index] - by0
-                    bz = gsph.GetVar("Bz", gamera_step)[settings.inner_index] - bz0
+                    if plasma_metadata is None:
+                        bx, by, bz = (
+                            gsph.GetVar(name, gamera_step)[settings.inner_index]
+                            for name in ("Bx", "By", "Bz")
+                        )
+                    else:
+                        # Sample zero is the initial state.
+                        bx, by, bz = output["plasma_boundary/B"][out_step + 1, :, 0] * 1e9
+                    bx, by, bz = bx - bx0, by - by0, bz - bz0
                     delta_br_sm = boundary.radial_component(bx, by, bz)
                     boundary_sm_lat, boundary_sm_lon = _geographic_grid_in_sm(
                         boundary_lat, boundary_lon, gamera_time

@@ -6,9 +6,9 @@ field created by field-aligned current in the gap. Both are shielded
 by the same divergence-free ionospheric sheet-current response.
 
 The evolving induced field is continuous across the ionosphere. Its
-stored coordinate is radial magnetic field at the ionosphere; private
-poloidal and toroidal potentials are used only to build well-conditioned
-operators.
+stored coordinate is radial magnetic field at the ionosphere. Poloidal
+potential is a private operator coordinate. Toroidal potential is either
+eliminated by the algebraic FAC closure or evolved with an Alfvén load.
 """
 
 from __future__ import annotations
@@ -18,7 +18,13 @@ import logging
 import numpy as np
 from kompe import SphericalGrid, SphericalTransform
 from kompe.constants import MU0
-from kompe.math import diagonal_linear_map, get_array_module, pointwise_component_map
+from kompe.math import (
+    as_linear_map,
+    diagonal_linear_map,
+    get_array_module,
+    pointwise_component_map,
+    take_linear_map,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +124,39 @@ def boundary_Br_to_gridded_JS_operator(solid_harmonics, transform, *, radius, bo
     return external_Br_to_gridded_JS_operator(solid_harmonics, transform) @ continued_Br
 
 
+def boundary_jr_to_current_density_operator(
+    main_field, horizontal_basis, grid, radius, *, ionosphere_radius
+):
+    """Continue ionospheric radial current along the fixed main field.
+
+    Map ``jr(RI)`` coefficients to volume current ``(r, theta, phi)``
+    in A/m² at ``grid`` and ``radius`` (metres). Current continuity is
+    ``j = B0 * jr(footpoint) / B0r(footpoint)``. Provider geometry is a
+    CPU construction boundary; repeated application uses LinearMap.
+
+    On closed lines, the input MUST have the same jr/B0r at conjugate
+    footpoints. This continuation does not impose that constraint or
+    reconcile incompatible northern/southern inputs. The main field
+    chooses the local branch; exact apex ambiguity is not shifted.
+    """
+    theta, phi = main_field.map_along_field_lines(
+        r_dest=ionosphere_radius, r=radius, theta=grid.theta, phi=grid.phi
+    )
+    footpoints = SphericalGrid(theta=theta, phi=phi)
+    B = main_field.evaluate(grid, radius)
+    footpoint_Br = main_field.evaluate(footpoints, ionosphere_radius)[0]
+    xp = get_array_module(B, footpoint_Br)
+    footpoint_Br = xp.asarray(footpoint_Br)
+    if bool(xp.any(~xp.isfinite(footpoint_Br) | (footpoint_Br == 0))):
+        raise ValueError("FAC continuation requires finite, nonzero footpoint B0r.")
+    synthesis = SphericalTransform(
+        horizontal_basis, footpoints, use_persistent_evaluation_cache=False
+    ).scalar_synthesis_operator
+    return pointwise_component_map((xp.asarray(B) / footpoint_Br)[:, None, :]) @ as_linear_map(
+        synthesis, output_shape=(1, grid.size)
+    )
+
+
 def boundary_jr_to_gap_Br_matrix(
     main_field,
     horizontal_basis,
@@ -152,6 +191,7 @@ def boundary_jr_to_gap_Br_matrix(
             -np.asarray(solid_harmonics.poloidal_to_normalized_potential_jump_factors) / MU0
         )
     )
+    horizontal_current = take_linear_map((3, model_grid.size), [1, 2], axis=0)
     if boundary_radius is None:
         boundary_response_factor = -1.0
     else:
@@ -167,19 +207,8 @@ def boundary_jr_to_gap_Br_matrix(
         logger.debug(
             "Gap-field integration step %d/%d (r=%s)", i + 1, radial_midpoints.size, radius
         )
-        theta_footpoint, phi_footpoint = main_field.map_along_field_lines(
-            r_dest=ionosphere_radius, r=radius, theta=model_grid.theta, phi=model_grid.phi
-        )
-        footpoint_grid = SphericalGrid(theta=theta_footpoint, phi=phi_footpoint)
-        _, shell_Btheta, shell_Bphi = main_field.evaluate(model_grid, radius)
-        footpoint_Br = main_field.evaluate(footpoint_grid, ionosphere_radius)[0]
-        footpoint_transform = SphericalTransform(
-            horizontal_basis, footpoint_grid, use_persistent_evaluation_cache=False
-        )
-        jr_to_gridded_JS = pointwise_component_map(
-            np.array([shell_Btheta / footpoint_Br, shell_Bphi / footpoint_Br]).reshape(
-                2, 1, model_grid.size
-            )
+        jr_to_gridded_JS = horizontal_current @ boundary_jr_to_current_density_operator(
+            main_field, horizontal_basis, model_grid, radius, ionosphere_radius=ionosphere_radius
         )
 
         poloidal_scale = np.array(
@@ -191,10 +220,7 @@ def boundary_jr_to_gap_Br_matrix(
             )
         poloidal_scale *= boundary_response_factor
         shell_response = (
-            diagonal_linear_map(poloidal_scale)
-            @ gridded_JS_to_poloidal
-            @ jr_to_gridded_JS
-            @ footpoint_transform.scalar_synthesis_operator
+            diagonal_linear_map(poloidal_scale) @ gridded_JS_to_poloidal @ jr_to_gridded_JS
         )
         shielding_potential_response += width * np.asarray(
             shell_response.to_matrix(backend="numpy")
@@ -212,7 +238,7 @@ def toroidal_potential_to_gridded_JS_operator(
     toroidal_potential_to_boundary_jr,
     boundary_jr_to_gap_Br=None,
 ):
-    """Map private toroidal potential to total sheet current."""
+    """Map toroidal magnetic potential to total sheet current."""
     direct_sheet_current = (-1.0 / MU0) * horizontal_transform.surface_gradient_operator
     if boundary_jr_to_gap_Br is None:
         return direct_sheet_current
@@ -256,6 +282,7 @@ __all__ = [
     "boundary_Br_to_ionosphere_external_Br_scale",
     "boundary_jr_to_gridded_JS_operator",
     "boundary_jr_to_gap_Br_matrix",
+    "boundary_jr_to_current_density_operator",
     "external_Br_to_gridded_JS_operator",
     "induced_Br_to_gridded_JS_operator",
     "poloidal_potential_to_gridded_JS_operator",

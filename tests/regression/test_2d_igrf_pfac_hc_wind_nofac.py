@@ -11,9 +11,9 @@ from tests.example_scenario import run_example
 def test_2d_igrf_pfac_hc_wind_nofac(regression_approx):
     """Test 2D IGRF/PFAC/HC/wind simulation without jr input."""
     # Arrange.
-    expected_coeff_norm = 4.697819564788567e-09
-    expected_coeff_max = 1.4877275957047607e-09
-    expected_coeff_min = -1.5713770148202498e-09
+    expected_coeff_norm = 6.15109531592838e-09
+    expected_coeff_max = 2.454166556243802e-09
+    expected_coeff_min = -2.238349443724656e-09
     expected_n_coeffs = 228
 
     # Act.

@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import json
 from functools import cached_property, partial
 from typing import Any
 
 import numpy as np
 from kompe import (
     GlobalCSBasis,
+    GlobalCSMesh,
+    ScalarBasis,
     SHBasis,
     SolidHarmonicOperators,
     SphericalGrid,
     SurfaceDifferentialBasis,
 )
+from kompe.basis_io import bases_from_dict, bases_to_dict
 from kompe.constants import EARTH_RADIUS_M, MU0
 from kompe.math import (
     LinearMap,
@@ -23,17 +27,26 @@ from kompe.math import (
     get_array_module,
     get_backend,
     identity_linear_map,
-    pointwise_component_map,
     take_linear_map,
+    vstack_linear_maps,
 )
 from kompe.spherical_transform import SphericalTransform, resolve_sqrt_weights
 from numpy.typing import ArrayLike
 
 from pynamit.geomagnetism import MainField
-from pynamit.simulation.config import SimulationConfig
-from pynamit.simulation.electrodynamics import ionospheric_closure, magnetic_boundary
+from pynamit.simulation.config import (
+    SimulationConfig,
+    normalize_horizontal_basis_kind,
+    read_basis_definitions,
+)
+from pynamit.simulation.electrodynamics import (
+    interhemispheric,
+    ionospheric_closure,
+    magnetic_boundary,
+)
 
 _BOUNDARY_JR_TO_GAP_BR_CACHE_VERSION = 1
+_BASIS_NAMES = ("poloidal_basis", "horizontal_basis", "conductance_basis")
 _GEOMETRY_SETTINGS = (
     "RI",
     "RM",
@@ -75,21 +88,24 @@ class SimulationGeometry:
     def __init__(
         self,
         horizontal_basis: SurfaceDifferentialBasis,
-        cs_basis: GlobalCSBasis,
+        model_grid: SphericalGrid,
         main_field: MainField,
         config: SimulationConfig,
         *,
         solid_harmonics: SolidHarmonicOperators,
-        sh_basis=None,
+        conductance_basis: ScalarBasis,
         boundary_jr_to_gap_Br_matrix: ArrayLike | None = None,
         operator_cache=None,
     ) -> None:
         """Initialize the geometric context."""
+        if not isinstance(model_grid, SphericalGrid) or not model_grid.size:
+            raise ValueError("model_grid must be a nonempty SphericalGrid.")
+        if not solid_harmonics.basis.coefficient_count:
+            raise ValueError("The poloidal basis must contain at least one nonconstant harmonic.")
         self.horizontal_basis = horizontal_basis
-        self.cs_basis = cs_basis
+        self.conductance_basis = conductance_basis
         self.solid_harmonics = solid_harmonics
         self.poloidal_basis = self.solid_harmonics.basis
-        self.sh_basis = self.poloidal_basis.with_mean_free(False) if sh_basis is None else sh_basis
         self.main_field = main_field
         self.operator_cache = operator_cache
         self._physical_settings = {name: getattr(config, name) for name in _GEOMETRY_SETTINGS}
@@ -105,90 +121,162 @@ class SimulationGeometry:
         self.fac_integration_radii = config.fac_integration_radii
         self.area_weighted_least_squares = config.area_weighted_least_squares
 
-        self.model_grid = cs_basis.mesh.cell_centers
+        self.model_grid = model_grid
         self.horizontal_transform = SphericalTransform(
             horizontal_basis, self.model_grid, area_weighted=config.area_weighted_least_squares
         )
         self._init_boundary_jr_to_gap_Br_matrix(boundary_jr_to_gap_Br_matrix)
 
     @classmethod
-    def from_config(cls, config, *, operator_cache=None):
-        """Construct numerical objects from convenience settings."""
-        sh_basis = SHBasis(
-            config.Nmax, config.Mmax, mean_free=False, operator_cache=operator_cache
+    def from_config(
+        cls,
+        config,
+        *,
+        Nmax=20,
+        Mmax=20,
+        Ncs=30,
+        horizontal_basis_kind="SH",
+        conductance_basis=None,
+        model_grid=None,
+        operator_cache=None,
+    ):
+        """Construct an SH/CS setup from explicit resolutions.
+
+        Resolution keywords construct objects; they are not retained in
+        the experiment config. Ncs supplies the default model mesh and
+        any requested CS coefficient basis. An explicit model_grid is
+        independent of these coefficient spaces.
+        """
+        kind = normalize_horizontal_basis_kind(horizontal_basis_kind)
+        conductance_kind = normalize_horizontal_basis_kind(
+            kind if conductance_basis is None else conductance_basis
         )
-        cs_basis = GlobalCSBasis(config.Ncs)
-        poloidal_basis = sh_basis.with_mean_free(True)
+        sh = SHBasis(Nmax, Mmax, mean_free=False, operator_cache=operator_cache)
+        mesh = (
+            GlobalCSMesh(Ncs) if model_grid is None or "CS" in (kind, conductance_kind) else None
+        )
+        cs = GlobalCSBasis(mesh=mesh) if "CS" in (kind, conductance_kind) else None
         return cls(
-            cs_basis if config.horizontal_basis_kind == "CS" else poloidal_basis,
-            cs_basis,
+            cs if kind == "CS" else sh.with_mean_free(True),
+            mesh.cell_centers if model_grid is None else model_grid,
             build_main_field(config),
             config,
-            sh_basis=sh_basis,
-            solid_harmonics=SolidHarmonicOperators(poloidal_basis),
+            conductance_basis=cs if conductance_kind == "CS" else sh,
+            solid_harmonics=SolidHarmonicOperators(sh.with_mean_free(True)),
             operator_cache=operator_cache,
         )
 
     @classmethod
-    def from_bases(cls, sh_basis, cs_basis, *, horizontal_basis=None, **settings):
+    def from_settings(cls, settings, *, config=None, operator_cache=None):
+        """Restore actual bases and model points from an archive."""
+        config = SimulationConfig.from_settings(settings) if config is None else config
+        definitions = read_basis_definitions(settings)
+        if definitions is None:
+            return cls.from_config(
+                config,
+                operator_cache=operator_cache,
+                **{
+                    name: settings.attrs[name]
+                    for name in ("Nmax", "Mmax", "Ncs", "horizontal_basis_kind")
+                },
+                conductance_basis=settings.attrs["conductance_projection_basis"],
+            )
+        bases = bases_from_dict(definitions, operator_cache=operator_cache)
+        if settings.attrs["simulation_schema_version"] == 5:
+            grid = bases["cs_basis"].native_grid
+            conductance = bases[
+                "sh_basis"
+                if settings.attrs["conductance_projection_basis"] == "SH"
+                else "cs_basis"
+            ]
+        else:
+            shape = tuple(json.loads(settings.attrs["model_grid_shape"]))
+            grid = SphericalGrid(
+                theta=settings["model_grid_theta"].values.reshape(shape),
+                phi=settings["model_grid_phi"].values.reshape(shape),
+                area_weights=settings["model_grid_area_weights"].values
+                if "model_grid_area_weights" in settings
+                else None,
+            )
+            conductance = bases["conductance_basis"]
+        return cls(
+            bases["horizontal_basis"],
+            grid,
+            build_main_field(config),
+            config,
+            conductance_basis=conductance,
+            solid_harmonics=SolidHarmonicOperators(bases["poloidal_basis"]),
+            operator_cache=operator_cache,
+        )
+
+    def basis_definitions(self):
+        """Describe coefficient coordinates and shared bases."""
+        return bases_to_dict({name: getattr(self, name) for name in _BASIS_NAMES})
+
+    def validate_settings(self, settings):
+        """Require the same archived bases, points, and weights."""
+        stored = type(self).from_settings(settings)
+        for name in _BASIS_NAMES:
+            if not getattr(self, name).coefficients_are_compatible_with(getattr(stored, name)):
+                raise ValueError(f"Saved coefficient bases do not match the supplied {name}.")
+        if self.model_grid.analysis_signature != stored.model_grid.analysis_signature or (
+            self.model_grid.shape != stored.model_grid.shape
+        ):
+            raise ValueError("Saved model grid does not match the supplied model_grid.")
+
+    @classmethod
+    def from_bases(
+        cls, sh_basis, *, model_grid, horizontal_basis=None, conductance_basis=None, **settings
+    ):
         """Reuse Kompe bases and derive their simulation settings.
 
-        ``sh_basis`` supplies poloidal harmonics and SH projections;
-        ``cs_basis`` supplies the integration mesh and CS projections.
-        Horizontal fields default to mean-free SH. Pass ``cs_basis``
-        as ``horizontal_basis`` to use CS surface operators instead.
+        ``sh_basis`` supplies poloidal harmonics. Horizontal fields
+        default to mean-free SH; conductance defaults to full SH or
+        the horizontal CS basis. The model grid supplies evaluation
+        points for physical coupling, independently of every basis.
         The horizontal basis must support a Laplacian within its own
         coefficient space, as required by the MIT equations.
-        Supplied bases define the in-memory mathematics. Saving checks
-        separately whether the standard file recipe can reconstruct
-        them. Supply time origin and solver choices when constructing
+        Supplied bases define both in-memory and saved mathematics.
+        Supply time origin and solver choices when constructing
         InputPreparation or Simulation, not on the geometry.
         """
         if not isinstance(sh_basis, SurfaceDifferentialBasis) or not isinstance(
             sh_basis.root_basis, SHBasis
         ):
             raise TypeError("sh_basis must be an SH basis or its mean-free view.")
-        if not isinstance(cs_basis, GlobalCSBasis):
-            raise TypeError("cs_basis must be a GlobalCSBasis.")
         poloidal_basis = sh_basis.with_mean_free(True)
         if horizontal_basis is None:
             horizontal_basis = poloidal_basis
         if not isinstance(horizontal_basis, SurfaceDifferentialBasis):
             raise TypeError("horizontal_basis must provide surface differential operators.")
-        derived = dict(
-            Nmax=sh_basis.max_degree,
-            Mmax=sh_basis.max_order,
-            Ncs=cs_basis.cells_per_edge,
-            horizontal_basis_kind=horizontal_basis.kind,
-        )
-        overlap = derived.keys() & settings.keys()
-        if overlap:
-            raise ValueError(
-                f"Basis objects determine {sorted(overlap)}; do not also supply those settings."
+        if conductance_basis is None:
+            conductance_basis = (
+                horizontal_basis
+                if isinstance(horizontal_basis, GlobalCSBasis)
+                else sh_basis.with_mean_free(False)
             )
+        if not isinstance(conductance_basis, ScalarBasis):
+            raise TypeError("conductance_basis must be a ScalarBasis.")
         nonspatial = settings.keys() - set(_GEOMETRY_SETTINGS)
         if nonspatial:
             raise ValueError(
-                f"{sorted(nonspatial)} are experiment controls; supply them to "
-                "InputPreparation.from_geometry or Simulation.from_geometry."
+                f"Unsupported geometry settings: {sorted(nonspatial)}. Resolution comes from "
+                "the supplied bases; experiment controls belong on InputPreparation or Simulation."
             )
-        config = SimulationConfig(**derived, **settings)
+        config = SimulationConfig(**settings)
         operator_cache = sh_basis.root_basis.operator_cache
         return cls(
             horizontal_basis,
-            cs_basis,
+            model_grid,
             build_main_field(config),
             config,
-            sh_basis=sh_basis.with_mean_free(False),
+            conductance_basis=conductance_basis,
             solid_harmonics=SolidHarmonicOperators(poloidal_basis),
             operator_cache=operator_cache,
         )
 
     def with_config(self, config):
         """Reuse bases and share only compatible physical caches."""
-        for name, value in self.basis_settings.items():
-            if getattr(config, name) != value:
-                raise ValueError(f"{name} is determined by the existing basis objects.")
         same_field = all(
             np.array_equal(getattr(config, name), self._physical_settings[name])
             for name in ("RI", "main_field_kind", "main_field_epoch", "main_field_B0")
@@ -200,10 +288,10 @@ class SimulationGeometry:
             return self
         geometry = type(self)(
             self.horizontal_basis,
-            self.cs_basis,
+            self.model_grid,
             self.main_field if same_field else build_main_field(config),
             config,
-            sh_basis=self.sh_basis,
+            conductance_basis=self.conductance_basis,
             solid_harmonics=self.solid_harmonics,
             operator_cache=self.operator_cache,
         )
@@ -218,20 +306,6 @@ class SimulationGeometry:
     def physical_settings(self):
         """Return a snapshot of the fixed spatial settings."""
         return self._physical_settings.copy()
-
-    @property
-    def basis_settings(self):
-        """Resolution and family defaults derived from actual bases.
-
-        These defaults do not describe arbitrary subsets or alternative
-        normalizations completely. Persistence checks those explicitly.
-        """
-        return dict(
-            Nmax=self.sh_basis.max_degree,
-            Mmax=self.sh_basis.max_order,
-            Ncs=self.cs_basis.cells_per_edge,
-            horizontal_basis_kind=self.horizontal_basis.kind,
-        )
 
     def __repr__(self):
         """Summarize the simulation's fixed spatial context."""
@@ -330,21 +404,33 @@ class SimulationGeometry:
         return self.horizontal_transform.with_basis(self.poloidal_basis)
 
     @cached_property
-    def conjugate_grid(self):
-        """Conjugate footpoints for interhemispheric constraints."""
-        if self.enable_interhemispheric_coupling and self.main_field.kind != "radial":
-            cp_theta, cp_phi = self.main_field.conjugate_coordinates(
-                self.RI, self.model_grid.theta, self.model_grid.phi
-            )
-            return SphericalGrid(theta=cp_theta, phi=cp_phi)
-        return None
+    def radial_electric_field_basis(self):
+        """Scalar coordinates for radial electric forcing and its mean.
+
+        Use the full horizontal SH family or the horizontal nodal basis.
+        Radial E is a physical field, not a mean-free potential gauge.
+        """
+        basis = self.horizontal_basis.root_basis
+        return basis.with_mean_free(False) if isinstance(basis, SHBasis) else basis
 
     @cached_property
-    def conjugate_horizontal_transform(self):
-        """Transform on conjugate footpoints for coupled hemispheres."""
-        if self.conjugate_grid is not None:
-            return SphericalTransform(self.horizontal_basis, self.conjugate_grid)
-        return None
+    def constraint_grids(self):
+        """Uncoupled surface and paired low-latitude quadrature."""
+        if self.enable_interhemispheric_coupling and self.main_field.kind != "radial":
+            return interhemispheric.constraint_grids(
+                self.main_field, self.interhemispheric_coupling_latitude, self.model_grid.size
+            )
+        return self.model_grid, None, None
+
+    @cached_property
+    def constraint_transforms(self):
+        """Synthesis on the current and conjugate-field quadratures."""
+        if self.constraint_grids[0] is self.model_grid:
+            return self.horizontal_transform, None, None
+        return tuple(
+            None if grid is None else SphericalTransform(self.horizontal_basis, grid)
+            for grid in self.constraint_grids
+        )
 
     def model_grid_sqrt_weights(self, *, vector=False):
         """Return model-grid weights for area-weighted analysis."""
@@ -441,97 +527,87 @@ class SimulationGeometry:
         )
 
     @cached_property
-    def interhemispheric_coupling_mask(self):
-        """Select the coupled low-latitude region."""
-        if self.enable_interhemispheric_coupling and self.main_field.kind != "radial":
-            magnetic_latitude = self.main_field.magnetic_latitude(
-                self.RI, self.model_grid.theta, self.model_grid.phi
-            )
-            return np.abs(magnetic_latitude) < self.interhemispheric_coupling_latitude
-        return None
-
-    @cached_property
     def radial_current_constraint_operator(self):
-        """Compare apex-mapped currents at conjugate footpoints."""
-        local = self._build_radial_current_to_apex_current_operator()
-        if self.interhemispheric_coupling_mask is not None:
-            conjugate_operator = self._build_radial_current_to_apex_current_operator(
-                transform=self.conjugate_horizontal_transform,
-                output_scale=self.interhemispheric_coupling_mask,
+        """Fit physical jr above the cutoff and mapped jr below it.
+
+        Coupled regions use surface quadrature. Outside coupling mode,
+        the existing model-grid fitting weight policy applies. Both
+        norms measure radial current, not the singular apex inverse.
+        """
+        surface, north, south = self.constraint_transforms
+        maps = []
+        if surface is not None:
+            weights = resolve_sqrt_weights(
+                surface.grid,
+                area_weighted=(surface.grid is not self.model_grid)
+                or self.area_weighted_least_squares,
             )
-            return local - conjugate_operator
-        return local
+            current = surface.scalar_synthesis_operator
+            if weights is not None:
+                current = diagonal_linear_map(weights) @ current
+            maps.append(current)
+        if north is not None:
+            # jr_N = e3_r_N J_e3, jr_S = e3_r_S J_e3.
+            residual_north, residual_south = interhemispheric.footpoint_residual_maps(
+                self.main_field.apex_to_radial_scale(north.grid, self.RI)[None, None, :],
+                self.main_field.apex_to_radial_scale(south.grid, self.RI)[None, None, :],
+                north.grid.area_weights,
+                south.grid.area_weights,
+            )
+            maps.append(
+                residual_north
+                @ as_linear_map(north.scalar_synthesis_operator, output_shape=(1, north.grid.size))
+                + residual_south
+                @ as_linear_map(south.scalar_synthesis_operator, output_shape=(1, south.grid.size))
+            )
+        return vstack_linear_maps(maps)
 
     @cached_property
-    def interhemispheric_electric_field_difference_operator(self):
-        """Difference in mapped electric field at coupled footpoints."""
-        if self.interhemispheric_coupling_mask is not None:
-            local_electric_field_to_apex = self._build_electric_field_to_apex_operator(
-                output_mask=self.interhemispheric_coupling_mask
-            )
-            conjugate_electric_field_to_apex = self._build_electric_field_to_apex_operator(
-                transform=self.conjugate_horizontal_transform,
-                output_mask=self.interhemispheric_coupling_mask,
-            )
-            return local_electric_field_to_apex - conjugate_electric_field_to_apex
-        return None
+    def prescribed_radial_current_operator(self):
+        """Map prescribed jr to cap data, with zero coupling RHS.
 
-    def _build_radial_current_to_apex_current_operator(self, *, transform=None, output_scale=None):
-        """Return radial-current coefficients mapped to apex current."""
-        transform = self.horizontal_transform if transform is None else transform
-        scale_values = self.main_field.radial_to_apex_scale(transform.grid, self.RI)
-        xp = get_array_module(scale_values, output_scale)
-        scale = xp.asarray(scale_values)
-        if output_scale is not None:
-            scale = scale * xp.asarray(output_scale)
-        scale_operator = diagonal_linear_map(
-            scale.reshape(-1),
-            input_shape=(transform.grid.size,),
-            output_shape=(transform.grid.size,),
-        )
-        return scale_operator @ transform.scalar_synthesis_operator
-
-    def _build_horizontal_grid_to_apex_operator(self, *, grid=None, output_mask=None) -> LinearMap:
-        """Return horizontal grid vectors mapped to apex components."""
-        grid = self.model_grid if grid is None else grid
-        if output_mask is None:
-            indices = np.arange(grid.size)
+        Low-latitude current continuity constrains the total current,
+        not its difference from the prescribed input. Global input
+        projection may leak cap data into low latitudes; that leakage
+        must not become an interhemispheric current source.
+        """
+        constraints = self.radial_current_constraint_operator
+        surface, _, _ = self.constraint_transforms
+        if surface is not None and surface.grid is self.model_grid:
+            return constraints
+        if surface is None:
+            prescribed = vstack_linear_maps(
+                [], input_shape=(self.horizontal_basis.coefficient_count,)
+            )
         else:
-            mask = np.asarray(output_mask, dtype=bool).reshape(-1)
-            if mask.shape != (grid.size,):
-                raise ValueError("output_mask must match the grid size.")
-            indices = np.flatnonzero(mask)
-
-        apex_values = self.main_field.horizontal_to_apex_array(grid, self.RI)[:, :, indices]
-        xp = get_array_module(apex_values)
-        apex = xp.asarray(apex_values)
-        n_grid = int(grid.size)
-        apex_rotation = pointwise_component_map(apex)
-        if indices.size == n_grid and np.array_equal(indices, np.arange(n_grid)):
-            return apex_rotation
-
-        grid_selection = take_linear_map((2, n_grid), indices, axis=1, dtype=apex.dtype)
-        return apex_rotation @ grid_selection
-
-    def _build_electric_field_to_apex_operator(
-        self, *, transform=None, output_mask=None
-    ) -> LinearMap:
-        """Return Helmholtz E coefficients mapped to apex components."""
-        transform = self.horizontal_transform if transform is None else transform
-        return (
-            self._build_horizontal_grid_to_apex_operator(
-                grid=transform.grid, output_mask=output_mask
+            prescribed = (
+                diagonal_linear_map(np.sqrt(surface.grid.area_weights))
+                @ surface.scalar_synthesis_operator
             )
-            @ transform.helmholtz_synthesis_operator
+        # The adjoint selection embeds cap samples in the full residual,
+        # filling paired-current rows with zeros without a dense pad.
+        cap_rows = take_linear_map((constraints.shape[0],), np.arange(prescribed.shape[0]))
+        return as_linear_map(
+            cap_rows.adjoint() @ prescribed, output_shape=constraints.output_shape
         )
 
-    @property
-    def interhemispheric_electric_field_difference_array(self) -> Any | None:
-        """Materialize the shaped low-latitude E-apex difference map."""
-        operator = self.interhemispheric_electric_field_difference_operator
-        if operator is None:
+    @cached_property
+    def interhemispheric_electric_field_residual_maps(self):
+        """Paired full-vector E residuals, before field projection.
+
+        E = (d1, d2) E_apex at both footpoints. Eliminate E_apex
+        locally in the physical three-dimensional field norm. Each
+        map accepts (r, theta, phi) samples on its own footpoint grid.
+        """
+        _, north, south = self.constraint_transforms
+        if north is None:
             return None
-        return operator.to_array()
+        return interhemispheric.footpoint_residual_maps(
+            self.main_field.apex_to_electric_field_array(north.grid, self.RI),
+            self.main_field.apex_to_electric_field_array(south.grid, self.RI),
+            north.grid.area_weights,
+            south.grid.area_weights,
+        )
 
     @cached_property
     def pedersen_geometry_tensor(self) -> Any:

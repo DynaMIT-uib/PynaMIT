@@ -10,7 +10,7 @@ input preparation rather than inheriting from it. ``Simulation.from_inputs``
 copies a preparation for an independent experiment. Without a directory, both
 objects stay in memory; ``save(directory)`` enables persistence explicitly.
 Compatible experiments share numerical geometry, not coefficient histories.
-``SimulationGeometry.from_bases`` accepts existing Kompe objects;
+``SimulationGeometry.from_bases(sh_basis, model_grid=grid, ...)`` accepts existing Kompe objects;
 ``InputPreparation.from_geometry`` and ``Simulation.from_geometry`` reuse them.
 
 ``simulation.induced_Br`` and ``simulation.current_time`` are the live dynamic
@@ -72,6 +72,11 @@ Reusable workflows
 
 .. autofunction:: pynamit.workflows.run_from_inputs
 
+.. autofunction:: pynamit.workflows.mage.read_plasma_boundary
+
+.. autoclass:: pynamit.workflows.mage.gamera.GameraBoundaryReader
+   :members: read
+
 Fields and background geometry
 ------------------------------
 
@@ -83,6 +88,92 @@ schemas that associate them with physical input and output quantities.
 
 .. autoclass:: pynamit.MainField
    :members:
+
+Magnetic gap and inductive mapping
+----------------------------------------------
+
+The radial Alfvén model is available through ``Simulation(alfven_speed=...)``;
+this option requires a radial main field and finite outer radius.
+``DipoleGap`` and ``prepare_gap_evolution`` provide an experimental assembled
+curved-gap workflow with prescribed outer normal field. For a freely
+responding outer field, ``DipoleGap(..., outer_normal="dynamic")`` prepares
+full impedance evolution for Kompe's ordinary linear integrators.
+Controlled native MAGE diagnostics exercise both boundary choices, but
+general spatial convergence remains unresolved. The ordinary ``Simulation``
+workflow remains disabled for curved inductive coupling. See
+:ref:`full-impedance-acceptance` for the measured limitations and
+:doc:`numerical_model` for the equations.
+
+The direct-source IGRF induction experiment is a separate validation path,
+documented in :doc:`igrf_validation`; it is not enabled by these constructors.
+Using an IGRF main field in the ordinary MIT model does not enable the new
+evolving-FAC gap formulation. The ordinary input/evolution/results workflow
+and the experimental benchmark must not be treated as interchangeable.
+
+.. autoclass:: pynamit.simulation.electrodynamics.dipole_gap.DipoleGap
+   :members:
+
+.. autofunction:: pynamit.simulation.electrodynamics.dipole_normal.dipole_normal_embedding
+
+.. autoclass:: pynamit.simulation.electrodynamics.dipole_currents.DipoleCurrentBasis
+   :members:
+
+.. automodule:: pynamit.simulation.electrodynamics.dipole_junction
+   :members:
+
+.. autofunction:: pynamit.simulation.electrodynamics.magnetic_boundary.boundary_jr_to_current_density_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.gap_field.gap_current_projection_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.gap_field.gap_shell_current_field_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.gap_field.gap_radial_current_field_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.gap_field.gap_boundary_field_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.dipole_ribbon_quadrature
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.dipole_gap_segments
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.dipole_boundary_grid
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.dipole_segment_current_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.dipole_current_projection_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.ribbon_flux_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.field_line_induction.ribbon_electric_field_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.alfven_characteristic_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.alfven_boundary_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.alfven_impedance_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.impedance_boundary_traces
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.cold_plasma_half_space_admittance
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.radial_cold_plasma_admittance
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.quasistatic_half_space_response_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.alfven_surface_admittance_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.dipole_boundary_voltage_embedding
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.dipole_boundary_induction_operator
+
+.. autofunction:: pynamit.simulation.electrodynamics.alfven.alfven_reference_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.magnetic_energy.magnetic_energy_evolution_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.induction.radial_alfven_evolution_operators
+
+.. autofunction:: pynamit.simulation.electrodynamics.induction.prepare_magnetic_correction
+
+.. autofunction:: pynamit.simulation.electrodynamics.induction.prepare_gap_evolution
 
 API migration
 -------------
@@ -138,6 +229,19 @@ aliases:
   ``simulation.results.inputs`` is its ``simulation.inputs`` object.
 * Numerical bases move from ``results.schema`` to ``results.geometry``.
   ``geometry.poloidal_basis`` names the mean-free SH magnetic basis.
+* ``iter_evolve_to_time`` yields backend-native physical coefficient batches
+  without storing histories. ``evolve_to_time`` retains its ordinary recording
+  behavior and consumes the same integration path.
+* Version-6 archives store actual Kompe basis definitions and numeric model-grid
+  coordinates and quadrature weights. Version-4/5 archives
+  remain readable; ``save`` upgrades settings without changing coefficients.
+  Configuration-only ``to_dataset()`` is not a complete archive description.
+* ``SimulationConfig`` now contains physical and numerical experiment options,
+  not ``Nmax``, ``Mmax``, ``Ncs``, ``horizontal_basis_kind``, or ``conductance_basis``.
+  Supply these to ``Simulation``/``InputPreparation`` (or their ``from_config``
+  factories), or supply actual objects through ``SimulationGeometry.from_bases``.
+  Geometry exposes ``poloidal_basis``, ``horizontal_basis``, ``conductance_basis``,
+  and ``model_grid`` instead of redundant ``sh_basis``/``cs_basis`` roles.
 * Output evaluators take ``SimulationResults``; pass ``simulation.results``.
   Input evaluation accepts ``InputPreparation`` directly as well as results.
   ``from_directory`` no longer needs a ``build_geometry`` flag: numerical
@@ -156,8 +260,8 @@ aliases:
 * Geometry retains spatial settings only, not a complete experiment config.
   Use ``SimulationConfig.from_geometry(geometry, t0=..., integrator=...)`` or
   supply those controls directly to ``Simulation.from_geometry``. Supplied
-  nonstandard bases may be used in memory; saving rejects coefficient spaces
-  the standard SH/CS file recipe cannot reconstruct.
+  nonstandard supported bases can be saved with their normalization and subsets;
+  saving rejects Python implementations without a mathematical serialization contract.
 * Scalar bases expose ``coefficient_count`` instead of ``index_length``.
   Global CS constructors use ``cells_per_edge`` instead of ``cells_per_face``.
 * ``LeastSquaresSolver.prepare`` replaces ``build_response_solver``;

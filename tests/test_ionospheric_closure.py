@@ -240,6 +240,35 @@ def test_resistance_tensor_combines_pedersen_and_hall_parts():
     np.testing.assert_allclose(resistance, expected)
 
 
+def test_pointwise_ohms_law_has_a_regular_radial_electric_field_limit():
+    """The full perpendicular E is finite even at br=0."""
+    xp = get_array_module()
+    br = xp.asarray([0.0, 1e-8, -1e-8, 1e-4, -1e-4, 0.3])
+    btheta, bphi = 0.6 * xp.sqrt(1 - br**2), 0.8 * xp.sqrt(1 - br**2)
+    b = xp.stack((br, btheta, bphi))
+    B = 4e-5 * b
+    current = xp.broadcast_to(xp.asarray([0.0, 0.08, -0.03])[:, None], b.shape)
+    wind = xp.broadcast_to(xp.asarray([0.0, 200.0, -130.0])[:, None], b.shape)
+    etaP, etaH = 5 / 34, 3 / 34
+    resistance = resistance_tensor_on_grid(
+        etaP, etaH, pedersen_geometry_tensor(btheta, bphi, br), hall_geometry_tensor(br)
+    )
+    actual = electric_field_on_grid(
+        current[1:], resistance, wind=wind[1:], wind_to_E=wind_motional_E_tensor(B[0])
+    )
+    # Three-dimensional Ohm's law provides the finite radial component
+    # independently of the horizontal tensor or its singular inverse.
+    perpendicular_current = current - b * xp.sum(b * current, axis=0)
+    expected = (
+        etaP * perpendicular_current
+        + etaH * xp.cross(current, b, axis=0)
+        - xp.cross(wind, B, axis=0)
+    )
+    np.testing.assert_allclose(actual, expected[1:], atol=1e-17)
+    np.testing.assert_allclose(xp.sum(b[1:] * actual, axis=0), -br * expected[0], atol=1e-17)
+    assert bool(xp.all(xp.isfinite(expected)))
+
+
 def test_grid_electric_field_combines_resistive_and_wind_terms():
     """Direct closure evaluation follows E = R J - u cross B."""
     current = np.array([[1.0, 2.0], [3.0, 4.0]])
@@ -322,7 +351,7 @@ def test_weighted_winds_preserve_sample_axes_and_broadcast_conductance(sample_sh
     magnetic_unit_vector = magnetic_field / np.linalg.norm(magnetic_field, axis=0)
     etaP, etaH = conductance_to_resistance(4.0, 3.0)
 
-    E_theta, E_phi = electric_field_from_weighted_winds(
+    E_r, E_theta, E_phi = electric_field_from_weighted_winds(
         SigmaP=4.0,
         SigmaH=3.0,
         u_p_theta=wind[0],
@@ -335,7 +364,10 @@ def test_weighted_winds_preserve_sample_axes_and_broadcast_conductance(sample_sh
         etaH=etaH,
     )
 
-    assert E_theta.shape == E_phi.shape == sample_shape
+    assert E_r.shape == E_theta.shape == E_phi.shape == sample_shape
+    np.testing.assert_allclose(
+        E_r, wind[1] * magnetic_field[1] - wind[0] * magnetic_field[2], rtol=1e-13
+    )
     np.testing.assert_allclose(E_theta, -wind[1] * magnetic_field[0], rtol=1e-13)
     np.testing.assert_allclose(E_phi, wind[0] * magnetic_field[0], rtol=1e-13)
 

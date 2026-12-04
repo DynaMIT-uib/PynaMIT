@@ -113,13 +113,14 @@ while retaining the coefficient space's gauge projection. ``add_entry``
 uses the same path for one checkpoint. Overlapping times within a batch
 retain insertion-order replacement semantics; ordinary batches merge once.
 
-Evolution retains each requested sample's state, forcing, and conductance
-response until the next write. It evaluates induced electric potentials and
-boundary current together for samples sharing a response, then appends one
-batch per output stream. ``samples_per_write`` controls this existing boundary;
-it does not change output times or integration steps. At an input change,
+The numerical iterator evaluates induced electric potentials and boundary
+current together for each sample batch sharing a conductance response.
+``evolve_to_time`` collects these backend-native coefficient batches until
+the next history update and disk write. ``samples_per_write`` controls this
+recording boundary; it does not change output times or integration steps.
+At an input change,
 the magnetic state stays continuous while algebraic fields use the new inputs.
-Completed pending samples are also evaluated and retained on interruption.
+Completed pending batches are retained in the result history on interruption.
 Batch evaluation reduces repeated operator dispatch, but first-use JAX
 compilation can cost more. Measure first and warm runs separately with
 ``scripts/tools/benchmark_evolution.py``; this is not a promise of faster
@@ -301,6 +302,43 @@ datasets, not a second store. ``load_input_series("conductance")`` and
 ``load_output_series("dynamic")`` load only the requested streams; omitting
 keys explicitly loads all streams of that kind. Field lookup also loads only
 the stream it needs.
+
+Version-7 settings persist actual basis definitions with the coefficients and
+model-grid coordinates/weights as numeric dataset variables.
+Alternative SH normalization and coefficient permutations can be reopened
+without reconstructing a different basis from resolution numbers. Kompe's
+``basis_io`` owns the versioned mathematical descriptions; PynaMIT owns their
+physical roles, units, and experiment settings. Runtime caches and cache paths
+are not serialized. ``SimulationConfig.to_dataset()`` describes configuration
+alone; use ``preparation.settings`` for a complete archive description, and
+``save`` to write an archive. Version-4/5/6 archives remain readable and are upgraded
+when explicitly saved.
+
+An Alfvén-loaded radial simulation records ``toroidal_magnetic_potential``
+alongside ``induced_Br`` in both output streams. Both are in tesla, and both
+must be restored for continuation. Its additional input stream is
+``incoming_alfven_voltage`` in volts; FAC is an output, not a prescribed input.
+Algebraic-FAC archives retain their original one-state meaning. They are not
+silently interpreted as two-state checkpoints. See :doc:`boundary_response`.
+
+The numerical objective is also recorded as ``electrodynamic_constraint_norm``.
+Histories made with the older apex-error norm remain readable through
+``SimulationResults.from_directory``; resaving them does not relabel their
+physics. ``Simulation.from_directory`` rejects their continuation because
+the current solver uses a different physical surface-error norm. To reuse
+their input coefficients, start an independent experiment with
+``Simulation.from_inputs(InputPreparation.from_directory(old_directory))``.
+
+``Simulation.iter_evolve_to_time`` does not create a result history. Its
+``(times, outputs)`` batches keep physical coefficient arrays on the active
+backend, with a trailing sample axis. Consumers decide what to retain or
+transfer to the CPU. The default recorder still retains complete editable
+histories; disk write batching does not by itself bound that retained history.
+Pass ``field_names=("induced_Br",)`` to skip diagnostic reconstruction. The
+Alfvén model can include ``"toroidal_magnetic_potential"`` in that state-only
+selection. Other subsets still compute diagnostics.
+For final-state-only calculations, combine this with ``output_times=[]`` and use
+the live checkpoint. Call ``record_state()`` before saving that checkpoint.
 
 Saved simulation behavior enters through ``SimulationResults`` or ``PlotData``
 and the ``FigureSettings`` renderer path, rather than maintaining a second

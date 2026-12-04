@@ -15,6 +15,11 @@ input, response term, or analysis.
    sphere_operators
    architecture
    numerical_model
+   upper_boundary
+   gap_validation
+   igrf_validation
+   boundary_response
+   exterior_closure
    equation_verification
    input_workflows
    results_and_storage

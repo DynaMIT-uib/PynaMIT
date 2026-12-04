@@ -1,4 +1,4 @@
-"""Read and remap ReMIX field-aligned current for MAGE forcing."""
+"""Read ReMIX currents and potentials on declared coupling surfaces."""
 
 from __future__ import annotations
 
@@ -162,14 +162,12 @@ class _RemixGridInterpolator:
 
 
 def _combine_remix_hemispheres(south: np.ndarray, north: np.ndarray) -> np.ndarray:
-    """Merge hemispheres and set the uncovered low latitudes to zero."""
-    output = np.array(south, copy=True)
-    mask = np.isnan(output)
-    output[mask] = north[mask]
-    output[np.isnan(output)] = 0.0
-    if np.any(~np.isfinite(output)):
-        raise ValueError("REMIX FAC interpolation produced non-finite values.")
-    return output
+    """Merge hemispheres, retaining NaN where neither provides FAC.
+
+    Missing source coverage is not a prescribed zero current. The
+    projection workflow checks coverage of the externally driven caps.
+    """
+    return np.where(np.isnan(south), north, south)
 
 
 def _dipole_radial_direction_cosine(magnetic_latitude: np.ndarray) -> np.ndarray:
@@ -366,3 +364,118 @@ class _RemixRadialCurrentReader:
         )
         upward_fac = _combine_remix_hemispheres(south, north)
         return _upward_fac_to_radial_current(upward_fac, target_sm_lat)
+
+
+def read_remix_boundary(
+    remix_file,
+    steps,
+    theta,
+    phi,
+    *,
+    ionosphere_radius,
+    boundary_radius,
+    fields=("potential", "radial_current"),
+):
+    """Map convection voltage and outward current to a dipole sphere.
+
+    theta/phi are native SM colatitude/longitude in degrees. Radii are
+    metres with boundary_radius > ionosphere_radius. ReMIX potentials
+    are read in kV BEFORE Kaiju adds prescribed corotation;
+    return volts, with no second corotation subtraction. This is a
+    stationary-corotation approximation, not a moving-frame MHD solver.
+
+    Map along dipole lines, sin(theta_I)^2 = RI/RM*sin(theta_M)^2.
+    Potential is constant along each mapped line. Current uses j/B
+    constant along that line, including the outward radial projection.
+    The latter vanishes at the outer grazing circle without a cutoff.
+    fields selects potential and/or radial_current. As in Kaiju's
+    potential mapping, voltage is zero equatorward of the saved rings;
+    potential_coverage identifies the observed footprint. There is no
+    corresponding zero-current rule: missing FAC coverage is an error.
+    Select only potential when a magnetic boundary trace supplies the
+    current moments; then no FAC dataset is required or read.
+
+    Return arrays (point,time), exact source time/MJD and step IDs.
+    This reads the published coupled reference; it does not identify
+    incoming waves or impose E and FAC as two independent conditions.
+    """
+    if not (np.isfinite(ionosphere_radius) and np.isfinite(boundary_radius)) or not (
+        0 < ionosphere_radius < boundary_radius
+    ):
+        raise ValueError("Require 0 < ionosphere_radius < boundary_radius in metres.")
+    if not fields or not set(fields) <= {"potential", "radial_current"}:
+        raise ValueError("fields must select potential and/or radial_current.")
+    steps = np.asarray(steps)
+    if (
+        steps.ndim != 1
+        or not steps.size
+        or steps.dtype.kind not in "iu"
+        or np.any(np.diff(steps) <= 0)
+    ):
+        raise ValueError("Supply increasing integer ReMIX step IDs.")
+    theta, phi = np.broadcast_arrays(np.asarray(theta, dtype=float), np.asarray(phi, dtype=float))
+    if (
+        np.any(~np.isfinite(theta))
+        or np.any(~np.isfinite(phi))
+        or np.any((theta < 0) | (theta > 180))
+    ):
+        raise ValueError("Boundary coordinates must be finite, with theta in [0,180].")
+    theta, phi = theta.ravel(), phi.ravel()
+    ratio = ionosphere_radius / boundary_radius
+    theta_I = np.arcsin(np.sqrt(ratio) * np.sin(np.deg2rad(theta)))
+    latitude_I = np.where(theta <= 90, 1, -1) * (90 - np.rad2deg(theta_I))
+    # Upward FAC at RI -> outward jr at RM: |Br_M| / |B_I|.
+    current_scale = (
+        2 * np.abs(np.cos(np.deg2rad(theta))) * ratio**3 / np.sqrt(1 + 3 * np.cos(theta_I) ** 2)
+    )
+    potentials, currents, times, mjd = [], [], [], []
+    with _RemixRadialCurrentReader(remix_file) as reader:
+        covered = np.abs(latitude_I) >= reader.equatorward_sm_latitude
+        if "radial_current" in fields and not np.all(covered):
+            raise ValueError("ReMIX does not cover every mapped boundary footpoint.")
+        for step in steps:
+            history, _ = reader._history(int(step))
+            potential = np.zeros(theta.size)
+            upward = np.full(theta.size, np.nan)
+            for hemisphere in ("NORTH", "SOUTH"):
+                selected = covered & (latitude_I > 0 if hemisphere == "NORTH" else latitude_I < 0)
+                if "potential" in fields:
+                    dataset = history[f"Potential {hemisphere}"]
+                    if _h5_text(dataset.attrs["Units"]) != "kV":
+                        raise ValueError("ReMIX potential must have kV units.")
+                    potential[selected] = (
+                        reader._interpolators[hemisphere].interpolate(
+                            np.asarray(dataset, dtype=float), phi[selected], latitude_I[selected]
+                        )
+                        * 1e3
+                    )
+                if "radial_current" in fields:
+                    upward[selected] = (
+                        reader._hemisphere(
+                            hemisphere,
+                            reader._fac(history, hemisphere),
+                            phi[selected],
+                            latitude_I[selected],
+                        )
+                        * 1e-6
+                    )
+            if not np.isfinite(potential).all() or (
+                "radial_current" in fields and not np.isfinite(upward).all()
+            ):
+                raise ValueError("ReMIX does not cover every mapped boundary footpoint.")
+            potentials.append(potential)
+            currents.append(current_scale * upward)
+            times.append(history.attrs["time"])
+            mjd.append(history.attrs["MJD"])
+    if (
+        not np.isfinite([times, mjd]).all()
+        or np.any(np.diff(times) <= 0)
+        or np.any(np.diff(mjd) <= 0)
+    ):
+        raise ValueError("ReMIX source times and MJD must be finite and increasing.")
+    result = {"time_seconds": np.asarray(times), "mjd": np.asarray(mjd), "steps": steps}
+    if "potential" in fields:
+        result.update(potential=np.stack(potentials, axis=-1), potential_coverage=covered)
+    if "radial_current" in fields:
+        result["radial_current"] = np.stack(currents, axis=-1)
+    return result

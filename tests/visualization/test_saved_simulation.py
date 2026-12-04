@@ -23,7 +23,7 @@ def test_simulation_results_loads_core_visualization_objects(tmp_path):
     input_series = results.load_input_series()
     output_series = results.load_output_series()
 
-    assert results.config.Nmax == 2
+    assert results.geometry.poloidal_basis.root_basis.max_degree == 2
     assert not hasattr(results, "run_directory")
     assert results.geometry.horizontal_basis is results.geometry.poloidal_basis
     assert results.main_field.kind == simulation.geometry.main_field.kind

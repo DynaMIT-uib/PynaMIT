@@ -192,3 +192,20 @@ scripts/visualization/figures
 /docs/source/full_induction_first_principles_note.pdf
 /docs/source/modules.rst
 /docs/source/pynamit.rst
+
+# Validation data stays on disk, outside Git. Only text sources and records
+# under docs/validation are versioned (Python, rst, shell, txt, md), plus the
+# record of the 4 December 2026 data removal. Evidence data (npz, npy, json,
+# logs, archives, figures) is managed separately; see decision D3 in
+# docs/inductive_gap_review_and_plan_2026-12-04.md.
+/docs/validation/**
+!/docs/validation/**/
+!/docs/validation/**/*.py
+!/docs/validation/**/*.rst
+!/docs/validation/**/*.sh
+!/docs/validation/**/*.txt
+!/docs/validation/**/*.md
+!/docs/validation/deleted_2026-12-04.tsv.gz
+
+# Local assistant settings.
+/.claude/

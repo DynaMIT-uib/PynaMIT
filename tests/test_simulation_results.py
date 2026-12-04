@@ -2,7 +2,6 @@
 
 import numpy as np
 import pytest
-import xarray as xr
 
 import pynamit
 from pynamit.results.simulation_results import SimulationResults
@@ -14,7 +13,7 @@ from pynamit.storage import ArtifactStore
 def _settings(**attrs):
     defaults = {"Nmax": 3, "Mmax": 2, "Ncs": 4}
     defaults.update(attrs)
-    return xr.Dataset(attrs=defaults)
+    return pynamit.InputPreparation(**defaults).settings
 
 
 def _output_payload(n_magnetic, n_surface):
@@ -40,8 +39,8 @@ def test_invalid_settings_fail_before_creating_a_directory(monkeypatch):
         pytest.fail("Invalid settings must not create a temporary directory.")
 
     monkeypatch.setattr(ArtifactStore, "create_temporary_directory", unexpected_directory)
-    with pytest.raises(ValueError, match="Nmax"):
-        SimulationResults.open({"Nmax": -1})
+    with pytest.raises(ValueError, match="RI"):
+        SimulationResults.open({"RI": -1})
 
 
 def test_simulation_results_owns_schema_artifacts_and_field_series(tmp_path):
@@ -56,7 +55,7 @@ def test_simulation_results_owns_schema_artifacts_and_field_series(tmp_path):
     assert not hasattr(data, "run_directory")
     assert data.inputs.settings_saved is False
     assert data.boundary_jr_to_gap_Br_matrix is None
-    assert data.config.horizontal_basis_kind == "CS"
+    assert data.geometry.horizontal_basis.kind == "CS"
     assert data.config.boundary_jr_remapping == "CS"
     data.inputs.save_settings_if_missing()
     output_spaces = data.schema.output_field_spaces["dynamic"]
@@ -91,13 +90,11 @@ def test_simulation_results_owns_schema_artifacts_and_field_series(tmp_path):
 
 def test_simulation_results_reuses_validated_config(tmp_path):
     """The runtime shares one immutable validated configuration."""
-    config = SimulationConfig(Nmax=2, Mmax=1, Ncs=8, enable_pfac_coupling=False)
-
-    data = SimulationResults.open(
-        config, simulation_directory=tmp_path / "simulation", artifact_storage="netcdf"
+    inputs = pynamit.InputPreparation.from_config(
+        SimulationConfig(enable_pfac_coupling=False), Nmax=2, Mmax=1, Ncs=8
     )
-
-    assert data.config is config
+    data = SimulationResults(inputs)
+    assert data.config is inputs.config
 
 
 def test_simulation_results_rejects_saved_settings_mismatch(tmp_path):
@@ -109,7 +106,7 @@ def test_simulation_results_rejects_saved_settings_mismatch(tmp_path):
     )
     data.inputs.save_settings_if_missing()
 
-    with pytest.raises(ValueError, match="Mismatch"):
+    with pytest.raises(ValueError, match="bases"):
         SimulationResults.open(
             _settings(Nmax=4), simulation_directory=simulation_directory, artifact_storage="netcdf"
         )
@@ -119,6 +116,7 @@ def test_simulation_results_rejects_legacy_magnetic_schema(tmp_path):
     """Legacy data cannot be misread as physical magnetic variables."""
     simulation_directory = tmp_path / "simulation"
     legacy_settings = _settings()
+    legacy_settings.attrs["simulation_schema_version"] = 3
     ArtifactStore(simulation_directory, preferred_dataset_storage="netcdf").save_dataset(
         legacy_settings, "settings"
     )
@@ -149,7 +147,8 @@ def test_simulation_exposes_interactive_views_without_copying_data(tmp_path):
     assert simulation.model_grid is simulation.geometry.model_grid
     assert simulation.inputs.datasets is simulation.results.input_series.datasets
     assert simulation.outputs is simulation.results.output_series.datasets
-    assert repr(simulation).startswith("Simulation(Nmax=2, Mmax=1, Ncs=8, current_time=0")
+    assert repr(simulation).startswith("Simulation(horizontal_basis=")
+    assert "model_points=384, current_time=0" in repr(simulation)
     for redundant_name in (
         "settings",
         "io",
@@ -218,11 +217,10 @@ def test_simulation_from_directory_uses_saved_configuration(tmp_path):
 
     reloaded = Simulation.from_directory(str(simulation_directory), artifact_storage="netcdf")
 
-    assert reloaded.config.Nmax == original.config.Nmax
+    assert reloaded.geometry.poloidal_basis.signature == original.geometry.poloidal_basis.signature
     assert not hasattr(reloaded, "run_data")
     assert not hasattr(reloaded, "run_directory")
-    assert reloaded.config.Mmax == original.config.Mmax
-    assert reloaded.config.horizontal_basis_kind == "CS"
+    assert reloaded.geometry.horizontal_basis.kind == "CS"
     assert (
         reloaded.results.geometry.horizontal_basis
         is not original.results.geometry.horizontal_basis

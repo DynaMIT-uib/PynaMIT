@@ -11,6 +11,7 @@ import numpy as np
 from kompe.constants import EARTH_RADIUS_M
 
 from pynamit.coordinates import decimal_year
+from pynamit.simulation.geometry import SimulationGeometry
 from pynamit.storage import ArtifactStore
 
 periods = [50, 25, 10, 5, 1]
@@ -31,7 +32,7 @@ dynamic_data_list = [_load_period_dataset(p, "dynamic") for p in periods]
 settings_list = [_load_period_dataset(p, "settings") for p in periods]
 
 RI = settings_list[0].RI
-sh_basis = kompe.SHBasis(settings_list[0].Nmax, settings_list[0].Mmax)
+sh_basis = SimulationGeometry.from_settings(settings_list[0]).poloidal_basis
 
 t0 = datetime.datetime.strptime(settings_list[0].t0, "%Y-%m-%d %H:%M:%S")
 d = dipole.Dipole(decimal_year(t0))

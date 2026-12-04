@@ -8,18 +8,25 @@ from kompe.math import get_array_module
 
 from pynamit.results.simulation_results import SimulationResults
 from pynamit.simulation.config import SimulationConfig
-from pynamit.simulation.electrodynamics import induction
+from pynamit.simulation.electrodynamics import induction, interhemispheric
 from pynamit.simulation.evolution import (
     DEFAULT_ATOL,
+    DEFAULT_BATCH_SIZE,
     DEFAULT_RTOL,
-    DEFAULT_SAMPLES_PER_WRITE,
+    _boolean_option,
+    _EvolutionOptions,
     _positive_integer,
     _TimeEvolution,
 )
-from pynamit.simulation.input_manifest import validate_prepared_input_compatibility
+from pynamit.simulation.input_manifest import (
+    validate_prepared_input_compatibility,
+    validate_radial_current_domain,
+)
 from pynamit.simulation.input_preparation import InputPreparation
 from pynamit.simulation.response import ElectrodynamicResponse
 from pynamit.storage.field_time_series import FieldTimeSeries, time_roundoff
+
+DEFAULT_SAMPLES_PER_WRITE = 10
 
 
 class Simulation:
@@ -30,7 +37,9 @@ class Simulation:
     outputs stay in memory until ``save(directory)`` is called.
 
     ``current_time`` and ``induced_Br`` are the live dynamic state,
-    independent of recorded results. The field is None initially.
+    independent of recorded results. With ``alfven_speed``,
+    ``toroidal_magnetic_potential`` is an additional independent state
+    in tesla. Both fields are None initially.
     Use ``set_state`` for an initial condition and ``restore_state``
     for a recorded checkpoint. Opening a saved simulation restores
     its latest dynamic checkpoint once, not on each continuation.
@@ -43,6 +52,7 @@ class Simulation:
         Nmax=20,
         Mmax=20,
         Ncs=30,
+        model_grid=None,
         RI=EARTH_RADIUS_M + 110.0e3,
         RM=None,
         magnetic_boundary_shielding=False,
@@ -63,6 +73,7 @@ class Simulation:
         t0="2020-01-01 00:00:00",
         save_equilibria=True,
         integrator="euler",
+        alfven_speed=None,
         least_squares_solver=None,
         least_squares_tolerance=1e-15,
         least_squares_preconditioner=None,
@@ -81,6 +92,10 @@ class Simulation:
             Directory for persisted settings, inputs, and outputs.
         Nmax, Mmax, Ncs : int, optional
             Spherical-harmonic truncation and cubed-sphere resolution.
+        model_grid : kompe.SphericalGrid, optional
+            Physical coupling points and quadrature weights, independent
+            of coefficient bases. Defaults to a CS mesh with Ncs cells
+            along each face edge.
         RI, RM : float, optional
             Ionospheric and magnetospheric radii in meters.
         magnetic_boundary_shielding : bool, optional
@@ -104,13 +119,19 @@ class Simulation:
             Sample remapping choices, except ``conductance_basis`` which
             selects conductance storage. The simulation schema
             determines the coefficient spaces. Each projection route
-            has the default derived by :class:`SimulationConfig`.
+            has defaults resolved against the actual horizontal basis.
         t0 : str, optional
             Physical start time.
         save_equilibria : bool, optional
             Save instantaneous induction equilibria by default.
         integrator : str, optional
-            Integrator used for ``induced_Br`` evolution.
+            Integrator used for magnetic-state evolution.
+        alfven_speed : float, optional
+            Fixed upper shear-Alfvén speed in m/s. When set, evolve
+            both Br and toroidal magnetic potential instead of imposing
+            FAC algebraically. Currently requires radial geometry, SH,
+            and finite RM. Input is ``incoming_alfven_voltage``; the
+            prescribed outer normal magnetic field must remain fixed.
         least_squares_solver, least_squares_preconditioner : optional
             Shared algorithm and preconditioner for input and response
             fits. Defaults are SH ``normal_pinv`` and CS ``lsmr``.
@@ -133,9 +154,6 @@ class Simulation:
             weights.
         """
         config = SimulationConfig(
-            Nmax=Nmax,
-            Mmax=Mmax,
-            Ncs=Ncs,
             RI=RI,
             RM=RM,
             magnetic_boundary_shielding=magnetic_boundary_shielding,
@@ -149,15 +167,14 @@ class Simulation:
             main_field_B0=main_field_B0,
             boundary_jr_remapping=boundary_jr_remapping,
             boundary_Br_remapping=boundary_Br_remapping,
-            conductance_basis=conductance_basis,
             u_remapping=u_remapping,
             Q_eff_remapping=Q_eff_remapping,
             E_neutral_wind_remapping=E_neutral_wind_remapping,
-            horizontal_basis_kind=horizontal_basis_kind,
             area_weighted_least_squares=area_weighted_least_squares,
             t0=t0,
             save_equilibria=save_equilibria,
             integrator=integrator,
+            alfven_speed=alfven_speed,
             least_squares_solver=least_squares_solver,
             least_squares_tolerance=least_squares_tolerance,
             least_squares_preconditioner=least_squares_preconditioner,
@@ -169,11 +186,23 @@ class Simulation:
             input_directory=simulation_directory,
             artifact_storage=artifact_storage,
             operator_cache_directory=operator_cache_directory,
+            Nmax=Nmax,
+            Mmax=Mmax,
+            Ncs=Ncs,
+            horizontal_basis_kind=horizontal_basis_kind,
+            conductance_basis=conductance_basis,
+            model_grid=model_grid,
         )
         self._open_simulation_runtime()
 
     def _open_simulation_runtime(self):
         """Initialize output and evolution state."""
+        if self.inputs._constraint_norm != interhemispheric.CONSTRAINT_NORM:
+            raise ValueError(
+                "Saved settings use an older electrodynamic constraint norm. "
+                "Read the trajectory with SimulationResults.from_directory, or start a new "
+                "experiment with Simulation.from_inputs(InputPreparation.from_directory(...))."
+            )
         self.results = SimulationResults(self.inputs)
         self.config = self.inputs.config
         self.main_field = self.inputs.main_field
@@ -183,6 +212,7 @@ class Simulation:
         self.outputs = self.results.output_series.datasets
         self.current_time = 0.0
         self.induced_Br = None
+        self.toroidal_magnetic_potential = None
         self._time_evolution = _TimeEvolution(self)
         if "dynamic" in self.outputs:
             self.restore_state()
@@ -192,8 +222,13 @@ class Simulation:
         """Return the shared, lazily constructed physical geometry."""
         return self.results.geometry
 
-    def set_state(self, induced_Br, *, time=None):
-        """Set induced-Br coefficients and their time in seconds.
+    def set_state(self, induced_Br, *, toroidal_magnetic_potential=None, time=None):
+        """Set the magnetic coefficients and their time in seconds.
+
+        With an Alfvén load, supply both induced Br and toroidal
+        magnetic potential T, in tesla. They are independent dynamic
+        states; neither is inferred from the other. The ordinary
+        algebraic-FAC model accepts only induced Br.
 
         Own a backend array, independent of the caller and recorded
         results. Omitted time means the current live time. No output is
@@ -208,15 +243,43 @@ class Simulation:
             raise ValueError(
                 "State time precedes recorded dynamic output; use a new simulation to branch."
             )
-        space = self.results.schema.output_field_spaces["dynamic"]["induced_Br"]
-        values = space.validate_coefficients(induced_Br)
-        if values.shape != space.shape:
-            raise ValueError(f"A live state must have shape {space.shape}, without batch axes.")
-        xp = get_array_module(values)
-        if not bool(xp.all(xp.isfinite(values))):
-            raise ValueError("induced_Br must contain finite coefficients.")
-        self.induced_Br = xp.array(values, copy=True)
+        if (self.config.alfven_speed is None) != (toroidal_magnetic_potential is None):
+            raise ValueError(
+                "Supply toroidal_magnetic_potential exactly when an Alfvén load is enabled."
+            )
+        fields = {"induced_Br": induced_Br}
+        if toroidal_magnetic_potential is not None:
+            fields["toroidal_magnetic_potential"] = toroidal_magnetic_potential
+        for name, values in fields.items():
+            space = self.results.schema.output_field_spaces["dynamic"][name]
+            values = space.validate_coefficients(values)
+            if values.shape != space.shape:
+                raise ValueError(f"{name} must have shape {space.shape}, without batch axes.")
+            xp = get_array_module(values)
+            if not bool(xp.all(xp.isfinite(values))):
+                raise ValueError(f"{name} must contain finite coefficients.")
+            fields[name] = xp.array(values, copy=True)
+        # Validate the whole checkpoint before changing either field.
+        for name, values in fields.items():
+            setattr(self, name, values)
         self.current_time = time
+
+    @property
+    def _evolution_state(self):
+        """Pack the evolved magnetic degrees of freedom."""
+        if self.induced_Br is None or self.config.alfven_speed is None:
+            return self.induced_Br
+        xp = get_array_module(self.induced_Br, self.toroidal_magnetic_potential)
+        return xp.concatenate((self.induced_Br, self.toroidal_magnetic_potential))
+
+    def _set_evolution_state(self, state, time):
+        """Own an accepted solver checkpoint."""
+        xp = get_array_module(state)
+        count = self.geometry.poloidal_basis.coefficient_count
+        self.induced_Br = xp.array(state[:count], copy=True)
+        if self.config.alfven_speed is not None:
+            self.toroidal_magnetic_potential = xp.array(state[count:], copy=True)
+        self.current_time = float(time)
 
     def restore_state(self, results=None, *, time=None):
         """Restore an exact dynamic checkpoint, latest by default.
@@ -231,6 +294,8 @@ class Simulation:
         dynamic = series.datasets.get("dynamic")
         if dynamic is None:
             raise ValueError("No dynamic checkpoint is available to restore.")
+        if (self.config.alfven_speed is None) != (results.config.alfven_speed is None):
+            raise ValueError("Checkpoint and simulation use different FAC evolution models.")
         source_space = series.get_field_space("dynamic", "induced_Br")
         target_space = self.results.schema.output_field_spaces["dynamic"]["induced_Br"]
         if source_space.signature != target_space.signature or any(
@@ -252,9 +317,19 @@ class Simulation:
         if not matches.size:
             raise ValueError(f"No dynamic checkpoint exists at t={time:g} s.")
         time = float(dynamic.time.values[matches[-1]])
-        self.set_state(
-            series.get_entry("dynamic", time, variables=("induced_Br",))["induced_Br"], time=time
-        )
+        variables = ("induced_Br",)
+        if self.config.alfven_speed is not None:
+            for name in ("RM", "magnetic_boundary_shielding"):
+                if getattr(results.config, name) != getattr(self.config, name):
+                    raise ValueError("Checkpoint magnetic boundary geometry does not match.")
+            source_T = series.get_field_space("dynamic", "toroidal_magnetic_potential")
+            target_T = self.results.schema.output_field_spaces["dynamic"][
+                "toroidal_magnetic_potential"
+            ]
+            if source_T.signature != target_T.signature:
+                raise ValueError("Checkpoint toroidal coefficient spaces do not match.")
+            variables += ("toroidal_magnetic_potential",)
+        self.set_state(**series.get_entry("dynamic", time, variables=variables), time=time)
 
     @property
     def simulation_directory(self):
@@ -289,7 +364,9 @@ class Simulation:
             )
         )
         response, E, jr = evolution._response_and_forcing(entries)
-        return response.output_coefficients(self.induced_Br, E, jr)
+        return response.output_coefficients(
+            self.induced_Br, E, jr, toroidal_magnetic_potential=self.toroidal_magnetic_potential
+        )
 
     def equilibrium_coefficients(self, time=None, *, interpolation=False):
         """Calculate equilibria without changing state or histories.
@@ -334,9 +411,15 @@ class Simulation:
                         series.get_entry(key, times[start:stop], interpolation, fill_value=0)
                     )
             E, jr = response.solve_noninductive_response(**forcing)
-            Br = induction.equilibrium_induced_Br(response, E)
-            fields = response.output_coefficients(Br, E, jr)
-            xp = get_array_module(Br)
+            state = induction.equilibrium_state(
+                response, E, forcing.get("incoming_alfven_voltage")
+            )
+            count = self.geometry.poloidal_basis.coefficient_count
+            T = state[count:] if self.config.alfven_speed is not None else None
+            fields = response.output_coefficients(
+                state[:count], E, jr, toroidal_magnetic_potential=T
+            )
+            xp = get_array_module(state)
             # Without forcing, the zero solution has no batch axis.
             batches.append(
                 {
@@ -431,8 +514,8 @@ class Simulation:
         inputs = ", ".join(sorted(self.inputs)) or "none"
         outputs = ", ".join(sorted(self.outputs)) or "none"
         return (
-            f"Simulation(Nmax={self.config.Nmax}, Mmax={self.config.Mmax}, "
-            f"Ncs={self.config.Ncs}, current_time={float(self.current_time):g}, "
+            f"Simulation(horizontal_basis={self.geometry.horizontal_basis!r}, "
+            f"model_points={self.model_grid.size}, current_time={float(self.current_time):g}, "
             f"inputs=[{inputs}], outputs=[{outputs}], "
             f"simulation_directory={self.simulation_directory!r})"
         )
@@ -463,6 +546,7 @@ class Simulation:
         artifact_storage="auto",
         operator_cache_directory=None,
         geometry=None,
+        **spatial_options,
     ):
         """Construct a simulation from a normalized configuration."""
         if not isinstance(config, SimulationConfig):
@@ -474,6 +558,7 @@ class Simulation:
             artifact_storage=artifact_storage,
             operator_cache_directory=operator_cache_directory,
             geometry=geometry,
+            **spatial_options,
         )
         simulation._open_simulation_runtime()
         return simulation
@@ -528,6 +613,16 @@ class Simulation:
             raise TypeError("Simulation.from_inputs requires an InputPreparation.")
         config = replace(inputs.config, **settings)
         validate_prepared_input_compatibility(inputs.config, config, input_datasets=tuple(inputs))
+        if "boundary_jr" in inputs:
+            validate_radial_current_domain(inputs["boundary_jr"], config)
+        if (
+            "E_neutral_wind" in inputs
+            and "E_neutral_wind_r" not in inputs.schema.input_variables["E_neutral_wind"]
+        ):
+            raise ValueError(
+                "These electric-wind inputs lack radial E. Re-prepare E_neutral_wind "
+                "with all three components before starting a new simulation."
+            )
         simulation = cls.from_config(
             config,
             simulation_directory=simulation_directory,
@@ -542,6 +637,61 @@ class Simulation:
         if simulation.results.artifact_store is not None:
             simulation.save()
         return simulation
+
+    def iter_evolve_to_time(
+        self,
+        t,
+        *,
+        dt=None,
+        output_interval=None,
+        output_times=None,
+        batch_size=DEFAULT_BATCH_SIZE,
+        rtol=DEFAULT_RTOL,
+        atol=DEFAULT_ATOL,
+        initialize_from_equilibrium=True,
+        sample_equilibrium=False,
+        field_names=None,
+    ):
+        """Stream evolution without retaining or saving output history.
+
+        Yield ``(times, outputs)`` with at most ``batch_size`` samples.
+        ``times`` contains seconds after t0. ``outputs['dynamic']`` maps
+        physical field names to backend arrays with a trailing time
+        axis; ``sample_equilibrium=True`` adds an ``'equilibrium'`` map.
+        The final time is always emitted. Integration controls and
+        input-event timing are the same as in ``evolve_to_time``.
+
+        Each yield leaves the live state at its last sample. Closing
+        or abandoning the iterator does not advance it further. Do not
+        edit the simulation or inputs while resuming an active iterator;
+        close it first, then start a new one from the live checkpoint.
+        Yielded arrays may be edited independently of the simulation.
+        ``record_state()`` explicitly saves a streamed live checkpoint.
+
+        ``field_names`` selects output coefficients. For example,
+        ``field_names=("induced_Br",)`` skips diagnostic reconstruction
+        entirely. Omitted names return the full output fields.
+        """
+        options = _EvolutionOptions.from_values(
+            self.config,
+            t=t,
+            dt=dt,
+            output_interval=output_interval,
+            output_times=output_times,
+            batch_size=batch_size,
+            rtol=rtol,
+            atol=atol,
+            initialize_from_equilibrium=initialize_from_equilibrium,
+            sample_equilibrium=sample_equilibrium,
+        )
+        if field_names is not None:
+            if isinstance(field_names, str):
+                raise TypeError("field_names must be a collection of field names.")
+            field_names = tuple(dict.fromkeys(field_names))
+            unknown = set(field_names) - self.results.schema.output_field_spaces["dynamic"].keys()
+            if unknown:
+                raise ValueError(f"Unknown output fields: {sorted(unknown)}.")
+        return self._time_evolution.iter_coefficients(options, field_names=field_names)
 
     def evolve_to_time(
         self,
@@ -566,8 +716,9 @@ class Simulation:
 
         Euler's ``dt`` (default 0.5 ms) is independent of output times.
         Omit dt for exponential or adaptive integration. SciPy methods
-        control physical induced-Br coefficients with ``rtol`` (1e-3)
-        and ``atol`` (1e-12 tesla). The internal coordinate conversion
+        control physical magnetic coefficients with ``rtol`` (1e-3)
+        and ``atol`` (1e-12 tesla), including T when FAC evolves.
+        The internal coordinate conversion
         preserves these bounds. These are not least-squares tolerances.
 
         ``sample_equilibrium`` also records independent diagnostics.
@@ -577,19 +728,91 @@ class Simulation:
         optional disk writes. Completed samples are also exposed on
         return or interruption. Input changes occur at their timestamps;
         input values remain held constant between records.
+        Use ``iter_evolve_to_time`` for backend-native batches without
+        building a result history or writing files.
         """
-        return self._time_evolution.evolve_to_time(
-            t,
+        simulation = self
+        config = simulation.config
+        output_series = simulation.results.output_series
+        quiet = _boolean_option(quiet, name="quiet")
+        samples_per_write = _positive_integer(samples_per_write, name="samples_per_write")
+        options = _EvolutionOptions.from_values(
+            config,
+            t=t,
             dt=dt,
             output_interval=output_interval,
             output_times=output_times,
-            samples_per_write=samples_per_write,
+            batch_size=samples_per_write,
             rtol=rtol,
             atol=atol,
-            quiet=quiet,
             initialize_from_equilibrium=initialize_from_equilibrium,
             sample_equilibrium=sample_equilibrium,
         )
+        target_time = options.target_time
+        requested_outputs = ["dynamic"] + (["equilibrium"] if options.sample_equilibrium else [])
+        start_time = float(simulation.current_time)
+        if options.output_times is not None:
+            times = np.asarray(options.output_times, dtype=float)
+            for time in times[times < start_time - time_roundoff(start_time)]:
+                for key in requested_outputs:
+                    dataset = output_series.datasets.get(key)
+                    if dataset is None or not np.any(
+                        np.abs(dataset.time.values - time) <= time_roundoff(time)
+                    ):
+                        raise ValueError(
+                            f"Cannot add output at {time:g} s before the active checkpoint "
+                            f"at {start_time:g} s; start from an earlier trajectory."
+                        )
+            options = replace(
+                options, output_times=tuple(times[times >= start_time - time_roundoff(start_time)])
+            )
+        if target_time < start_time - time_roundoff(start_time) and all(
+            key in output_series.datasets
+            and float(output_series.datasets[key].time.values[-1])
+            >= target_time - time_roundoff(target_time)
+            for key in requested_outputs
+        ):
+            if not quiet:
+                print(f"Saved output already reaches t = {target_time:.2f} s; nothing to evolve.")
+            return
+
+        pending = []
+        pending_count = 0
+        first = True
+
+        def record_pending():
+            """Transfer completed batches to storage."""
+            if not pending:
+                return
+            times = np.concatenate([time for time, _ in pending])
+            for key in requested_outputs:
+                fields = pending[0][1][key]
+                xp = get_array_module(*fields.values())
+                rows = {
+                    name: xp.moveaxis(
+                        xp.concatenate([outputs[key][name] for _, outputs in pending], axis=-1),
+                        -1,
+                        0,
+                    )
+                    for name in fields
+                }
+                output_series.add_entries(key, rows, times)
+            pending.clear()
+
+        try:
+            for times, outputs in self._time_evolution.iter_coefficients(options):
+                pending.append((times, outputs))
+                pending_count += times.size
+                if first or pending_count >= samples_per_write or times[-1] == target_time:
+                    record_pending()
+                    simulation._save_output(*requested_outputs)
+                    pending_count = 0
+                    first = False
+                    if not quiet:
+                        print(f"Output at t = {times[-1]:.6g} / {target_time:.6g} s", flush=True)
+        finally:
+            # Preserve completed samples without hiding interruptions.
+            record_pending()
 
 
 __all__ = ["Simulation"]

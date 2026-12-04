@@ -1,0 +1,241 @@
+"""Energy of FAC-tied lower potentials, without nested Green solves.
+
+Let rho be the weighted endpoint FAC, including its line sources, and
+chi=(-Delta_S)^(-1) rho on a sphere of radius a. The inverse acts on
+the zero-mean part; it changes neither the physical FAC nor its CF
+load. The free-space magnetic energy of K=n cross grad_S chi is
+
+    H(chi_i,chi_j) = integral rho_i(x) T(x,y) rho_j(y) dS_x dS_y,
+    T = a/(4*pi) * [1 - 2*log(1 + |x-y|/(2*a))].
+
+T has harmonic eigenvalues a^3/[l(l+1)(2*l+1)] and zero monopole.
+Its diagonal is FINITE, a/(4*pi), and is retained. This is the exact
+inverse-Laplacian/single-layer composition, not a softened kernel.
+It includes the regular lower ball and decaying exterior. Finite-gap
+reflection, other potentials and volume-current energy remain separate.
+All calculations here are independent CPU validation quadratures.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+from kompe import SHBasis
+from scipy.special import roots_legendre
+from scripts.tools.check_igrf_boundary_field import endpoint_curve, endpoint_sources
+from scripts.tools.check_igrf_currents import INNER, OUTER
+from scripts.tools.check_igrf_loaded import source_profile
+from scripts.tools.check_igrf_mapping import igrf_snapshot
+from scripts.tools.check_igrf_source_solve import footprint_transmission_factor, spherical_arrays
+from scripts.tools.check_igrf_tube_field import (
+    load_tube_geometry,
+    tube_jacobian,
+    tube_sheet_geometry,
+)
+
+
+def potential_source_kernel(chord, radius):
+    """Bounded energy kernel for Poisson sources; chord is in metres/a.
+
+    More generally radius and positions can share any length unit.
+    With audit lengths this returns the corresponding audit energy.
+    The constant fixes the zero monopole, not an adjustable gauge.
+    """
+    return radius / (4 * np.pi) * (1 - 2 * np.log1p(np.asarray(chord) / 2))
+
+
+def source_energy(points, charges, *, radius, batch_size=256):
+    """Pair weighted source measures, including every cross term.
+
+    charges has axes (source,field) and already contains area or line
+    quadrature weights. Coincident sources use the finite exact kernel.
+    No diagonal is dropped, no source mean is subtracted numerically,
+    and no eigenvalue correction or harmonic cutoff is used.
+    """
+    gram = np.zeros((charges.shape[1], charges.shape[1]))
+    for start in range(0, len(points), batch_size):
+        selected = slice(start, start + batch_size)
+        chord = np.linalg.norm(points[selected, None] - points[None], axis=-1) / radius
+        gram += charges[selected].T @ (potential_source_kernel(chord, radius) @ charges)
+    return gram
+
+
+def lifting_sources(h, geometry, field, amplitudes, *, order, longitudes):
+    """Evaluate the saved lower potential's weighted FACs and sheets.
+
+    amplitudes maps the full saved current space to requested fields.
+    Regular cap and sheet liftings use their saved coordinate map;
+    independent closed logarithms follow the regular current block.
+    Weight sources by kappa=-R_tx/R_tt, not evaluated gradients.
+    Return positions and integrated source measures, not fitted chi.
+    """
+    base = h["coordinates"].shape[1]
+    current_count = h["current_amplitudes"].shape[1]
+    regular = h["lifting"] @ amplitudes[:base]
+    logarithmic = h["closed_log_amplitudes"] @ amplitudes[current_count:]
+    log_m = int(h["closed_log_longitude_degree"])
+    width = 2 * log_m + 1
+    if np.any(logarithmic[width:] != 0):
+        raise ValueError("The closed log family must not contain cap or sheet sources.")
+    nodes, weights = roots_legendre(order)
+    s, ws = (nodes + 1) / 2, weights / 2
+    v = np.arange(longitudes) * 2 * np.pi / longitudes
+    points, charges = [], []
+    for region, degree, m, coefficients in (
+        ("cap", 3, 12, regular[:200].reshape(2, 100, -1)),
+        (
+            "closed",
+            0,
+            log_m,
+            np.broadcast_to(logarithmic[:width], (2, width, amplitudes.shape[1])),
+        ),
+    ):
+        angle, measure = s * np.pi / 2, ws * np.pi / 2
+        if region == "closed":
+            angle, measure = np.pi / 2 * s * (2 - s), ws * np.pi * (1 - s)
+        a, longitude = np.broadcast_arrays(angle[:, None], v)
+        x, flux = endpoint_sources(
+            geometry[region]["boundaries"][INNER],
+            a,
+            longitude,
+            radial_degree=degree,
+            longitude_degree=m,
+            cap_profile="grazing",
+            closed_profile="logarithmic" if region == "closed" else "polynomial",
+        )
+        _, tangent = endpoint_curve(
+            geometry[region]["boundaries"][INNER], a.ravel(), longitude.ravel()
+        )
+        kappa = footprint_transmission_factor(
+            field, x.reshape(-1, 3), tangent.reshape(-1, 3)
+        ).reshape(-1, 2)
+        w = np.broadcast_to(measure[:, None] * 2 * np.pi / longitudes, a.shape).ravel()
+        charge = np.einsum("plk,lkf,pl,p->plf", flux, coefficients, kappa, w, optimize=True)
+        points.append(x.reshape(-1, 3))
+        charges.append(charge.reshape(-1, amplitudes.shape[1]))
+    # The true zero-width separating sheets, not a nearby volume rule.
+    labels = np.column_stack((np.zeros_like(v), v, np.ones_like(v)))
+    x, J = tube_jacobian(geometry["cap"], labels)
+    sheet = tube_sheet_geometry(geometry["cap"])
+    flux = (np.exp(1j * v[:, None] * sheet["orders"]) @ sheet["flux"]).real
+    profile = source_profile("sheet", np.full_like(v, OUTER), v, 0, 12)
+    kappa = footprint_transmission_factor(field, x.reshape(-1, 3), J[:, 1].reshape(-1, 3)).reshape(
+        -1, 2
+    )
+    charge = np.einsum(
+        "vm,lmf,v,vl,l->vlf",
+        profile,
+        regular[200:].reshape(2, 25, -1),
+        flux * 2 * np.pi / longitudes,
+        kappa,
+        [1, -1],
+        optimize=True,
+    )
+    points.append(x.reshape(-1, 3))
+    charges.append(charge.reshape(-1, amplitudes.shape[1]))
+    return np.concatenate(points), np.concatenate(charges)
+
+
+def main():
+    """Integrate tied-potential energy and harmonic partial sums."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", type=Path, required=True)
+    parser.add_argument("--geometry", type=Path, required=True)
+    parser.add_argument("--order", type=int, required=True)
+    parser.add_argument("--longitudes", type=int, required=True)
+    parser.add_argument("--degree", type=int, required=True)
+    parser.add_argument("--all-currents", action="store_true")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.output.exists() or args.output.with_suffix(".json").exists():
+        parser.error("Refusing to overwrite potential-energy evidence.")
+    report = json.loads(args.reference.with_suffix(".json").read_text())
+    for path, digest in (
+        (args.reference, report["sha256"]),
+        (args.geometry, report["provenance"][report["geometry"]]),
+    ):
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                parser.error(f"Changed physical input: {path}")
+    with np.load(args.reference) as data:
+        h = dict(data)
+    base = h["coordinates"].shape[1]
+    count, log_count = h["current_amplitudes"].shape[1], h["closed_log_amplitudes"].shape[1]
+    active = np.r_[np.arange(base), count + np.arange(log_count)]
+    reference = h["reference_state"][-count - log_count :]
+    if args.all_currents:
+        amplitudes = np.eye(count + log_count)[:, active]
+    else:
+        amplitudes = np.zeros((count + log_count, 2))
+        amplitudes[:count, 0] = reference[:count]
+        amplitudes[count:, 1] = reference[count:]
+    started = perf_counter()
+    points, charges = lifting_sources(
+        h,
+        load_tube_geometry(args.geometry),
+        igrf_snapshot(),
+        amplitudes,
+        order=args.order,
+        longitudes=args.longitudes,
+    )
+    print(
+        "Prepared weighted potential sources",
+        len(points),
+        "fields",
+        amplitudes.shape[1],
+        flush=True,
+    )
+    gram = source_energy(points, charges, radius=INNER)
+    basis = SHBasis(args.degree, args.degree, legendre_method="scipy")
+    ell = np.asarray(basis.n)
+    moments = np.zeros((len(ell), charges.shape[1]))
+    for start in range(0, len(points), 256):
+        selected = slice(start, start + 256)
+        Y = spherical_arrays(points[selected], basis, include_gradient=False)[2]
+        moments += Y.T @ charges[selected]
+    # Moments are integrals of Y*rho dS, not source coefficients.
+    # Schmidt normalization cancels the remaining (2*l+1) factor.
+    multiplier = INNER / (4 * np.pi * ell * (ell + 1))
+    partial = moments.T @ (multiplier[:, None] * moments)
+    np.savez_compressed(
+        args.output,
+        gram=gram,
+        harmonic_partial_gram=partial,
+        source_moments=moments,
+        degrees=ell,
+        current_amplitudes=amplitudes,
+    )
+    paths = [
+        args.reference,
+        args.reference.with_suffix(".json"),
+        args.geometry,
+        Path(__file__),
+        *sorted(Path("scripts/tools").glob("check_igrf_*.py")),
+    ]
+    provenance = {}
+    for path in paths:
+        with path.open("rb") as stream:
+            provenance[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
+    with args.output.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    result = dict(
+        scope=__doc__,
+        full_model_accepted=False,
+        dynamic_solve=False,
+        options={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
+        source_count=len(points),
+        current_indices=active.tolist() if args.all_currents else None,
+        reciprocity=float(np.linalg.norm(gram - gram.T) / np.linalg.norm(gram)),
+        elapsed_seconds=perf_counter() - started,
+        sha256=digest,
+        provenance=provenance,
+    )
+    args.output.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n")
+    print("Completed potential-source energy", result["elapsed_seconds"], flush=True)
+
+
+if __name__ == "__main__":
+    main()

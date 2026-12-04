@@ -87,7 +87,9 @@ def test_evaluate_projected_input_corrects_explicit_transform_source(tmp_path):
     simulation.inputs.set_coefficients("boundary_jr", coeffs, time=0.0)
 
     grid = simulation.geometry.model_grid
-    wrong_source_transform = SphericalTransform(simulation.results.geometry.sh_basis, grid)
+    wrong_source_transform = SphericalTransform(
+        simulation.results.geometry.conductance_basis, grid
+    )
 
     corrected = evaluate_projected_input(
         simulation.results, "boundary_jr", 0.0, transform=wrong_source_transform
@@ -101,7 +103,7 @@ def test_evaluate_projected_input_rejects_grid_and_transform_together(tmp_path):
     """Do not let an explicit transform silently override a grid."""
     preparation = pynamit.InputPreparation(input_directory=tmp_path, Nmax=2, Mmax=1, Ncs=8)
     grid = preparation.model_grid
-    transform = SphericalTransform(preparation.geometry.sh_basis, grid)
+    transform = SphericalTransform(preparation.geometry.conductance_basis, grid)
 
     with pytest.raises(ValueError, match="either grid or transform"):
         evaluate_projected_input(preparation, "boundary_jr", 0.0, grid=grid, transform=transform)

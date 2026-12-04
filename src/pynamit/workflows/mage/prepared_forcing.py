@@ -14,7 +14,7 @@ from pynamit.coordinates import parse_utc_datetime, wrap_longitude_180
 # Prepared-forcing identity and coordinate conventions
 IONOSPHERE_RADIUS_M = 6.5e6
 MAGE_FORCING_KIND = "pynamit_mage_forcing"
-MAGE_FORCING_VERSION = 13
+MAGE_FORCING_VERSION = 14
 MAGE_TIME_AXIS = "tiegcm_mtime_nominal"
 MAGE_SOURCE_TIME_TOLERANCE_SECONDS = 0.1
 

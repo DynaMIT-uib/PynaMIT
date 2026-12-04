@@ -1,11 +1,14 @@
 """Tests for the runnable MAGE workflow scripts."""
 
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import xarray as xr
+from kompe import gauss_legendre_grid
+from kompe.spherical_coordinates import spherical_to_cartesian
 from scripts.simulation.mage_prepare import CASE_DIRECTORY as MAGE_PREPARE_CASE
 from scripts.simulation.mage_prepare import DEFAULT_GAMERA_DIRECTORY, DEFAULT_OUTPUT_PATH
 from scripts.simulation.mage_project import CASE_DIRECTORY as MAGE_PROJECT_CASE
@@ -21,12 +24,55 @@ from scripts.simulation.mage_run import (
     DEFAULT_RESOLUTIONS_DIRECTORY as SIMULATION_RESOLUTIONS_DIRECTORY,
 )
 from scripts.simulation.mage_run import SETTINGS as MAGE_SIMULATION_SETTINGS
-from scripts.simulation.mage_run import SimulationSweep, _last_projected_input_time
+from scripts.simulation.mage_run import (
+    SimulationSweep,
+    _build_simulation_targets,
+    _last_projected_input_time,
+)
 from scripts.simulation.mage_run import main as run_mage_simulations
+from scripts.tools import check_gamera_faraday
 
-from pynamit.simulation.config import SimulationConfig
+from pynamit import InputPreparation
+from pynamit.simulation.config import dipole_coupling_latitude
 from pynamit.storage import ArtifactStore
 from pynamit.workflows.mage.projection import MAGE_MAIN_FIELD_KIND
+
+
+def test_native_faraday_diagnostic_recovers_a_manufactured_surface_law(monkeypatch, capsys):
+    """Check Faraday factors, components, and sign independently."""
+    grid, radius = gauss_legendre_grid(5), 1e7
+    theta, phi = np.deg2rad(grid.theta), np.deg2rad(grid.phi)
+    normal = np.asarray(spherical_to_cartesian((1, grid.theta, grid.phi)))
+    B0 = np.broadcast_to(np.array([[0], [0], [5e-5]]), normal.shape)
+    # Brdot=k*cos(theta), so E_phi=-(k*R/2)*sin(theta).
+    k = 1e-10
+    E = -k * radius / 2 * np.sin(theta) * np.stack((-np.sin(phi), np.cos(phi), np.zeros_like(phi)))
+    steps, times = np.array([10, 11, 12]), np.array([0.0, 2.0, 5.0])
+
+    def read(step):
+        time = times[np.searchsorted(steps, step)]
+        B = B0 + k * time * np.cos(theta) * normal
+        velocity = np.cross(E, B, axis=0) / np.sum(B**2, axis=0)
+        return {"B": B[:, None, :, None], "velocity": velocity[:, None, :, None]}
+
+    reader = SimpleNamespace(
+        steps=steps,
+        time_seconds=times,
+        position_m=radius * normal[:, None, :, None],
+        B0=B0[:, None, :, None],
+        solid_angle=np.asarray(grid.area_weights)[None, :, None],
+        read=read,
+    )
+    monkeypatch.setattr(
+        check_gamera_faraday, "GameraBoundaryReader", lambda *a, **k: nullcontext(reader)
+    )
+    check_gamera_faraday.main(["unused", "--degrees", "1", "3"])
+    output = capsys.readouterr().out
+    rows = [line.split() for line in output.splitlines() if line.split()[0].isdigit()]
+    assert len(rows) == 4
+    for row in rows:
+        np.testing.assert_allclose([float(v) for v in row[2:4]], 1e9 * k / np.sqrt(3), rtol=2e-6)
+        assert float(row[4]) < 1e-11
 
 
 def test_default_mage_case_paths_are_consistent():
@@ -179,15 +225,25 @@ def test_mage_run_resolves_every_projected_resolution(monkeypatch, tmp_path):
             / "comparison"
         )
         store = ArtifactStore(directory, preferred_dataset_storage="netcdf")
-        config = SimulationConfig(
+        inputs = InputPreparation(
             Nmax=resolution,
             Mmax=resolution,
             Ncs=resolution,
             RM=7.0e6,
             main_field_kind=MAGE_MAIN_FIELD_KIND,
         )
-        store.save_dataset(config.to_dataset(), "settings")
+        store.save_dataset(inputs.settings, "settings")
         store.save_dataset(xr.Dataset(coords={"time": [0.0, 10.0]}), "boundary_Br")
+        store.save_dataset(
+            xr.Dataset(
+                attrs={
+                    "minimum_magnetic_latitude_deg": dipole_coupling_latitude(
+                        inputs.config.RI, inputs.config.RM
+                    )
+                }
+            ),
+            "boundary_jr",
+        )
 
     settings = SimulationSweep(
         resolutions_directory=resolutions_directory,
@@ -209,6 +265,11 @@ def test_mage_run_resolves_every_projected_resolution(monkeypatch, tmp_path):
         resolutions_directory / "N40_M40_Ncs40" / "projections" / "comparison",
     ]
     assert [kwargs["final_time"] for _, kwargs in calls] == [10.0, 10.0]
+    assert all(
+        kwargs["interhemispheric_coupling_latitude"]
+        == pytest.approx(dipole_coupling_latitude(inputs.config.RI, inputs.config.RM))
+        for _, kwargs in calls
+    )
     assert [kwargs["simulation_directory"] for _, kwargs in calls] == [
         resolutions_directory / "N20_M20_Ncs20" / "simulations" / "exponential",
         resolutions_directory / "N40_M40_Ncs40" / "simulations" / "exponential",
@@ -232,11 +293,21 @@ def test_mage_run_validates_full_sweep_before_starting(monkeypatch, tmp_path):
     resolutions_directory = tmp_path / "resolutions"
     first_projection = resolutions_directory / "N20_M20_Ncs20" / "projections" / "comparison"
     store = ArtifactStore(first_projection, preferred_dataset_storage="netcdf")
-    config = SimulationConfig(
+    inputs = InputPreparation(
         Nmax=20, Mmax=20, Ncs=20, RM=7.0e6, main_field_kind=MAGE_MAIN_FIELD_KIND
     )
-    store.save_dataset(config.to_dataset(), "settings")
+    store.save_dataset(inputs.settings, "settings")
     store.save_dataset(xr.Dataset(coords={"time": [0.0, 10.0]}), "boundary_Br")
+    store.save_dataset(
+        xr.Dataset(
+            attrs={
+                "minimum_magnetic_latitude_deg": dipole_coupling_latitude(
+                    inputs.config.RI, inputs.config.RM
+                )
+            }
+        ),
+        "boundary_jr",
+    )
 
     settings = SimulationSweep(
         resolutions_directory=resolutions_directory,
@@ -254,3 +325,26 @@ def test_mage_run_validates_full_sweep_before_starting(monkeypatch, tmp_path):
         run_mage_simulations(settings)
 
     assert not calls
+
+
+@pytest.mark.parametrize("minimum_latitude", [None, 35.0])
+def test_mage_run_rejects_old_or_mismatched_current_domains(tmp_path, minimum_latitude):
+    """The fitted current domain must match the RI/RM caps."""
+    directory = tmp_path / "N2_M2_Ncs2" / "projections" / "default"
+    store = ArtifactStore(directory, preferred_dataset_storage="netcdf")
+    inputs = InputPreparation(
+        Nmax=2, Mmax=2, Ncs=2, RI=6.5e6, RM=13e6, main_field_kind=MAGE_MAIN_FIELD_KIND
+    )
+    store.save_dataset(inputs.settings, "settings")
+    store.save_dataset(
+        xr.Dataset(
+            attrs={}
+            if minimum_latitude is None
+            else {"minimum_magnetic_latitude_deg": minimum_latitude}
+        ),
+        "boundary_jr",
+    )
+    with pytest.raises(RuntimeError, match="Re-prepare and re-project"):
+        _build_simulation_targets(
+            SimulationSweep(resolutions_directory=tmp_path, resolutions=(2,))
+        )

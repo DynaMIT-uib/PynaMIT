@@ -29,8 +29,13 @@ def simulation():
         )
     n = simulation.geometry.horizontal_basis.coefficient_count
     E = np.stack([np.linspace(0.1, 0.2, n), np.linspace(0.3, 0.4, n)]) * 1e-3
-    simulation.inputs.set_coefficients("E_neutral_wind", E, time=0.1)
-    simulation.inputs.set_coefficients("E_neutral_wind", 2 * E, time=0.2)
+    radial = np.zeros(simulation.geometry.radial_electric_field_basis.coefficient_count)
+    simulation.inputs.set_coefficients(
+        "E_neutral_wind", {"E_neutral_wind": E, "E_neutral_wind_r": radial}, time=0.1
+    )
+    simulation.inputs.set_coefficients(
+        "E_neutral_wind", {"E_neutral_wind": 2 * E, "E_neutral_wind_r": radial}, time=0.2
+    )
     return simulation
 
 
@@ -48,11 +53,11 @@ def test_equilibria_preserve_query_order_and_do_not_modify_state(simulation, int
         single = simulation.equilibrium_coefficients(time, interpolation=interpolation)
         for name in single:
             np.testing.assert_allclose(batch[name][..., i], single[name], rtol=1e-11, atol=1e-18)
-        E = simulation.results.input_series.get_entry(
+        forcing = simulation.results.input_series.get_entry(
             "E_neutral_wind", time, interpolation, fill_value=0
-        )["E_neutral_wind"]
+        )
         response = simulation.response_at_time(time, interpolation=interpolation)
-        E, _ = response.solve_noninductive_response(E_neutral_wind=E)
+        E, _ = response.solve_noninductive_response(**forcing)
         # These uniform-conductance SH solutions are stationary.
         rate = induced_Br_time_derivative(response, single["induced_Br"], E)
         np.testing.assert_allclose(rate, 0, atol=1e-20)
@@ -103,7 +108,7 @@ def test_record_state_neither_initializes_nor_evolves(simulation, monkeypatch):
     simulation.set_state(Br, time=0.2)
     monkeypatch.setattr(
         simulation._time_evolution,
-        "evolve_to_time",
+        "iter_coefficients",
         lambda *args, **kwargs: pytest.fail("Recording must not evolve."),
     )
     fields = simulation.record_state(save=False)

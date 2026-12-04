@@ -2,11 +2,13 @@
 
 import datetime as dt
 import json
+from types import SimpleNamespace
 
 import h5py
 import matplotlib as mpl
 import numpy as np
 import pytest
+from kompe import gauss_legendre_grid
 from tests.mage._support import _FakeH5, _write_projection_forcing
 
 from pynamit.simulation.input_manifest import clear_prepared_input_package
@@ -26,7 +28,9 @@ from pynamit.workflows.mage.projection import (
     _dipole_B0,
     _gamera_dipole_metadata,
     _load_weighted_winds,
+    _MageInputProjector,
     _source_file_metadata,
+    _validate_current_coverage,
     prepare_inputs,
 )
 from pynamit.workflows.mage.remix import _upward_fac_to_radial_current
@@ -62,6 +66,69 @@ def test_prepared_forcing_schema_contains_only_projection_inputs(tmp_path):
 def test_mage_projection_uses_kaiju_dipole_by_default():
     """MAGE projection uses Kaiju dipole physics on a GEO model grid."""
     assert MAGE_MAIN_FIELD_KIND == "kaiju_dipole"
+
+
+@pytest.mark.parametrize("axis_rotation", [0.0, 6.0])
+def test_current_coverage_accounts_for_source_axis_motion(monkeypatch, axis_rotation):
+    """Coverage is measured relative to the fixed model caps."""
+    angle = np.deg2rad(axis_rotation)
+    main_field = SimpleNamespace(dipole=SimpleNamespace(axis=np.array([0.0, 0.0, 1.0])))
+    monkeypatch.setattr(
+        "pynamit.workflows.mage.projection.kaiju_geopack_coefficients",
+        lambda time: SimpleNamespace(axis=np.array([np.sin(angle), 0.0, np.cos(angle)])),
+    )
+    arguments = (main_field, 45.0, 40.0, [dt.datetime(2020, 1, 1)])
+    if axis_rotation == 0:
+        _validate_current_coverage(*arguments)
+    else:
+        with pytest.raises(ValueError, match="Missing FAC cannot be prescribed as zero"):
+            _validate_current_coverage(*arguments)
+
+
+def test_cap_projection_ignores_unprescribed_samples_and_recovers_a_known_field(backend):
+    """Partial-domain fitting needs no zeros or global extrapolation."""
+    from pynamit import InputPreparation
+    from pynamit.simulation.config import SimulationConfig
+
+    preparation = InputPreparation.from_config(
+        SimulationConfig(
+            main_field_kind="dipole",
+            enable_pfac_coupling=False,
+            enable_interhemispheric_coupling=True,
+            interhemispheric_coupling_latitude=45.0,
+        ),
+        Nmax=3,
+        Mmax=2,
+        Ncs=4,
+    )
+    grid = gauss_legendre_grid(12)
+    projector = _MageInputProjector(
+        preparation=preparation,
+        ionosphere_grid=grid,
+        magnetosphere_grid=grid,
+        boundary_Br_lambda=0.0,
+        boundary_jr_lambda=0.0,
+        conductance_lambda=0.0,
+        e_neutral_wind_lambda=0.0,
+    )
+    # cos(theta) is a degree-one SH. The unobserved equatorial band
+    # would bias its coefficients if NaNs were silently made zero.
+    expected = 1e-7 * np.cos(np.deg2rad(grid.theta))
+    caps = np.abs(grid.lat) >= 45.0
+    for step, missing_value in enumerate((np.nan, 1.0)):
+        projector._project_radial_current(np.where(caps, expected, missing_value), float(step))
+        coefficients = preparation.input_series.get_entry("boundary_jr", float(step))[
+            "boundary_jr"
+        ]
+        actual = preparation.geometry.horizontal_basis.scalar_evaluation_operator(grid)(
+            coefficients
+        )
+        np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-20)
+
+    missing_cap = np.where(caps, expected, np.nan)
+    missing_cap[np.flatnonzero(caps)[0]] = np.nan
+    with pytest.raises(ValueError, match="missing inside the prescribed caps"):
+        projector._project_radial_current(missing_cap, 2.0)
 
 
 def test_prepared_ionosphere_grid_retains_the_tiegcm_measure(tmp_path):
@@ -137,6 +204,39 @@ def test_invalid_forcing_does_not_remove_existing_projection(tmp_path):
         )
 
     assert existing_input.read_text(encoding="utf-8") == "existing"
+
+
+@pytest.mark.parametrize("missing", ["coverage", "cap_sample"])
+def test_missing_current_cannot_become_a_physical_zero(tmp_path, missing):
+    """Reject an uncovered physical cap before publishing a package."""
+    forcing_path = tmp_path / "forcing.h5"
+    _write_projection_forcing(forcing_path)
+    with h5py.File(forcing_path, "r+") as forcing:
+        if missing == "coverage":
+            forcing.attrs["remix_grid_equatorward_sm_latitude_deg"] = 50.0
+        else:
+            forcing["jr"][:, 0, :] = np.nan
+    input_directory = tmp_path / "projection"
+    input_directory.mkdir()
+    existing = input_directory / "boundary_jr.ncdf"
+    existing.write_text("previous complete projection")
+    with pytest.raises(ValueError, match="Missing FAC|missing inside"):
+        prepare_inputs(
+            forcing_path=forcing_path,
+            input_directory=input_directory,
+            dipole_B0_override=None,
+            boundary_radius_override=None,
+            nmax=2,
+            mmax=1,
+            ncs=4,
+            max_steps=1,
+            boundary_Br_lambda=0.1,
+            conductance_lambda=0.1,
+            boundary_jr_lambda=0.1,
+            e_neutral_wind_lambda=0.1,
+            artifact_storage="netcdf",
+        )
+    assert existing.read_text() == "previous complete projection"
 
 
 def test_prepared_forcing_rejects_incompatible_lower_dynamo_parameters(tmp_path):
@@ -386,9 +486,24 @@ def test_mage_projection_reuses_geometry_for_complete_input_series(tmp_path):
     from pynamit.simulation.electrodynamics import induction
 
     preparation = InputPreparation.from_directory(input_directory)
+    assert preparation["boundary_jr"].attrs["minimum_magnetic_latitude_deg"] == pytest.approx(45.0)
+    assert preparation.config.interhemispheric_coupling_latitude == pytest.approx(45.0)
+    for override in (
+        {"enable_interhemispheric_coupling": False},
+        {"interhemispheric_coupling_latitude": 35.0},
+    ):
+        with pytest.raises(ValueError, match="prescribed only poleward"):
+            Simulation.from_inputs(preparation, **override)
+    electric_input = preparation.input_series.get_entry("E_neutral_wind", 0.0)
+    assert set(electric_input) == {"E_neutral_wind", "E_neutral_wind_r"}
+    radial_space = preparation.input_series.get_field_space("E_neutral_wind", "E_neutral_wind_r")
+    assert electric_input["E_neutral_wind_r"].shape == radial_space.shape
+    assert np.all(np.isfinite(electric_input["E_neutral_wind_r"]))
     for dataset in preparation.values():
         np.testing.assert_array_equal(dataset.time, [0.0, 0.3])
-    simulation = Simulation.from_inputs(preparation, integrator="exponential")
+    simulation = Simulation.from_inputs(
+        preparation, integrator="exponential", enable_interhemispheric_coupling=True
+    )
     series = simulation.results.input_series
     intervals = list(series.iter_intervals(0, 0.6))
     assert [(left, right) for left, right, _ in intervals] == [(0, 0.3), (0.3, 0.6), (0.6, 0.6)]
@@ -442,7 +557,7 @@ def test_projection_diagnostics_write_figure_and_area_weighted_metrics(monkeypat
 
     with mpl.rc_context({"text.usetex": False}):
         result = write_input_projection_diagnostics(
-            forcing_path, input_directory, timesteps=None, fields=("etaP", "SigmaP")
+            forcing_path, input_directory, timesteps=None, fields=("etaP", "SigmaP", "jr")
         )
 
     assert result["figure"].is_file()
@@ -451,7 +566,7 @@ def test_projection_diagnostics_write_figure_and_area_weighted_metrics(monkeypat
     assert report["selected_steps"] == [
         {"index": 0, "timestamp": "2020-01-01T00:00:00", "time_seconds": 0.0}
     ]
-    assert set(report["aggregate"]) == {"etaP", "SigmaP"}
+    assert set(report["aggregate"]) == {"etaP", "SigmaP", "jr"}
     assert report["aggregate"]["etaP"]["weighted_rms_error"] >= 0.0
     assert report["aggregate"]["etaP"]["expected_maximum"] == pytest.approx(0.4)
     assert report["aggregate"]["SigmaP"]["expected_minimum"] == 2.0

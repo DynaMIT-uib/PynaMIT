@@ -10,7 +10,6 @@ from kompe.math import (
     LeastSquaresSolver,
     LinearMap,
     as_linear_map,
-    einsum_linear_map,
     get_array_module,
     get_backend,
     set_backend,
@@ -22,10 +21,6 @@ from pynamit.simulation.electrodynamics.ionospheric_closure import (
 from pynamit.simulation.geometry import SimulationGeometry
 from pynamit.simulation.response import ElectrodynamicResponse
 from pynamit.simulation.simulation import Simulation
-
-
-def _dummy_constraint_map():
-    return as_linear_map(np.eye(1), input_shape=(1,), output_shape=(1,))
 
 
 @pytest.mark.parametrize("horizontal", ["SH", "CS"])
@@ -58,19 +53,29 @@ def test_forcing_batches_broadcast_and_match_independent_closures(horizontal, co
     current = xp.linspace(-1e-9, 1e-9, n)[:, None, None] * xp.array([1.0, 2.0])[None, :, None]
     magnetic = xp.linspace(-1e-9, 1e-9, simulation.geometry.poloidal_basis.coefficient_count)
     magnetic = magnetic[:, None] * xp.array([1.0, 2.0, 3.0])[None, :]
+    radial = {}
+    if wind == "E_neutral_wind":
+        radial["E_neutral_wind_r"] = xp.linspace(
+            -1e-5, 1e-5, simulation.geometry.radial_electric_field_basis.coefficient_count
+        )
     E, jr = response.solve_noninductive_response(
-        **{wind: wind_values}, boundary_jr=current, boundary_Br=magnetic
+        **{wind: wind_values}, **radial, boundary_jr=current, boundary_Br=magnetic
     )
     assert E.shape == (2, n, 2, 3) and jr.shape == (n, 2, 3)
     for i in range(2):
         for j in range(3):
             expected = response.solve_noninductive_response(
                 **{wind: wind_values[..., 0, j]},
+                **radial,
                 boundary_jr=current[..., i, 0],
                 boundary_Br=magnetic[..., j],
             )
             for actual, scalar in zip((E[..., i, j], jr[..., i, j]), expected, strict=True):
-                np.testing.assert_allclose(actual, scalar, rtol=1e-9, atol=1e-15)
+                # BLAS batches can cancel differently near zero.
+                # Scale absolute error by the field, not a fixed
+                # tolerance shared by E and jr.
+                scale = np.max(np.abs(np.asarray(scalar)))
+                np.testing.assert_allclose(actual, scalar, rtol=1e-9, atol=1e-12 * scale)
 
 
 @pytest.mark.parametrize("horizontal", ["SH", "CS"])
@@ -132,7 +137,11 @@ def test_induced_outputs_reuse_the_compact_feedback_fit(backend, horizontal, sol
     xp = get_array_module()
     Br = xp.linspace(-1e-9, 2e-9, geometry.poloidal_basis.coefficient_count)
     expected_E, expected_jr = response._solve_electric_closure(
-        response.induced_Br_to_E_coeffs_operator(Br), None
+        response.induced_Br_to_E_coeffs_operator(Br),
+        None,
+        response._electric_constraint_operator("induced_poloidal_potential")(
+            geometry.induced_Br_to_poloidal_potential_operator(Br)
+        ),
     )
     original = response._toroidal_potential_response_solver
     calls = []
@@ -258,12 +267,12 @@ def test_response_prepares_one_canonical_operator(
     assert bool(toroidal._dense_cache) == (horizontal_basis_kind == "SH")
 
 
-def test_response_caches_absent_optional_operators_and_preconditioners():
+def test_response_caches_absent_optional_operators_and_preconditioners(monkeypatch):
     """None is a reusable result, not a second readiness flag."""
-    response = object.__new__(ElectrodynamicResponse)
+    response = Simulation(Nmax=2, Mmax=1, Ncs=4, enable_pfac_coupling=False).response
     calls = []
 
-    def no_boundary_field():
+    def no_boundary_field(transform=None):
         calls.append("boundary")
         return None
 
@@ -271,7 +280,7 @@ def test_response_caches_absent_optional_operators_and_preconditioners():
         calls.append("preconditioner")
         return None
 
-    response.geometry = SimpleNamespace(boundary_Br_to_gridded_JS_operator=no_boundary_field)
+    monkeypatch.setattr(response.geometry, "boundary_Br_to_gridded_JS_operator", no_boundary_field)
     response._toroidal_potential_solver = SimpleNamespace(
         method="lsmr", build_preconditioner=no_preconditioner
     )
@@ -329,102 +338,61 @@ def test_u_coeffs_to_E_coeffs_is_linear_map_on_jax():
 
 
 def test_Q_eff_coeffs_to_E_coeffs_uses_resistance_tensor_operator():
-    """Q_eff maps through the resistance tensor before E analysis."""
-    n = 3
-    n_grid = 4
-    helmholtz_analysis = np.arange(2 * n * 2 * n_grid, dtype=float).reshape(2, n, 2, n_grid) / 10.0
-    M_total = np.arange(2 * 2 * n_grid, dtype=float).reshape(2, 2, n_grid) / 20.0
-    M_total += np.array([[[2.0], [0.0]], [[0.0], [3.0]]])
-    synthesis = np.arange(2 * n_grid * 2 * n, dtype=float).reshape(2, n_grid, 2, n) / 30.0
-    coeffs = np.arange(2 * n, dtype=float).reshape(2, n) / 40.0
-
-    q_on_grid = np.einsum("qgrs,rs->qg", synthesis, coeffs, optimize=True)
-    E_on_grid = np.einsum("pqg,qg->pg", M_total, q_on_grid, optimize=True)
-    expected = np.einsum("cmpg,pg->cm", helmholtz_analysis, E_on_grid, optimize=True)
-
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(coefficient_count=n),
-        poloidal_basis=None,
-        model_grid=SimpleNamespace(size=n_grid),
-        helmholtz_analysis_operator=as_linear_map(
-            helmholtz_analysis, input_shape=(2, n_grid), output_shape=(2, n)
-        ),
-        horizontal_transform=SimpleNamespace(
-            helmholtz_synthesis_operator=as_linear_map(
-                synthesis, input_shape=(2, n), output_shape=(2, n_grid)
-            )
-        ),
+    """Evaluate full Ohm's law, then project only horizontal E."""
+    simulation = Simulation(Nmax=3, Mmax=2, Ncs=4, enable_pfac_coupling=False)
+    grid = simulation.model_grid
+    simulation.inputs.set_conductance(
+        pedersen=np.full(grid.size, 5.0), hall=np.full(grid.size, 3.0), grid=grid
     )
-    response.resistance_tensor_on_grid = M_total
-
+    response, geometry = simulation.response, simulation.geometry
+    transform = geometry.horizontal_transform
+    xp = get_array_module()
+    coefficients = xp.asarray(
+        np.random.default_rng(7).normal(size=(2, geometry.horizontal_basis.coefficient_count))
+    )
+    current = np.asarray(transform.synthesize_helmholtz(coefficients))
+    current = np.vstack((np.zeros(grid.size), current))
+    b = np.asarray(geometry.main_field.unit_vector(grid, geometry.RI))
+    expected_field = 5 / 34 * (current - b * np.sum(b * current, axis=0))
+    expected_field += 3 / 34 * np.cross(current.T, b.T).T
+    pointwise = response._pointwise_E_operator("Q_eff", transform)
+    np.testing.assert_allclose(pointwise(coefficients), expected_field, atol=1e-14)
     operator = response.Q_eff_to_E_coeffs_operator
-    result = operator(coeffs)
-
-    assert isinstance(operator, LinearMap)
-    assert operator.output_shape == (2, n)
-    assert operator.input_shape == (2, n)
-    np.testing.assert_allclose(result, expected)
+    expected = geometry.helmholtz_analysis_operator(xp.asarray(expected_field[1:]))
+    np.testing.assert_allclose(operator(coefficients), expected, atol=1e-14)
+    assert response._pointwise_E_operator("Q_eff", transform) is pointwise
 
 
 @pytest.mark.skipif(not JAX_AVAILABLE, reason="JAX is not installed.")
 def test_induction_matrix_assembly_stays_on_jax():
-    """Dense induction assembly should not bounce through NumPy."""
-    import jax.numpy as jnp
-
+    """The actual JAX feedback agrees with the NumPy construction."""
     previous_backend = get_backend()
-    n = 3
-    divergence_free_potential = np.arange(n * 2 * n, dtype=float).reshape(n, 2, n) / 10.0
-    driving_E_matrix = np.arange(2 * n * n, dtype=float).reshape(2, n, n) / 20.0
-    driving_E_to_toroidal_potential = np.arange(n * 2 * n, dtype=float).reshape(n, 2, n) / 30.0
-    E_imp_matrix = np.arange(2 * n * n, dtype=float).reshape(2, n, n) / 40.0
-
-    expected = np.tensordot(divergence_free_potential, driving_E_matrix, axes=([1, 2], [0, 1]))
-    toroidal_potential_matrix = np.tensordot(
-        driving_E_to_toroidal_potential, driving_E_matrix, axes=([1, 2], [0, 1])
-    )
-    E_imp_to_df = np.tensordot(divergence_free_potential, E_imp_matrix, axes=([1, 2], [0, 1]))
-    expected = expected + E_imp_to_df @ toroidal_potential_matrix
-
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(coefficient_count=n),
-        surface_to_poloidal_operator=as_linear_map(jnp.eye(n)),
-        helmholtz_divergence_free_potential_operator=as_linear_map(
-            jnp.asarray(divergence_free_potential), input_shape=(2, n), output_shape=(n,)
-        ),
-    )
-    response.induced_poloidal_potential_to_E_coeffs_operator = einsum_linear_map(
-        component_tensors=[jnp.asarray(driving_E_matrix)],
-        einsum_string_dense="cml->cml",
-        einsum_string_matvec="cml,l->cm",
-        einsum_string_rmatvec="cm,cml->l",
-        output_shape=(2, n),
-        input_shape=(n,),
-    )
-    response.toroidal_potential_to_E_coeffs_operator = einsum_linear_map(
-        component_tensors=[jnp.asarray(E_imp_matrix)],
-        einsum_string_dense="cml->cml",
-        einsum_string_matvec="cml,l->cm",
-        einsum_string_rmatvec="cm,cml->l",
-        output_shape=(2, n),
-        input_shape=(n,),
-    )
-    response.driving_E_to_toroidal_potential_operator = as_linear_map(
-        jnp.asarray(driving_E_to_toroidal_potential), input_shape=(2, n), output_shape=(n,)
-    )
-    response.induced_poloidal_potential_to_W_operator = as_linear_map(jnp.asarray(expected))
-    response.config = SimpleNamespace(enable_interhemispheric_coupling=True)
-    response._interhemispheric_electric_field_constraint = _dummy_constraint_map()
-
+    matrices = []
     try:
-        set_backend("jax")
-        feedback_matrix = response.induced_poloidal_potential_feedback_operator.to_matrix()
+        for backend in ("numpy", "jax"):
+            set_backend(backend)
+            simulation = Simulation(
+                Nmax=2,
+                Mmax=1,
+                Ncs=4,
+                enable_pfac_coupling=False,
+                enable_interhemispheric_coupling=True,
+            )
+            grid = simulation.model_grid
+            simulation.inputs.set_conductance(
+                pedersen=5 + np.cos(np.deg2rad(grid.theta)),
+                hall=3 + np.sin(np.deg2rad(grid.theta)),
+                grid=grid,
+            )
+            matrices.append(
+                simulation.response.induced_poloidal_potential_feedback_operator.to_matrix()
+            )
     finally:
         set_backend(previous_backend)
-
-    assert "jax" in type(feedback_matrix).__module__
-    np.testing.assert_allclose(np.asarray(feedback_matrix), expected)
+    assert "jax" in type(matrices[1]).__module__
+    # Zero entries retain solve roundoff at the full matrix scale.
+    difference = np.asarray(matrices[1]) - matrices[0]
+    assert np.linalg.norm(difference) < 1e-12 * np.linalg.norm(matrices[0])
 
 
 @pytest.mark.skipif(not JAX_AVAILABLE, reason="JAX is not installed.")
@@ -500,116 +468,77 @@ def test_equilibrium_operator_keeps_cross_space_bridge_structured():
     np.testing.assert_allclose(explicit, expected_matrix, rtol=1e-13, atol=1e-13)
 
 
-def test_toroidal_potential_runtime_solve_uses_one_physical_rhs():
-    """Runtime toroidal-potential application solves one RHS."""
-    n = 3
-    radial_current_constraint = np.arange(n * n, dtype=float).reshape(n, n) / 10.0
-    electric_field_difference = np.arange(n * 2 * n, dtype=float).reshape(n, 2, n) / 20.0
-    jr_coeffs = np.arange(n, dtype=float) / 30.0
-    driving_E = np.arange(2 * n, dtype=float).reshape(2, n) / 40.0
-    weight = 0.25
-
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(
-            coefficient_count=n, project_scalar_mean_free=lambda values: values
-        ),
-        radial_current_constraint_operator=as_linear_map(radial_current_constraint),
-        interhemispheric_electric_field_difference_operator=as_linear_map(
-            electric_field_difference, input_shape=(2, n), output_shape=(n,)
-        ),
+def test_toroidal_potential_runtime_solve_uses_one_physical_rhs(monkeypatch):
+    """Combine full-E and cap-current RHS before one closure solve."""
+    simulation = Simulation(
+        Nmax=2, Mmax=1, Ncs=4, enable_pfac_coupling=False, enable_interhemispheric_coupling=True
     )
-    response._toroidal_potential_problem = SimpleNamespace(data_operators=[None, None])
-    response._interhemispheric_electric_field_constraint = _dummy_constraint_map()
-    response.config = SimpleNamespace(
-        enable_interhemispheric_coupling=True, interhemispheric_electric_field_weight=weight
+    grid = simulation.model_grid
+    simulation.inputs.set_conductance(
+        pedersen=np.full(grid.size, 5.0), hall=np.full(grid.size, 3.0), grid=grid
     )
+    response, geometry = simulation.response, simulation.geometry
+    xp = get_array_module()
+    n = geometry.horizontal_basis.coefficient_count
+    wind = xp.ones((2, n))
+    current = xp.linspace(-1e-8, 1e-8, n)
+    captured = []
+    original = response._toroidal_potential_response_solver
 
-    captured_rhs = None
+    def solve(rhs):
+        captured.append(rhs)
+        return original(rhs)
 
-    def solve_response(rhs_entries):
-        nonlocal captured_rhs
-        captured_rhs = rhs_entries
-        return rhs_entries[0] + rhs_entries[1]
-
-    response._toroidal_potential_response_solver = solve_response
-
-    expected_jr_rhs = radial_current_constraint @ jr_coeffs
-    expected_E_rhs = (
-        -weight * electric_field_difference.reshape(n, 2 * n) @ driving_E.reshape(2 * n)
-    )
-
+    monkeypatch.setattr(response, "_toroidal_potential_response_solver", solve)
+    response.solve_noninductive_response(u=wind, boundary_jr=current)
+    assert len(captured) == 1
     np.testing.assert_allclose(
-        response._solve_toroidal_potential(jr_coeffs, driving_E), expected_jr_rhs + expected_E_rhs
+        captured[0][0], geometry.prescribed_radial_current_operator(current)
     )
-    np.testing.assert_allclose(captured_rhs[0], expected_jr_rhs)
-    np.testing.assert_allclose(captured_rhs[1], expected_E_rhs)
-
-
-def test_induced_poloidal_potential_E_response_solves_only_poloidal_source_columns():
-    """Interhemispheric feedback omits unrelated E columns."""
-    n_surface = 4
-    n_poloidal = 2
-    n_constraint = 3
-    source = (
-        np.arange(2 * n_surface * n_poloidal, dtype=float).reshape(2 * n_surface, n_poloidal)
-        / 10.0
+    residual = response._electric_constraint_operator("u")(wind)
+    np.testing.assert_allclose(
+        captured[0][1], -simulation.config.interhemispheric_electric_field_weight * residual
     )
-    difference = (
-        np.arange(n_constraint * 2 * n_surface, dtype=float).reshape(n_constraint, 2 * n_surface)
-        / 20.0
-    )
-    toroidal_potential_to_E = (
-        np.arange(2 * n_surface * n_surface, dtype=float).reshape(2 * n_surface, n_surface) / 30.0
-    )
-    divergence_free = (
-        np.arange(n_surface * 2 * n_surface, dtype=float).reshape(n_surface, 2 * n_surface) / 40.0
-    )
-    solved_toroidal_potential = (
-        np.arange(n_surface * n_poloidal, dtype=float).reshape(n_surface, n_poloidal) / 50.0
-    )
-    weight = 0.25
-
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(coefficient_count=n_surface),
-        interhemispheric_electric_field_difference_operator=as_linear_map(
-            difference, input_shape=(2, n_surface), output_shape=(n_constraint,)
-        ),
-        helmholtz_divergence_free_potential_operator=as_linear_map(
-            divergence_free, input_shape=(2, n_surface), output_shape=(n_surface,)
-        ),
-        toroidal_potential_to_boundary_jr_operator=as_linear_map(np.eye(n_surface)),
-    )
-    response._interhemispheric_electric_field_constraint = _dummy_constraint_map()
-    response._toroidal_potential_problem = SimpleNamespace(
-        data_operators=[SimpleNamespace(), SimpleNamespace(output_shape=(n_constraint,))]
-    )
-    response.toroidal_potential_to_E_coeffs_operator = as_linear_map(
-        toroidal_potential_to_E, input_shape=(n_surface,), output_shape=(2, n_surface)
-    )
-    response.config = SimpleNamespace(
-        enable_interhemispheric_coupling=True, interhemispheric_electric_field_weight=weight
+    assert (
+        captured[0][1].shape
+        == geometry.interhemispheric_electric_field_residual_maps[0].output_shape
     )
 
-    captured_rhs = None
 
-    def solve_response(rhs_entries):
-        nonlocal captured_rhs
-        captured_rhs = rhs_entries
-        return solved_toroidal_potential
-
-    response._toroidal_potential_response_solver = solve_response
-    response.induced_poloidal_potential_to_E_coeffs_operator = as_linear_map(
-        source, input_shape=(n_poloidal,), output_shape=(2, n_surface)
+def test_induced_poloidal_potential_E_response_solves_only_poloidal_source_columns(monkeypatch):
+    """Interhemispheric feedback omits unrelated surface-E columns."""
+    simulation = Simulation(
+        Nmax=2,
+        Mmax=1,
+        Ncs=4,
+        horizontal_basis_kind="CS",
+        enable_pfac_coupling=False,
+        enable_interhemispheric_coupling=True,
     )
+    grid = simulation.model_grid
+    simulation.inputs.set_conductance(
+        pedersen=np.full(grid.size, 5.0), hall=np.full(grid.size, 3.0), grid=grid
+    )
+    response = simulation.response
+    original = response._toroidal_potential_response_solver
+    captured = []
+
+    def solve(rhs):
+        captured.append(rhs)
+        return original(rhs)
+
+    monkeypatch.setattr(response, "_toroidal_potential_response_solver", solve)
     operator = response.induced_poloidal_potential_to_W_operator
-
-    expected_rhs = -weight * difference @ source
-    expected = divergence_free @ (source + toroidal_potential_to_E @ solved_toroidal_potential)
-    np.testing.assert_allclose(captured_rhs[1], expected_rhs)
-    assert captured_rhs[1].shape == (n_constraint, n_poloidal)
-    np.testing.assert_allclose(operator.to_matrix(backend="numpy"), expected)
+    n_poloidal = simulation.geometry.poloidal_basis.coefficient_count
+    assert len(captured) == 1 and captured[0][0] is None
+    assert captured[0][1].shape[-1] == n_poloidal
+    constraint = response._electric_constraint_operator("induced_poloidal_potential")
+    np.testing.assert_allclose(
+        captured[0][1],
+        -simulation.config.interhemispheric_electric_field_weight * constraint.to_array(),
+    )
+    assert operator.input_shape == (n_poloidal,)
+    assert operator is response.induced_poloidal_potential_to_W_operator
 
 
 def test_toroidal_potential_problem_uses_radial_current_constraint_operator_directly():
@@ -646,33 +575,95 @@ def test_toroidal_potential_problem_uses_radial_current_constraint_operator_dire
     )
 
 
-def test_interhemispheric_constraint_uses_geometry_operator_without_dense_property():
-    """The IH E constraint should compose LinearMaps directly."""
-    n = 2
-    n_ll = 3
-    E_outer = np.arange(2 * n_ll * 2 * n, dtype=float).reshape(2, n_ll, 2, n) / 10.0
-    toroidal_potential_to_E = np.arange(2 * n * n, dtype=float).reshape(2, n, n) / 20.0
+def test_interhemispheric_constraint_uses_pointwise_fields_before_projection(monkeypatch):
+    """Model-grid projection cannot change the E constraint."""
+    simulation = Simulation(
+        Nmax=2, Mmax=1, Ncs=4, enable_pfac_coupling=False, enable_interhemispheric_coupling=True
+    )
+    grid = simulation.model_grid
+    simulation.inputs.set_conductance(
+        pedersen=np.full(grid.size, 5.0), hall=np.full(grid.size, 3.0), grid=grid
+    )
+    response, geometry = simulation.response, simulation.geometry
 
-    class GeometryStub:
-        horizontal_basis = SimpleNamespace(coefficient_count=n)
-        interhemispheric_electric_field_difference_operator = as_linear_map(
-            E_outer, input_shape=(2, n), output_shape=(2, n_ll)
-        )
+    def forbidden(_self):
+        raise AssertionError("Field-line matching must not analyze horizontal E.")
 
-        @property
-        def interhemispheric_electric_field_difference_array(self):
-            raise AssertionError("constraint should use the LinearMap operator")
-
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = GeometryStub()
-    response.toroidal_potential_to_E_coeffs_operator = as_linear_map(
-        toroidal_potential_to_E, input_shape=(n,), output_shape=(2, n)
+    monkeypatch.setattr(SimulationGeometry, "helmholtz_analysis_operator", property(forbidden))
+    constraint = response._interhemispheric_electric_field_constraint
+    assert constraint._dense_cache == {}
+    xp = get_array_module()
+    potential = xp.linspace(-1e-8, 1e-8, geometry.horizontal_basis.coefficient_count)
+    residuals = geometry.interhemispheric_electric_field_residual_maps
+    fields = [
+        response._pointwise_E_operator("toroidal_potential", transform)(potential)
+        for transform in geometry.constraint_transforms[1:]
+    ]
+    np.testing.assert_allclose(
+        constraint(potential), residuals[0](fields[0]) + residuals[1](fields[1]), atol=1e-18
     )
 
-    constraint = response._interhemispheric_electric_field_constraint
 
-    expected = E_outer.reshape(2 * n_ll, 2 * n) @ toroidal_potential_to_E.reshape(2 * n, n)
-    np.testing.assert_allclose(constraint.to_matrix(backend="numpy"), expected)
+@pytest.mark.parametrize("sampling_degree", [9, 19])
+def test_internal_E_projection_preserves_retained_modes_without_smoothing(sampling_degree):
+    """Retain resolved W without damping when Ohm's law adds finer E."""
+    from kompe import SHBasis, SphericalTransform, gauss_legendre_grid
+
+    xp = get_array_module()
+    grid = gauss_legendre_grid(sampling_degree)
+    geometry = SimulationGeometry.from_bases(
+        SHBasis(3, 0, mean_free=False),
+        conductance_basis=SHBasis(0, 0, mean_free=False),
+        model_grid=grid,
+        main_field_kind="radial",
+        enable_pfac_coupling=False,
+        area_weighted_least_squares=True,
+    )
+    simulation = Simulation.from_geometry(geometry)
+    simulation.inputs.set_conductance(
+        pedersen=xp.full(grid.size, 5.0), hall=xp.full(grid.size, 3.0), grid=grid
+    )
+    fine_basis = SHBasis(7, 0)
+    n = xp.asarray(fine_basis.n)
+    full_coefficients = xp.stack(
+        (1e-3 * (n == 2) + 2e-3 * (n == 6), -3e-3 * (n == 3) + 1e-3 * (n == 7))
+    )
+    pointwise_E = SphericalTransform(fine_basis, grid).synthesize_helmholtz(full_coefficients)
+    # Manufacture J = SigmaP E + SigmaH b x E. No field projection
+    # enters this constitutive identity; b is purely radial here.
+    br = geometry.main_field.unit_vector(grid, geometry.RI)[0]
+    sheet_current = xp.stack(
+        (
+            5 * pointwise_E[0] - 3 * br * pointwise_E[1],
+            5 * pointwise_E[1] + 3 * br * pointwise_E[0],
+        )
+    )
+    response = simulation.response
+    np.testing.assert_allclose(
+        response._pointwise_E_operator("sheet_current", geometry.horizontal_transform)(
+            sheet_current
+        )[1:],
+        pointwise_E,
+        atol=1e-16,
+    )
+    n = xp.asarray(geometry.horizontal_basis.n)
+    expected = xp.stack((1e-3 * (n == 2), -3e-3 * (n == 3)))
+    projection = response._project_source_E_operator("sheet_current")
+    actual = projection(sheet_current)
+    np.testing.assert_allclose(actual, expected, atol=1e-16)
+    projection.to_array()
+    np.testing.assert_allclose(projection(sheet_current), expected, atol=1e-16)
+    resolved = geometry.horizontal_transform.synthesize_helmholtz(actual)
+    assert float(xp.linalg.norm(resolved - pointwise_E)) > 0.01
+    # The unresolved field is genuinely absent from output, but there
+    # is no additional attenuation of the retained Faraday-driving W.
+    rate = (
+        geometry.induced_poloidal_potential_to_Br_operator(
+            geometry.surface_to_poloidal_operator(actual[1])
+        )
+        / geometry.RI
+    )
+    np.testing.assert_allclose(rate, n * (n + 1) * expected[1] / geometry.RI, atol=1e-22)
 
 
 def test_resistance_tensor_uses_conductance_synthesis_operator_without_matrix():
@@ -721,157 +712,82 @@ def test_resistance_tensor_uses_conductance_synthesis_operator_without_matrix():
     np.testing.assert_allclose(response.resistance_tensor_on_grid, expected)
 
 
-def test_model_operator_accessors_match_runtime_operator_chain():
-    """Dense accessors should expose the same W/rate operators."""
-    n = 3
-    divergence_free_potential = np.arange(n * 2 * n, dtype=float).reshape(n, 2, n) / 10.0
-    u_to_E = np.arange(2 * n * 2 * n, dtype=float).reshape(2, n, 2, n) / 20.0
-    toroidal_potential_to_E = np.arange(2 * n * n, dtype=float).reshape(2, n, n) / 30.0
-    driving_E_to_toroidal_potential = np.arange(n * 2 * n, dtype=float).reshape(n, 2, n) / 40.0
-    boundary_jr_to_toroidal_potential = np.arange(n * n, dtype=float).reshape(n, n) / 50.0
-    induced_poloidal_potential_to_E = np.arange(2 * n * n, dtype=float).reshape(2, n, n) / 60.0
-    scale = 2.5
-
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(coefficient_count=n),
-        helmholtz_divergence_free_potential_operator=as_linear_map(
-            divergence_free_potential, input_shape=(2, n), output_shape=(n,)
-        ),
-        surface_to_poloidal_operator=as_linear_map(np.eye(n)),
-        induced_poloidal_potential_to_Br_operator=as_linear_map(np.eye(n)),
-        induced_poloidal_potential_faraday_rate_scale=scale,
+@pytest.mark.parametrize("horizontal", ["SH", "CS"])
+@pytest.mark.parametrize("coupling", [False, True])
+def test_model_operator_accessors_match_runtime_operator_chain(horizontal, coupling):
+    """All exported source maps match the runtime closure."""
+    simulation = Simulation(
+        Nmax=2,
+        Mmax=1,
+        Ncs=4,
+        RM=2 * EARTH_RADIUS_M,
+        horizontal_basis_kind=horizontal,
+        enable_pfac_coupling=False,
+        enable_interhemispheric_coupling=coupling,
     )
-    response.geometry.u_coeffs_to_E_coeffs_operator = einsum_linear_map(
-        component_tensors=[u_to_E],
-        einsum_string_dense="cmrs->cmrs",
-        einsum_string_matvec="cmrs,rs->cm",
-        einsum_string_rmatvec="cm,cmrs->rs",
-        output_shape=(2, n),
-        input_shape=(2, n),
+    grid = simulation.model_grid
+    simulation.inputs.set_conductance(
+        pedersen=5 + np.cos(np.deg2rad(grid.theta)),
+        hall=3 + np.sin(np.deg2rad(grid.theta)),
+        grid=grid,
     )
-    response.toroidal_potential_to_E_coeffs_operator = einsum_linear_map(
-        component_tensors=[toroidal_potential_to_E],
-        einsum_string_dense="cml->cml",
-        einsum_string_matvec="cml,l->cm",
-        einsum_string_rmatvec="cm,cml->l",
-        output_shape=(2, n),
-        input_shape=(n,),
-    )
-    response.boundary_Br_to_E_coeffs_operator = None
-    response.boundary_jr_to_toroidal_potential_operator = as_linear_map(
-        boundary_jr_to_toroidal_potential, input_shape=(n,), output_shape=(n,)
-    )
-    response.driving_E_to_toroidal_potential_operator = as_linear_map(
-        driving_E_to_toroidal_potential, input_shape=(2, n), output_shape=(n,)
-    )
-    response.induced_poloidal_potential_to_E_coeffs_operator = as_linear_map(
-        induced_poloidal_potential_to_E, input_shape=(n,), output_shape=(2, n)
-    )
-    response.config = SimpleNamespace(enable_interhemispheric_coupling=True)
-    response._interhemispheric_electric_field_constraint = _dummy_constraint_map()
-
-    D = divergence_free_potential.reshape(n, 2 * n)
-    U = u_to_E.reshape(2 * n, 2 * n)
-    toroidal_potential_to_E_matrix = toroidal_potential_to_E.reshape(2 * n, n)
-    driving_E_feedback = driving_E_to_toroidal_potential.reshape(n, 2 * n)
-    driving_E_to_total_E = np.eye(2 * n) + toroidal_potential_to_E_matrix @ driving_E_feedback
-    induced_poloidal_potential_to_E_matrix = induced_poloidal_potential_to_E.reshape(2 * n, n)
-
-    expected_W = {
-        "u": D @ driving_E_to_total_E @ U,
-        "boundary_jr": (D @ toroidal_potential_to_E_matrix @ boundary_jr_to_toroidal_potential),
-        "induced_Br": (D @ driving_E_to_total_E @ induced_poloidal_potential_to_E_matrix),
+    response, geometry = simulation.response, simulation.geometry
+    operators = response.source_to_W_operators()
+    rates = response.source_to_induced_Br_rate_operators()
+    assert set(operators) == {
+        "u",
+        "Q_eff",
+        "E_neutral_wind",
+        "E_neutral_wind_r",
+        "boundary_jr",
+        "boundary_Br",
+        "induced_Br",
     }
-    expected_rates = {key: scale * value for key, value in expected_W.items()}
-    response.induced_Br_to_W_operator = as_linear_map(expected_W["induced_Br"])
-
-    response.geometry.poloidal_basis = response.geometry.horizontal_basis
-    runtime_toroidal_potential_to_E = response.toroidal_potential_to_E_coeffs_operator
-    assert isinstance(runtime_toroidal_potential_to_E, LinearMap)
-    assert runtime_toroidal_potential_to_E is response.toroidal_potential_to_E_coeffs_operator
-    np.testing.assert_allclose(
-        runtime_toroidal_potential_to_E.matvec(np.arange(n, dtype=float)),
-        toroidal_potential_to_E_matrix @ np.arange(n, dtype=float),
-    )
-
-    W_operators = response.source_to_W_operators(
-        include_boundary_Br=False, include_Q_eff=False, include_E_neutral_wind=False
-    )
-    rate_operators = response.source_to_induced_Br_rate_operators(
-        include_boundary_Br=False, include_Q_eff=False, include_E_neutral_wind=False
-    )
-
-    assert isinstance(response.driving_E_to_total_E_operator, LinearMap)
-    assert set(W_operators) == set(expected_W)
-    assert set(rate_operators) == set(expected_rates)
-    for key, expected in expected_W.items():
-        np.testing.assert_allclose(W_operators[key].to_matrix(), expected)
-    for key, expected in expected_rates.items():
-        np.testing.assert_allclose(rate_operators[key].to_matrix(), expected)
-
-    sample = np.arange(2 * n, dtype=float)
-    operators = response.source_to_W_operators(
-        include_boundary_Br=False, include_Q_eff=False, include_E_neutral_wind=False
-    )
-    np.testing.assert_allclose(operators["u"].matvec(sample), expected_W["u"] @ sample)
-
-    scipy_operator = operators["u"].as_linear_operator()
-    np.testing.assert_allclose(scipy_operator.matvec(sample), expected_W["u"] @ sample)
+    xp = get_array_module()
+    rng = np.random.default_rng(17)
+    for source, operator in operators.items():
+        values = xp.asarray(rng.normal(size=operator.input_shape)) * 1e-8
+        if source == "induced_Br":
+            E, _ = response.solve_induced_response(values)
+        else:
+            inputs = {source: values}
+            if source == "E_neutral_wind":
+                inputs["E_neutral_wind_r"] = xp.zeros(
+                    (geometry.radial_electric_field_basis.coefficient_count,)
+                )
+            elif source == "E_neutral_wind_r":
+                inputs["E_neutral_wind"] = xp.zeros(
+                    (2, geometry.horizontal_basis.coefficient_count)
+                )
+            E, _ = response.solve_noninductive_response(**inputs)
+        expected = E[1]
+        np.testing.assert_allclose(operator(values), expected, rtol=2e-8, atol=1e-13)
+        materialized = operator.to_matrix()
+        np.testing.assert_allclose(materialized @ values.ravel(), expected, rtol=2e-8, atol=1e-13)
+        expected_rate = (
+            geometry.induced_poloidal_potential_faraday_rate_scale
+            * geometry.induced_poloidal_potential_to_Br_operator(
+                geometry.surface_to_poloidal_operator(expected)
+            )
+        )
+        np.testing.assert_allclose(rates[source](values), expected_rate, rtol=2e-8, atol=1e-19)
 
 
 @pytest.mark.skipif(not JAX_AVAILABLE, reason="JAX is not installed.")
 def test_model_operators_materialize_on_explicit_jax_backend():
     """Materialization retains Kompe's explicit backend selection."""
     previous_backend = get_backend()
-    n = 2
-    response = object.__new__(ElectrodynamicResponse)
-    response.geometry = SimpleNamespace(
-        horizontal_basis=SimpleNamespace(coefficient_count=n),
-        helmholtz_divergence_free_potential_operator=as_linear_map(
-            np.arange(n * 2 * n, dtype=float).reshape(n, 2, n),
-            input_shape=(2, n),
-            output_shape=(n,),
-        ),
-        surface_to_poloidal_operator=as_linear_map(np.eye(n)),
-        induced_poloidal_potential_to_Br_operator=as_linear_map(np.eye(n)),
-        induced_Br_to_poloidal_potential_operator=as_linear_map(np.eye(n)),
-        induced_poloidal_potential_faraday_rate_scale=1.0,
-    )
-    response.geometry.u_coeffs_to_E_coeffs_operator = einsum_linear_map(
-        component_tensors=[np.ones((2, n, 2, n))],
-        einsum_string_dense="cmrs->cmrs",
-        einsum_string_matvec="cmrs,rs->cm",
-        einsum_string_rmatvec="cm,cmrs->rs",
-        output_shape=(2, n),
-        input_shape=(2, n),
-    )
-    response.toroidal_potential_to_E_coeffs_operator = einsum_linear_map(
-        component_tensors=[np.ones((2, n, n))],
-        einsum_string_dense="cml->cml",
-        einsum_string_matvec="cml,l->cm",
-        einsum_string_rmatvec="cm,cml->l",
-        output_shape=(2, n),
-        input_shape=(n,),
-    )
-    response.boundary_Br_to_E_coeffs_operator = None
-    response.boundary_jr_to_toroidal_potential_operator = as_linear_map(np.eye(n))
-    response.driving_E_to_toroidal_potential_operator = None
-    response.induced_poloidal_potential_to_E_coeffs_operator = as_linear_map(
-        np.ones((2, n, n)), input_shape=(n,), output_shape=(2, n)
-    )
-    response.config = SimpleNamespace(enable_interhemispheric_coupling=False)
-    response._interhemispheric_electric_field_constraint = None
-
     try:
         set_backend("numpy")
-        operators = response.source_to_W_operators(
-            include_boundary_Br=False, include_Q_eff=False, include_E_neutral_wind=False
+        simulation = Simulation(Nmax=2, Mmax=1, Ncs=4, enable_pfac_coupling=False)
+        grid = simulation.model_grid
+        simulation.inputs.set_conductance(
+            pedersen=np.full(grid.size, 5.0), hall=np.full(grid.size, 3.0), grid=grid
         )
+        operators = simulation.response.source_to_W_operators(include_boundary_Br=False)
         matrices = {
             name: operator.to_matrix(backend="jax") for name, operator in operators.items()
         }
     finally:
         set_backend(previous_backend)
-
     assert all("jax" in type(matrix).__module__ for matrix in matrices.values())

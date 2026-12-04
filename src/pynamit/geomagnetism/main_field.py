@@ -4,6 +4,7 @@ import apexpy
 import dipole
 import numpy as np
 import ppigrf
+from kompe import SphericalGrid
 from kompe.cache import BoundedCache
 from kompe.constants import EARTH_RADIUS_M
 from kompe.math import get_array_module, get_backend
@@ -199,44 +200,63 @@ class MainField:
         return entry["unit_vector"]
 
     def horizontal_to_apex_array(self, grid, radius):
-        """Return pointwise horizontal-to-apex component transforms."""
+        """Invert horizontal E to apex E away from the dip equator.
+
+        Use the same apex basis as synthesis, not a separately evaluated
+        field direction. This inverse is singular where Br vanishes;
+        field-line constraints should use the finite forward array.
+        """
         entry = self._grid_cache_entry(grid, radius)
         if "horizontal_to_apex_array" not in entry:
             xp = entry["array_module"]
-            unit_br, unit_btheta, unit_bphi = self.unit_vector(grid, radius)
-            e1, e2 = self._cached_basis_vectors(grid, radius)[3:5]
-            ones = xp.ones(grid.size)
-            zeros = xp.zeros(grid.size)
-            horizontal_to_field_orthogonal = xp.stack(
-                (
-                    xp.stack((-unit_btheta / unit_br, -unit_bphi / unit_br)),
-                    xp.stack((ones, zeros)),
-                    xp.stack((zeros, ones)),
-                )
-            )
-            field_orthogonal_to_apex = xp.stack((e1, e2))
+            forward = self.apex_to_horizontal_array(grid, radius)
             entry["horizontal_to_apex_array"] = _read_only_numpy_array(
-                xp.einsum(
-                    "ijk,jlk->ilk",
-                    field_orthogonal_to_apex,
-                    horizontal_to_field_orthogonal,
-                    optimize=True,
-                )
+                xp.moveaxis(xp.linalg.inv(xp.moveaxis(forward, -1, 0)), 0, -1)
             )
         return entry["horizontal_to_apex_array"]
 
+    def apex_to_horizontal_array(self, grid, radius):
+        """Evaluate horizontal E from field-line-invariant apex E.
+
+        ``E = E_d1 d1 + E_d2 d2``; retain its theta/phi components.
+        Unlike the inverse, this (2, 2, N) array is finite at the dip
+        equator, where its horizontal projection loses rank.
+        """
+        entry = self._grid_cache_entry(grid, radius)
+        if "apex_to_horizontal_array" not in entry:
+            entry["apex_to_horizontal_array"] = _read_only_numpy_array(
+                self.apex_to_electric_field_array(grid, radius)[1:]
+            )
+        return entry["apex_to_horizontal_array"]
+
+    def apex_to_electric_field_array(self, grid, radius):
+        """Map invariant apex E to full (r, theta, phi) components.
+
+        The (3, 2, N) array retains the perpendicular electric plane
+        at the dip equator, where its horizontal projection loses rank.
+        """
+        entry = self._grid_cache_entry(grid, radius)
+        if "apex_to_electric_field_array" not in entry:
+            xp = entry["array_module"]
+            d1, d2 = self._cached_basis_vectors(grid, radius)[:2]
+            entry["apex_to_electric_field_array"] = _read_only_numpy_array(
+                xp.stack((d1, d2), axis=1)
+            )
+        return entry["apex_to_electric_field_array"]
+
+    def apex_to_radial_scale(self, grid, radius):
+        """Evaluate radial current from invariant field-aligned J_e3.
+
+        ``J = J_e3 e3`` gives ``jr = J_e3 e3_r`` without dividing by Br.
+        """
+        return self._cached_basis_vectors(grid, radius)[5][0]
+
     def radial_to_apex_scale(self, grid, radius):
-        """Return the pointwise radial-current-to-apex-current scale."""
+        """Invert jr to J_e3 away from the dip equator."""
         entry = self._grid_cache_entry(grid, radius)
         if "radial_to_apex_scale" not in entry:
-            xp = entry["array_module"]
-            unit_br, unit_btheta, unit_bphi = self.unit_vector(grid, radius)
-            d3 = self._cached_basis_vectors(grid, radius)[2]
-            field_parallel_from_radial = xp.stack(
-                (xp.ones(grid.size), unit_btheta / unit_br, unit_bphi / unit_br)
-            )
             entry["radial_to_apex_scale"] = _read_only_numpy_array(
-                xp.einsum("ik,ik->k", d3, field_parallel_from_radial, optimize=True)
+                1 / self.apex_to_radial_scale(grid, radius)
             )
         return entry["radial_to_apex_scale"]
 
@@ -393,6 +413,40 @@ class MainField:
         else:
             geo_lat, geo_lon = self.model_to_geo_coordinates(latitude, longitude)
         return np.asarray(geo_lat, dtype=float), wrap_longitude_180(geo_lon)
+
+    def grid_from_magnetic_coordinates(self, latitude, longitude, *, area_weights):
+        """Map ionospheric magnetic quadrature to model coordinates.
+
+        Weights integrate d(sin(magnetic latitude)) d(longitude).
+        Dipole rotations preserve area. For IGRF at the apex reference
+        height, modified-apex and quasi-dipole latitudes coincide and
+        physical area is magnetic area divided by the QD Jacobian F.
+        Undo the provider's WGS84 area metric to integrate the spherical
+        model's latitude/longitude measure. The QD base vectors retain
+        ApexPy's approximation accuracy. Geometry is evaluated on CPU.
+        """
+        if self.kind == "radial":
+            raise ValueError("A radial main field has no magnetic-coordinate grid.")
+        if self.kind == "dipole":
+            return SphericalGrid(lat=latitude, lon=longitude, area_weights=area_weights)
+        latitude, longitude = self.magnetic_to_geographic_coordinates(latitude, longitude)
+        if self.kind == "igrf":
+            f1, f2 = self.apex.basevectors_qd(latitude, longitude, self.apex.refh, coords="geo")
+            jacobian = np.abs(f1[0] * f2[1] - f1[1] * f2[0])
+            # ApexPy's F includes ellipsoidal metric factors, even
+            # though we interpret its geodetic angles as spherical.
+            # WGS84 radii below are in km, like ApexPy's height and RE.
+            flattening = 1 / 298.257223563
+            eccentricity2 = flattening * (2 - flattening)
+            denominator = 1 - eccentricity2 * np.sin(np.deg2rad(latitude)) ** 2
+            prime_vertical_radius = 6378.137 / np.sqrt(denominator)
+            meridional_radius = prime_vertical_radius * (1 - eccentricity2) / denominator
+            height = self.apex.refh
+            metric = (prime_vertical_radius + height) * (meridional_radius + height)
+            area_weights = (
+                np.asarray(area_weights) / jacobian * (self.apex.RE + height) ** 2 / metric
+            )
+        return SphericalGrid(lat=latitude, lon=longitude, area_weights=area_weights)
 
     def geographic_to_magnetic_coordinates(self, latitude, longitude):
         """Convert GEO to this field model's magnetic coordinates."""
@@ -738,6 +792,13 @@ class MainField:
         -----
         Vector components are in spherical coordinates.
 
+        IGRF's approximate ApexPy gradients are projected perpendicular
+        to the evaluated model field, then their reciprocal vectors
+        are rebuilt. This is the field-alignment step in Richmond's
+        apex construction. It keeps Ohm's law and field-line mapping
+        in the same perpendicular plane without changing B. The apex
+        coordinates and spherical/geodetic approximation remain.
+
         Implementation differs by model type:
         - IGRF: Uses apex coordinate transformations.
         - Dipole: Uses analytic dipole expressions.
@@ -782,4 +843,17 @@ class MainField:
                 library_latitude, library_longitude, library_height, coords="geo"
             )[6:]
 
-        return tuple(_east_north_up_to_spherical(vector) for vector in vectors)
+        vectors = tuple(_east_north_up_to_spherical(vector) for vector in vectors)
+        if self.kind == "igrf":
+            # Provider boundary: ApexPy and ppigrf return CPU arrays.
+            # Align approximate coordinate gradients with the same B
+            # used by Ohm's law; retain d_i dot e_j = delta_ij.
+            # See NCAR apex.f90, subroutine basevec (Richmond 1995).
+            b = np.asarray(self.field_components(r, theta, phi))
+            b = b / np.linalg.norm(b, axis=0)
+            d1, d2 = (d - b * np.sum(b * d, axis=0) for d in vectors[:2])
+            scale = np.sum(b * np.cross(d1, d2, axis=0), axis=0)
+            d3, e3 = b / scale, b * scale
+            e1, e2 = np.cross(d2, d3, axis=0), np.cross(d3, d1, axis=0)
+            vectors = d1, d2, d3, e1, e2, e3
+        return vectors

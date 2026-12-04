@@ -178,6 +178,41 @@ def resistance_tensor_on_grid(etaP, etaH, pedersen_geometry, hall_geometry):
     return etaP * pedersen_geometry + etaH * hall_geometry
 
 
+def perpendicular_resistance_tensor(etaP, etaH, magnetic_unit_vector):
+    """Return R mapping J to etaP (I - b b.T) J + etaH (J cross b).
+
+    R maps three-dimensional current to perpendicular electric field.
+    Components are (r, theta, phi); the last two columns act on a sheet
+    current. No component is recovered by dividing by the radial field.
+    """
+    xp = get_array_module(etaP, etaH, magnetic_unit_vector)
+    b = xp.asarray(magnetic_unit_vector)
+    br, bt, bp = b
+    zeros = xp.zeros_like(br)
+    cross_b = xp.stack(
+        (xp.stack((zeros, bp, -bt)), xp.stack((-bp, zeros, br)), xp.stack((bt, -br, zeros)))
+    )
+    # Sum the other squared components on the diagonal. Subtracting
+    # b_i**2 from one loses a small, physical diagonal entry when
+    # the field is nearly aligned with a coordinate direction.
+    perpendicular = xp.stack(
+        (
+            xp.stack((bt**2 + bp**2, -br * bt, -br * bp)),
+            xp.stack((-br * bt, br**2 + bp**2, -bt * bp)),
+            xp.stack((-br * bp, -bt * bp, br**2 + bt**2)),
+        )
+    )
+    return xp.asarray(etaP) * perpendicular + xp.asarray(etaH) * cross_b
+
+
+def wind_to_vector_E_tensor(magnetic_field):
+    """Map horizontal wind to full -u x B, in (r, theta, phi)."""
+    xp = get_array_module(magnetic_field)
+    Br, Bt, Bp = xp.asarray(magnetic_field)
+    zeros = xp.zeros_like(Br)
+    return xp.stack((xp.stack((-Bp, Bt)), xp.stack((zeros, -Br)), xp.stack((Br, zeros))))
+
+
 def electric_field_on_grid(sheet_current, resistance_tensor, *, wind=None, wind_to_E=None):
     """Evaluate ``E = R J - u x B`` with theta/phi components first."""
     if (wind is None) != (wind_to_E is None):
@@ -267,17 +302,16 @@ def electric_field_from_weighted_winds(
     Hall conductivity. Together with their conductances, they represent
     the two height integrals of the neutral-wind current in Appendix A
     of Laundal et al. (2025). The resulting three-dimensional source is
-    inverted in the plane perpendicular to the main field and only then
-    projected onto the spherical sheet.
+    inverted in the plane perpendicular to the main field. Retain all
+    three components for field-line matching before field projection.
 
     This is algebraically equivalent to applying the thin-sheet
     resistance tensor to PynaMIT's ``Q_eff`` away from the dip equator.
     That sign is opposite to the effective current in Appendix A.
-    The direct calculation avoids forming ``Q_eff``. Its limiting
-    infinite-parallel-conductance expression divides by the radial
-    direction cosine and is singular
-    at the dip equator. Returned components follow PynaMIT's
-    ``E_neutral_wind`` convention and retain the broadcast sample shape.
+    The direct calculation avoids forming ``Q_eff`` and never divides
+    by the radial direction cosine. It remains finite at the dip
+    equator for bounded moments. Components follow PynaMIT's
+    (r, theta, phi) order and retain the broadcast sample shape.
     """
     q_r, q_theta, q_phi = _current_from_weighted_winds(
         SigmaP=SigmaP,
@@ -297,10 +331,12 @@ def electric_field_from_weighted_winds(
     )
 
     q_dot_b = q_r * b_r + q_theta * b_theta + q_phi * b_phi
+    q_perp_r = q_r - q_dot_b * b_r
     q_perp_theta = q_theta - q_dot_b * b_theta
     q_perp_phi = q_phi - q_dot_b * b_phi
     q_cross_b = _cross_spherical(q_r, q_theta, q_phi, b_r, b_theta, b_phi)
     return (
+        -(etaP * q_perp_r + etaH * q_cross_b[0]),
         -(etaP * q_perp_theta + etaH * q_cross_b[1]),
         -(etaP * q_perp_phi + etaH * q_cross_b[2]),
     )
@@ -427,6 +463,7 @@ __all__ = [
     "hall_geometry_tensor",
     "joule_heating_from_current",
     "pedersen_geometry_tensor",
+    "perpendicular_resistance_tensor",
     "resistance_from_log_conductance_coordinates",
     "resistance_tensor_on_grid",
     "resistance_to_conductance",
@@ -435,4 +472,5 @@ __all__ = [
     "tangential_current_to_E_coeffs_operator",
     "wind_motional_E_tensor",
     "wind_to_E_coeffs_operator",
+    "wind_to_vector_E_tensor",
 ]

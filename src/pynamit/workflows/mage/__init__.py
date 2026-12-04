@@ -9,6 +9,7 @@ _LAZY_EXPORTS = {
     ),
     "prepare_forcing": ("pynamit.workflows.mage.preparation", "prepare_forcing"),
     "prepare_inputs": ("pynamit.workflows.mage.projection", "prepare_inputs"),
+    "read_plasma_boundary": ("pynamit.workflows.mage.plasma", "read_plasma_boundary"),
     "write_input_projection_diagnostics": (
         "pynamit.workflows.mage.diagnostics",
         "write_input_projection_diagnostics",
@@ -33,4 +34,6 @@ def __dir__():
     return sorted(set(globals()) | set(_LAZY_EXPORTS))
 
 
+# Keep the common script workflow small; specialist tools remain
+# available through explicit imports and interactive discovery.
 __all__ = ["ForcingSettings", "prepare_forcing", "prepare_inputs"]

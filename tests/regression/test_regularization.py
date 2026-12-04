@@ -11,9 +11,9 @@ def test_regularization(regression_approx):
     """Test simulation with regularization."""
     # Arrange.
     # HWM winds are rotated from geographic into dipole coordinates.
-    expected_coeff_norm = 1.3854487806257512e-08
-    expected_coeff_max = 1.4790884377354876e-09
-    expected_coeff_min = -5.878522743901925e-09
+    expected_coeff_norm = 1.225614892375033e-08
+    expected_coeff_max = 1.5463542277084958e-09
+    expected_coeff_min = -4.59549555554099e-09
     expected_n_coeffs = 228
 
     # Act.

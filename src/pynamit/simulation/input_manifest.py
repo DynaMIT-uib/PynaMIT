@@ -7,15 +7,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from kompe.math import array_fingerprint, content_fingerprint
 
 from pynamit.simulation.config import SimulationConfig
+from pynamit.simulation.electrodynamics.interhemispheric import CONSTRAINT_NORM
 from pynamit.simulation.schema import INPUT_DATASET_KEYS, SIMULATION_ARTIFACT_NAMES
 from pynamit.storage import ArtifactStore
 
 INPUT_MANIFEST_FILENAME = "pynamit_input_manifest.json"
-_INPUT_MANIFEST_VERSION = 7
+_INPUT_MANIFEST_VERSION = 10
 
-_INPUT_PROJECTION_SETTING_KEYS = (
+_LEGACY_INPUT_PROJECTION_SETTING_KEYS = (
     "Nmax",
     "Mmax",
     "Ncs",
@@ -29,17 +31,31 @@ _INPUT_PROJECTION_SETTING_KEYS = (
     "horizontal_basis_kind",
     "area_weighted_least_squares",
 )
+_INPUT_PROJECTION_SETTING_KEYS = (
+    "RI",
+    "boundary_jr_remapping",
+    "boundary_Br_remapping",
+    "u_remapping",
+    "Q_eff_remapping",
+    "E_neutral_wind_remapping",
+    "area_weighted_least_squares",
+)
 
 _INPUT_MAINFIELD_SETTING_KEYS = ("main_field_kind", "main_field_epoch", "main_field_B0")
 _INPUT_GEOMETRY_SETTING_KEYS = ("RM",) + _INPUT_MAINFIELD_SETTING_KEYS
-_INPUT_DATASET_REQUIREMENT_KEYS = {"boundary_Br": ("RM",)}
+_INPUT_DATASET_REQUIREMENT_KEYS = {
+    "boundary_Br": ("RM",),
+    "incoming_alfven_voltage": ("RM", "alfven_speed"),
+}
 
 
 def input_projection_settings(config_or_settings: Any) -> dict[str, Any]:
     """Return settings defining prepared input coefficient space."""
-    config = SimulationConfig.from_settings(config_or_settings)
-    attrs = config.to_attrs()
-    return {name: attrs[name] for name in _INPUT_PROJECTION_SETTING_KEYS}
+    attrs = getattr(config_or_settings, "attrs", {})
+    if attrs.get("simulation_schema_version") in (4, 5):
+        return {name: attrs[name] for name in _LEGACY_INPUT_PROJECTION_SETTING_KEYS}
+    attrs = SimulationConfig.from_settings(config_or_settings).to_attrs()
+    return {name: attrs.get(name) for name in _INPUT_PROJECTION_SETTING_KEYS}
 
 
 def input_geometry_settings(config_or_settings: Any) -> dict[str, Any]:
@@ -68,12 +84,32 @@ def prepared_input_contract(
 ) -> dict[str, Any]:
     """Return the serialized contract for a prepared input package."""
     datasets = [str(key) for key in input_datasets]
-    return {
+    contract = {
         "coefficient_space": input_projection_settings(settings),
         "geometry": input_geometry_settings(settings),
         "input_datasets": datasets,
         "dataset_requirements": input_dataset_requirements(datasets),
     }
+    if "incoming_alfven_voltage" in datasets:
+        contract["alfven_speed"] = SimulationConfig.from_settings(settings).alfven_speed
+    if (
+        "E_neutral_wind" in datasets
+        and getattr(settings, "attrs", {}).get("electrodynamic_constraint_norm") == CONSTRAINT_NORM
+    ):
+        contract["electric_wind_components"] = ["r", "theta", "phi"]
+    # Include actual coordinates in the identity, without copying their
+    # definitions into the manifest. The settings artifact owns them.
+    definitions = getattr(settings, "attrs", {}).get("basis_definitions")
+    if definitions is not None:
+        contract["bases"] = json.loads(definitions)
+    if hasattr(settings, "data_vars") and "model_grid_theta" in settings:
+        contract["model_grid"] = {
+            name: array_fingerprint(settings[name].values)
+            for name in ("model_grid_theta", "model_grid_phi", "model_grid_area_weights")
+            if name in settings
+        }
+        contract["model_grid"]["shape"] = json.loads(settings.attrs["model_grid_shape"])
+    return contract
 
 
 def _setting_json_value(value: Any) -> Any:
@@ -123,12 +159,14 @@ def write_input_manifest(
     metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write and return a prepared-input manifest."""
-    config = SimulationConfig.from_settings(settings)
     manifest = {
         "kind": "pynamit_prepared_inputs",
         "version": _INPUT_MANIFEST_VERSION,
         "source": source,
-        "input_contract": prepared_input_contract(config, input_datasets),
+        "input_datasets": list(input_datasets),
+        "settings_fingerprint": content_fingerprint(
+            prepared_input_contract(settings, input_datasets)
+        ),
         "notes": list(notes),
         "metadata": dict(metadata or {}),
     }
@@ -148,24 +186,17 @@ def read_input_manifest(directory: str | Path) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _validated_input_contract(manifest: dict[str, Any], directory: str | Path) -> dict[str, Any]:
-    """Return the contract from a supported prepared-input manifest."""
+def _validate_manifest_version(manifest: dict[str, Any], directory: str | Path) -> None:
+    """Accept the current format and the explicit version-7 reader."""
     if manifest.get("kind") != "pynamit_prepared_inputs":
         raise ValueError(
             f"{INPUT_MANIFEST_FILENAME} in {directory!s} is not a PynaMIT prepared-input manifest."
         )
-    if manifest.get("version") != _INPUT_MANIFEST_VERSION:
+    if manifest.get("version") not in (7, 8, 9, _INPUT_MANIFEST_VERSION):
         raise ValueError(
             f"{INPUT_MANIFEST_FILENAME} in {directory!s} uses unsupported version "
             f"{manifest.get('version')!r}; expected {_INPUT_MANIFEST_VERSION}."
         )
-
-    stored_contract = manifest.get("input_contract")
-    if not isinstance(stored_contract, dict):
-        raise ValueError(
-            f"{INPUT_MANIFEST_FILENAME} in {directory!s} has no valid input contract."
-        )
-    return stored_contract
 
 
 def _validate_manifest_artifacts(
@@ -209,8 +240,10 @@ def validate_input_manifest(
             )
         return None
 
-    stored_contract = _validated_input_contract(manifest, directory)
-    manifest_inputs = [str(key) for key in stored_contract.get("input_datasets", [])]
+    _validate_manifest_version(manifest, directory)
+    legacy = manifest["version"] == 7
+    contract = manifest["input_contract"] if legacy else manifest
+    manifest_inputs = contract["input_datasets"]
     if available_inputs is None:
         available_inputs = available_prepared_inputs(directory)
     available_inputs = [str(key) for key in available_inputs]
@@ -220,7 +253,12 @@ def validate_input_manifest(
 
     if settings is not None:
         expected_contract = prepared_input_contract(settings, manifest_inputs)
-        if stored_contract != expected_contract:
+        if legacy:
+            expected_contract.pop("bases", None)
+            matches = contract == expected_contract
+        else:
+            matches = manifest["settings_fingerprint"] == content_fingerprint(expected_contract)
+        if not matches:
             raise ValueError(
                 f"{INPUT_MANIFEST_FILENAME} in {directory!s} does not match the settings "
                 "artifact input contract."
@@ -238,14 +276,22 @@ def validate_prepared_input_compatibility(
     """Raise if prepared coefficients cannot be used by a simulation."""
     input_config = SimulationConfig.from_settings(input_settings)
     simulation_config = SimulationConfig.from_settings(simulation_settings)
-    input_projection = input_projection_settings(input_config)
-    simulation_projection = input_projection_settings(simulation_config)
-    mismatches = {
-        name: (input_projection[name], simulation_projection[name])
-        for name in _INPUT_PROJECTION_SETTING_KEYS
-        if input_projection[name] != simulation_projection[name]
-    }
-    for name in _INPUT_MAINFIELD_SETTING_KEYS:
+    mismatches = {}
+    # Prepared coefficients retain their meaning on a different model
+    # grid. Compare field spaces, not the recipe used to fit the data.
+    if all(hasattr(settings, "attrs") for settings in (input_settings, simulation_settings)):
+        from pynamit.simulation.geometry import SimulationGeometry
+
+        input_geometry = SimulationGeometry.from_settings(input_settings)
+        simulation_geometry = SimulationGeometry.from_settings(simulation_settings)
+        for name in ("poloidal_basis", "horizontal_basis", "conductance_basis"):
+            left, right = getattr(input_geometry, name), getattr(simulation_geometry, name)
+            if not left.coefficients_are_compatible_with(right):
+                mismatches[name] = (
+                    left.coefficient_space_signature,
+                    right.coefficient_space_signature,
+                )
+    for name in ("RI",) + _INPUT_MAINFIELD_SETTING_KEYS:
         input_value = getattr(input_config, name)
         simulation_value = getattr(simulation_config, name)
         if not np.array_equal(input_value, simulation_value):
@@ -254,6 +300,20 @@ def validate_prepared_input_compatibility(
         mismatches["input_time_origin"] = (input_config.t0, simulation_config.t0)
 
     if input_datasets is not None:
+        if "boundary_jr" in input_datasets and simulation_config.alfven_speed is not None:
+            raise ValueError(
+                "Alfvén-loaded FAC evolves from its magnetic state. Replace prescribed "
+                "boundary_jr with incoming_alfven_voltage before using this boundary model."
+            )
+        if (
+            "E_neutral_wind" in input_datasets
+            and hasattr(input_settings, "attrs")
+            and input_settings.attrs.get("electrodynamic_constraint_norm") != CONSTRAINT_NORM
+        ):
+            raise ValueError(
+                "These electric-wind inputs lack radial E. Re-prepare E_neutral_wind "
+                "with all three components before starting a new simulation."
+            )
         required = {
             name for keys in input_dataset_requirements(input_datasets).values() for name in keys
         }
@@ -272,6 +332,31 @@ def validate_prepared_input_compatibility(
         raise ValueError(prefix + "do not match the simulation input contract: " + details)
 
 
+def validate_radial_current_domain(dataset, config):
+    """Do not use a cap-only input as prescribed current elsewhere.
+
+    ``minimum_magnetic_latitude_deg`` describes where the fitted
+    boundary_jr values are data. Its spectral continuation is not a
+    current measurement in the remaining region. An absent attribute
+    retains the ordinary global-input contract.
+    """
+    latitude = dataset.attrs.get("minimum_magnetic_latitude_deg")
+    if latitude is None:
+        return
+    latitude = float(latitude)
+    if not np.isfinite(latitude) or not 0.0 <= latitude < 90.0:
+        raise ValueError("boundary_jr minimum_magnetic_latitude_deg must be in [0, 90).")
+    if latitude > 0.0 and (
+        not config.enable_interhemispheric_coupling
+        or config.interhemispheric_coupling_latitude < latitude
+    ):
+        raise ValueError(
+            f"boundary_jr is prescribed only poleward of {latitude:.6g} degrees magnetic "
+            "latitude. Enable interhemispheric coupling with a cutoff at least this "
+            "large; the input's continuation outside its fitted caps is not data."
+        )
+
+
 __all__ = [
     "INPUT_MANIFEST_FILENAME",
     "available_prepared_inputs",
@@ -283,5 +368,6 @@ __all__ = [
     "read_input_manifest",
     "validate_input_manifest",
     "validate_prepared_input_compatibility",
+    "validate_radial_current_domain",
     "write_input_manifest",
 ]

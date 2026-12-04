@@ -586,13 +586,13 @@ def test_gamera_native_angles_follow_kaiju_axis_convention():
     np.testing.assert_allclose(azimuth, np.deg2rad([0.0, 0.0, 90.0]), atol=1e-15)
 
 
-def test_remix_hemispheres_leave_zero_current_outside_source_coverage():
-    """Uncovered low latitudes have no prescribed REMIX current."""
-    south = np.array([1.0, np.nan, np.nan])
-    north = np.array([np.nan, 2.0, np.nan])
+def test_remix_hemispheres_distinguish_missing_from_zero_current():
+    """An observed zero is data; an uncovered point stays missing."""
+    south = np.array([1.0, np.nan, np.nan, 0.0])
+    north = np.array([np.nan, 2.0, np.nan, np.nan])
 
     np.testing.assert_array_equal(
-        _combine_remix_hemispheres(south, north), np.array([1.0, 2.0, 0.0])
+        _combine_remix_hemispheres(south, north), np.array([1.0, 2.0, np.nan, 0.0])
     )
 
 

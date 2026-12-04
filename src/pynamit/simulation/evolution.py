@@ -1,9 +1,8 @@
-"""Time evolution, output sampling, and persistence."""
+"""Input-event scheduling and backend-native physical samples."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import groupby
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -20,7 +19,7 @@ DEFAULT_DT_SECONDS = induction.DEFAULT_DT_SECONDS
 DEFAULT_OUTPUT_INTERVAL_SECONDS = 0.1
 DEFAULT_RTOL = induction.DEFAULT_RTOL
 DEFAULT_ATOL = induction.DEFAULT_ATOL
-DEFAULT_SAMPLES_PER_WRITE = 10
+DEFAULT_BATCH_SIZE = 32
 
 
 def _positive_integer(value, *, name):
@@ -48,10 +47,9 @@ class _EvolutionOptions:
     dt: float | None
     output_interval: float | None
     output_times: tuple[float, ...] | None
-    samples_per_write: int
+    batch_size: int
     rtol: float
     atol: float
-    quiet: bool
     initialize_from_equilibrium: bool
     sample_equilibrium: bool
 
@@ -64,10 +62,9 @@ class _EvolutionOptions:
         dt,
         output_interval,
         output_times,
-        samples_per_write,
+        batch_size,
         rtol,
         atol,
-        quiet,
         initialize_from_equilibrium,
         sample_equilibrium,
     ):
@@ -130,10 +127,9 @@ class _EvolutionOptions:
             dt=dt,
             output_interval=output_interval,
             output_times=output_times,
-            samples_per_write=_positive_integer(samples_per_write, name="samples_per_write"),
+            batch_size=_positive_integer(batch_size, name="batch_size"),
             rtol=float(rtol),
             atol=float(atol),
-            quiet=_boolean_option(quiet, name="quiet"),
             initialize_from_equilibrium=_boolean_option(
                 initialize_from_equilibrium, name="initialize_from_equilibrium"
             ),
@@ -151,16 +147,15 @@ class _TimeEvolution:
         self._forcing_values = {}
         self._forcing_response = None
         self._noninductive_response = None
-        self._equilibrium_induced_Br = None
+        self._equilibrium_state = None
         self._stepper_setup = None
         self._stepper_forcing = None
         self._stepper = None
-        self._output_samples = {}
 
     def _response_and_forcing(self, entries):
         """Update the physical response from already selected inputs."""
         simulation = self.simulation
-        series = simulation.results.input_series
+        series = simulation.inputs.input_series
         previous = self._input_values if series is self._input_series else {}
         response = self._forcing_response
         if (
@@ -197,48 +192,28 @@ class _TimeEvolution:
         self._forcing_response = simulation._response = response
         if changed:
             self._noninductive_response = None
-            self._equilibrium_induced_Br = None
+            self._equilibrium_state = None
         if self._noninductive_response is None:
             self._noninductive_response = response.solve_noninductive_response(
                 **self._forcing_values
             )
         return response, *self._noninductive_response
 
-    def evolve_to_time(
-        self,
-        t,
-        *,
-        dt=None,
-        output_interval=None,
-        output_times=None,
-        samples_per_write=DEFAULT_SAMPLES_PER_WRITE,
-        rtol=DEFAULT_RTOL,
-        atol=DEFAULT_ATOL,
-        quiet=False,
-        initialize_from_equilibrium=True,
-        sample_equilibrium=None,
-    ) -> None:
-        """Evolve on input intervals and sample output."""
+    def iter_coefficients(self, options, *, field_names=None):
+        """Yield backend-native samples without retaining histories.
+
+        Each yield leaves the live state at its last sample. Resuming
+        this iterator continues the same accepted solver steps; closing
+        it leaves a usable checkpoint and never performs hidden work.
+        """
         simulation = self.simulation
-        config = simulation.config
-        output_series = simulation.results.output_series
-        options = _EvolutionOptions.from_values(
-            config,
-            t=t,
-            dt=dt,
-            output_interval=output_interval,
-            output_times=output_times,
-            samples_per_write=samples_per_write,
-            rtol=rtol,
-            atol=atol,
-            quiet=quiet,
-            initialize_from_equilibrium=initialize_from_equilibrium,
-            sample_equilibrium=sample_equilibrium,
-        )
-        target_time = options.target_time
-        requested_outputs = ["dynamic"] + (["equilibrium"] if options.sample_equilibrium else [])
-        dynamic_Br = simulation.induced_Br
         start_time = float(simulation.current_time)
+        target_time = options.target_time
+        if start_time > target_time + time_roundoff(target_time):
+            raise ValueError(
+                f"Target time {target_time:g} s precedes the active checkpoint at "
+                f"{start_time:g} s. Start from an earlier trajectory to backfill outputs."
+            )
         if options.output_times is None:
             interval = options.output_interval
             first = max(0, int(np.ceil(start_time / interval)))
@@ -246,188 +221,145 @@ class _TimeEvolution:
             times = np.arange(first, last + 1, dtype=float) * interval
         else:
             times = np.asarray(options.output_times, dtype=float)
-            for time in times[times < start_time - time_roundoff(start_time)]:
-                for key in requested_outputs:
-                    dataset = output_series.datasets.get(key)
-                    if dataset is None or not np.any(
-                        np.abs(dataset.time.values - time) <= time_roundoff(time)
-                    ):
-                        raise ValueError(
-                            f"Cannot add output at {time:g} s before the active checkpoint "
-                            f"at {start_time:g} s; start from an earlier trajectory."
-                        )
-            times = times[times >= start_time - time_roundoff(start_time)]
-        # The final state is always retained as the restart checkpoint.
-        # Explicit output_times do not implicitly add an initial sample.
-        times = times[times < target_time - time_roundoff(target_time)]
-        times = np.append(times, target_time)
-        if target_time < start_time - time_roundoff(start_time) and all(
-            key in output_series.datasets
-            and float(output_series.datasets[key].time.values[-1])
-            >= target_time - time_roundoff(target_time)
-            for key in requested_outputs
-        ):
-            if not options.quiet:
-                print(f"Saved output already reaches t = {target_time:.2f} s; nothing to evolve.")
-            return
-        if start_time > target_time + time_roundoff(target_time):
-            raise ValueError(
-                f"Target time {target_time:g} s precedes the active checkpoint at "
-                f"{start_time:g} s. Start from an earlier trajectory to backfill outputs."
-            )
-        series = simulation.results.input_series
+            if np.any(times < start_time - time_roundoff(start_time)):
+                raise ValueError("output_times precede the active checkpoint.")
+        # Explicit output_times do not implicitly add the initial state.
+        # Always emit the final state, including an off-grid target.
+        times = np.append(times[times < target_time - time_roundoff(target_time)], target_time)
+        dynamic_state = simulation._evolution_state
+        series = simulation.inputs.input_series
+        if simulation.config.alfven_speed is not None and "boundary_Br" in series.datasets:
+            normal_field = series.datasets["boundary_Br"]
+            name = series.get_data_var_name("boundary_Br", "boundary_Br")
+            values = normal_field[name].transpose("time", ...).values
+            if np.any(values != values[0]) or (
+                float(normal_field.time.values[0]) > 0 and np.any(values[0] != 0)
+            ):
+                raise NotImplementedError(
+                    "The radial Alfvén model requires time-independent outer Br from t=0. "
+                    "A changing normal field needs compatible gap Faraday forcing."
+                )
         intervals = series.iter_intervals(
             start_time,
             target_time,
             previous=self._input_values if series is self._input_series else None,
         )
         output_index = 0
-        recorded = 0
-        pending = 0
-
-        def record(time, induced_Br, response, E, jr):
-            """Sample solutions and flush complete batches."""
-            nonlocal recorded, pending
-            sample_times = np.atleast_1d(time)
-            self._record_output_snapshot("dynamic", induced_Br, E, jr, response, time=time)
-            if options.sample_equilibrium:
-                if self._equilibrium_induced_Br is None:
-                    self._equilibrium_induced_Br = induction.equilibrium_induced_Br(response, E)
-                self._record_output_snapshot(
-                    "equilibrium", self._equilibrium_induced_Br, E, jr, response, time=time
-                )
-            recorded += sample_times.size
-            pending += sample_times.size
-            if (
-                recorded == sample_times.size
-                or pending >= options.samples_per_write
-                or sample_times[-1] == target_time
-            ):
-                self._flush_output_samples()
-                pending = 0
-                simulation._save_output(*requested_outputs)
-                if not options.quiet:
-                    print(
-                        f"Output at t = {sample_times[-1]:.6g} / {target_time:.6g} s", flush=True
+        for left, right, entries in intervals:
+            response, E, jr = self._response_and_forcing(entries)
+            if dynamic_state is None:
+                if options.initialize_from_equilibrium:
+                    self._equilibrium_state = induction.equilibrium_state(
+                        response, E, self._forcing_values.get("incoming_alfven_voltage")
                     )
-
-        try:
-            for left, right, entries in intervals:
-                response, E, jr = self._response_and_forcing(entries)
-                if dynamic_Br is None:
-                    if options.initialize_from_equilibrium:
-                        if not options.quiet:
-                            print("Initializing dynamic induced Br from equilibrium.", flush=True)
-                        self._equilibrium_induced_Br = induction.equilibrium_induced_Br(
-                            response, E
-                        )
-                        dynamic_Br = get_array_module(self._equilibrium_induced_Br).array(
-                            self._equilibrium_induced_Br, copy=True
-                        )
-                    else:
-                        if not options.quiet:
-                            print("Initializing dynamic induced Br from zero.", flush=True)
-                        dynamic_Br = get_array_module().zeros(
-                            simulation.results.schema.output_field_spaces["dynamic"][
-                                "induced_Br"
-                            ].shape
-                        )
-                    simulation.induced_Br = dynamic_Br
-                # Br is continuous across forcing changes; algebraic
-                # fields at a change use the new inputs.
-                while output_index < times.size and times[output_index] <= left + time_roundoff(
-                    left
-                ):
-                    record(float(times[output_index]), dynamic_Br, response, E, jr)
-                    output_index += 1
-                if right <= left:
-                    continue
-                stop = int(np.searchsorted(times, right - time_roundoff(right), side="left"))
-                interior = times[output_index:stop]
-                evaluation_times = np.append(interior, right)
-                setup = (response, options.dt, options.rtol, options.atol)
-                if setup != self._stepper_setup or E is not self._stepper_forcing:
-                    self._stepper = induction.build_induction_stepper(
-                        response, E, dt=options.dt, rtol=options.rtol, atol=options.atol
+                    dynamic_state = get_array_module(self._equilibrium_state).array(
+                        self._equilibrium_state, copy=True
                     )
-                    self._stepper_setup = setup
-                    self._stepper_forcing = E
-                samples = self._stepper(
-                    dynamic_Br,
-                    evaluation_times - left,
-                    output_interval=options.output_interval,
-                    batch_size=options.samples_per_write,
+                else:
+                    size = simulation.geometry.poloidal_basis.coefficient_count
+                    if simulation.config.alfven_speed is not None:
+                        size += simulation.geometry.horizontal_basis.coefficient_count
+                    dynamic_state = get_array_module().zeros(size)
+                simulation._set_evolution_state(dynamic_state, left)
+            # Magnetic states are continuous across forcing changes.
+            # Algebraic fields use new inputs, also at the final time.
+            while output_index < times.size and times[output_index] <= left + time_roundoff(left):
+                batch_times = times[output_index : output_index + 1]
+                simulation.current_time = float(batch_times[-1])
+                yield (
+                    batch_times.copy(),
+                    self._sample_coefficients(
+                        dynamic_state[..., None],
+                        response,
+                        E,
+                        jr,
+                        options.sample_equilibrium,
+                        field_names,
+                    ),
                 )
-                index = 0
-                for states in samples:
-                    count = states.shape[-1]
-                    batch_times = evaluation_times[index : index + count]
-                    dynamic_Br = states[..., -1]
-                    simulation.induced_Br = dynamic_Br
-                    simulation.current_time = float(batch_times[-1])
-                    sampled_count = min(count, interior.size - index)
-                    if sampled_count > 0:
-                        record(
-                            batch_times[:sampled_count],
+                output_index += 1
+            if right <= left:
+                continue
+            stop = int(np.searchsorted(times, right - time_roundoff(right), side="left"))
+            interior = times[output_index:stop]
+            evaluation_times = np.append(interior, right)
+            setup = (response, options.dt, options.rtol, options.atol)
+            if setup != self._stepper_setup or E is not self._stepper_forcing:
+                self._stepper = induction.build_induction_stepper(
+                    response,
+                    E,
+                    incoming_alfven_voltage=self._forcing_values.get("incoming_alfven_voltage"),
+                    dt=options.dt,
+                    rtol=options.rtol,
+                    atol=options.atol,
+                )
+                self._stepper_setup = setup
+                self._stepper_forcing = E
+            samples = self._stepper(
+                dynamic_state,
+                evaluation_times - left,
+                output_interval=options.output_interval,
+                batch_size=options.batch_size,
+            )
+            index = 0
+            for states in samples:
+                count = states.shape[-1]
+                batch_times = evaluation_times[index : index + count]
+                sampled_count = min(count, interior.size - index)
+                if sampled_count > 0:
+                    # This block may include an unsampled endpoint.
+                    # Expose only the last yielded sample as live state
+                    # until the caller requests further evolution.
+                    simulation._set_evolution_state(
+                        states[..., sampled_count - 1], batch_times[sampled_count - 1]
+                    )
+                    yield (
+                        batch_times[:sampled_count].copy(),
+                        self._sample_coefficients(
                             states[..., :sampled_count],
                             response,
                             E,
                             jr,
-                        )
-                        output_index += sampled_count
-                    index += count
-        finally:
-            # Flush completed samples without hiding interruptions.
-            self._flush_output_samples()
+                            options.sample_equilibrium,
+                            field_names,
+                        ),
+                    )
+                    output_index += sampled_count
+                dynamic_state = states[..., -1]
+                simulation._set_evolution_state(dynamic_state, batch_times[-1])
+                index += count
 
-    def _record_output_snapshot(
-        self, key, induced_Br, E_coeffs_noninductive, boundary_jr_noninductive, response, *, time
+    def _sample_coefficients(
+        self, magnetic_state, response, E, jr, sample_equilibrium, field_names
     ):
-        """Retain shaped sample blocks and their fixed response."""
-        times = np.atleast_1d(time)
-        xp = get_array_module(induced_Br, E_coeffs_noninductive, boundary_jr_noninductive)
-        Br = induced_Br[..., None] if induced_Br.ndim == 1 else induced_Br
-        E = (
-            E_coeffs_noninductive[..., None]
-            if E_coeffs_noninductive.ndim == 2
-            else E_coeffs_noninductive
-        )
-        jr = (
-            boundary_jr_noninductive[..., None]
-            if boundary_jr_noninductive.ndim == 1
-            else boundary_jr_noninductive
-        )
-        self._output_samples.setdefault(key, []).append(
-            (
-                times,
-                response,
-                xp.broadcast_to(Br, Br.shape[:-1] + (times.size,)),
-                xp.broadcast_to(E, E.shape[:-1] + (times.size,)),
-                xp.broadcast_to(jr, jr.shape[:-1] + (times.size,)),
-            )
-        )
-
-    def _flush_output_samples(self):
-        """Evaluate batches, then transfer each stream to xarray."""
-        for key, samples in self._output_samples.items():
-            batches = []
-            # Batch states sharing a conductance response, retaining
-            # each sample's own noninductive forcing.
-            for response, group in groupby(samples, key=lambda sample: sample[1]):
-                _, _, Br_samples, E_samples, jr_samples = zip(*group, strict=True)
-                xp = get_array_module(Br_samples[0], E_samples[0], jr_samples[0])
-                induced_Br = xp.concatenate(Br_samples, axis=-1)
+        """Evaluate fields with a trailing sample axis."""
+        xp = get_array_module(magnetic_state, E, jr)
+        # Own yielded states so edits cannot alter live checkpoints
+        # or the stepper's pending state. Calculate other fields.
+        states = {"dynamic": magnetic_state}
+        if sample_equilibrium:
+            if self._equilibrium_state is None:
+                self._equilibrium_state = induction.equilibrium_state(
+                    response, E, self._forcing_values.get("incoming_alfven_voltage")
+                )
+            equilibrium = xp.broadcast_to(self._equilibrium_state[..., None], magnetic_state.shape)
+            states["equilibrium"] = equilibrium
+        outputs = {}
+        for key, state in states.items():
+            state = xp.array(state, copy=True)
+            count = self.simulation.geometry.poloidal_basis.coefficient_count
+            Br = state[:count]
+            T = state[count:] if self.simulation.config.alfven_speed is not None else None
+            # State-only consumers need neither electric potentials
+            # nor boundary current. Do not reconstruct them at all.
+            fields = {"induced_Br": Br}
+            if T is not None:
+                fields["toroidal_magnetic_potential"] = T
+            if field_names is None or not set(field_names) <= fields.keys():
                 fields = response.output_coefficients(
-                    induced_Br,
-                    xp.concatenate(E_samples, axis=-1),
-                    xp.concatenate(jr_samples, axis=-1),
+                    Br, E[..., None], jr[..., None], toroidal_magnetic_potential=T
                 )
-                batches.append(
-                    {name: xp.moveaxis(values, -1, 0) for name, values in fields.items()}
-                )
-            rows = batches[0]
-            if len(batches) > 1:
-                rows = {name: xp.concatenate([batch[name] for batch in batches]) for name in rows}
-            times = np.concatenate([sample[0] for sample in samples])
-            self.simulation.results.output_series.add_entries(key, rows, times)
-        self._output_samples.clear()
+            outputs[key] = (
+                fields if field_names is None else {name: fields[name] for name in field_names}
+            )
+        return outputs

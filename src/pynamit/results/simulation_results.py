@@ -118,7 +118,7 @@ class SimulationResults:
     @property
     def settings(self):
         """Return the canonical persisted simulation description."""
-        return self.config.to_dataset()
+        return self.inputs.settings
 
     @property
     def main_field(self):
@@ -127,7 +127,7 @@ class SimulationResults:
 
     @property
     def model_grid(self):
-        """Return the integration and input-projection grid."""
+        """Return physical coupling points and quadrature weights."""
         return self._geometry.model_grid
 
     @property
@@ -222,8 +222,8 @@ class SimulationResults:
         """Summarize the simulation without triggering lazy loads."""
         loaded = ", ".join(key for key in self.datasets if key != "settings") or "none"
         return (
-            f"SimulationResults(Nmax={self.config.Nmax}, Mmax={self.config.Mmax}, "
-            f"Ncs={self.config.Ncs}, loaded=[{loaded}], "
+            f"SimulationResults(horizontal_basis={self.geometry.horizontal_basis!r}, "
+            f"model_points={self.model_grid.size}, loaded=[{loaded}], "
             f"simulation_directory={self.simulation_directory!r})"
         )
 

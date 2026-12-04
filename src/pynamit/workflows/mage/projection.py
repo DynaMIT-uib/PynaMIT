@@ -16,17 +16,19 @@ from typing import Any
 
 import numpy as np
 from kompe import SphericalGrid
-from kompe.math import get_array_module
 from kompe.spherical_transform import grid_sqrt_area_weights
 
 import pynamit
 from pynamit.coordinates import decimal_year, wrap_longitude_180
 from pynamit.geomagnetism import MainField
+from pynamit.geomagnetism.kaiju_geopack import kaiju_geopack_coefficients
+from pynamit.simulation.config import SimulationConfig, dipole_coupling_latitude
 from pynamit.simulation.electrodynamics.ionospheric_closure import (
     electric_field_from_weighted_winds,
     resistance_from_log_conductance_coordinates,
 )
 from pynamit.simulation.input_manifest import clear_prepared_input_package
+from pynamit.workflows.mage.gamera import _kaiju_sm_transform_time
 from pynamit.workflows.mage.prepared_forcing import (
     HALL_CONDUCTANCE_FLOOR_S,
     IONOSPHERE_RADIUS_M,
@@ -37,6 +39,32 @@ from pynamit.workflows.mage.prepared_forcing import (
 )
 
 MAGE_MAIN_FIELD_KIND = "kaiju_dipole"
+
+
+def _validate_current_coverage(main_field, coupling_latitude, source_latitude, source_times):
+    """Require ReMIX coverage of both fixed-model prescribed caps.
+
+    The saved source boundary is a field-node coverage limit, not the
+    physical coupling latitude. Allow for the source dipole axis moving
+    relative to the model's fixed epoch: rotating a cap by angle alpha
+    can move its equatorward edge by alpha, at any longitude.
+    """
+    axis = np.asarray(main_field.dipole.axis).reshape(3)
+    source_axes = np.stack(
+        [kaiju_geopack_coefficients(_kaiju_sm_transform_time(time)).axis for time in source_times]
+    )
+    axis_angles = np.degrees(
+        np.arctan2(np.linalg.norm(np.cross(source_axes, axis), axis=1), source_axes @ axis)
+    )
+    required_latitude = source_latitude + float(np.max(axis_angles))
+    if coupling_latitude < required_latitude - 1e-10:
+        raise ValueError(
+            f"The RI/RM dipole boundary is at {coupling_latitude:.6g} degrees, but ReMIX "
+            f"only covers both model caps poleward of {required_latitude:.6g} degrees "
+            "(including source-axis motion). Missing FAC cannot be prescribed as zero. "
+            "Check the source coverage and magnetic-boundary radius; do not move the "
+            "physical boundary merely to hide missing data."
+        )
 
 
 def _input_cadence(relative_seconds: np.ndarray) -> dict[str, float | None]:
@@ -240,8 +268,20 @@ class _MageInputProjector:
 
         self._magnetosphere_sqrt_weights = grid_sqrt_area_weights(magnetosphere_grid)
         self._ionosphere_sqrt_weights = grid_sqrt_area_weights(ionosphere_grid)
-        xp = get_array_module(self._ionosphere_sqrt_weights)
-        self._ionosphere_tangential_sqrt_weights = xp.tile(self._ionosphere_sqrt_weights, (2, 1))
+        magnetic_latitude = preparation.main_field.magnetic_latitude(
+            preparation.config.RI, ionosphere_grid.theta, ionosphere_grid.phi
+        )
+        self._current_cap = (
+            np.abs(magnetic_latitude) >= preparation.config.interhemispheric_coupling_latitude
+        )
+        if not np.any(self._current_cap):
+            raise ValueError("The prepared ionosphere grid has no prescribed-cap samples.")
+        self._current_grid = SphericalGrid(
+            theta=ionosphere_grid.theta[self._current_cap],
+            phi=ionosphere_grid.phi[self._current_cap],
+            area_weights=ionosphere_grid.area_weights[self._current_cap],
+        )
+        self._current_sqrt_weights = grid_sqrt_area_weights(self._current_grid)
         conductance_space = preparation.schema.input_field_spaces["conductance"]
         self._conductance_evaluator = conductance_space.basis.scalar_evaluation_operator(
             ionosphere_grid
@@ -274,16 +314,17 @@ class _MageInputProjector:
         )
 
     def _project_radial_current(self, boundary_jr, input_time: float) -> None:
-        """Project prepared outward radial current density."""
+        """Fit prescribed-cap current, not an invented global field."""
+        boundary_jr = boundary_jr[self._current_cap]
         if np.any(~np.isfinite(boundary_jr)):
-            raise ValueError("Prepared radial current contains non-finite values.")
+            raise ValueError("Prepared radial current is missing inside the prescribed caps.")
         _print_field_stats("  boundary jr [A/m^2]", boundary_jr)
         self._preparation.set_boundary_jr(
             boundary_jr,
             time=input_time,
-            sqrt_weights=self._ionosphere_sqrt_weights,
+            sqrt_weights=self._current_sqrt_weights,
             reg_lambda=self._boundary_jr_lambda,
-            grid=self._ionosphere_grid,
+            grid=self._current_grid,
         )
 
     def _project_conductance(self, SigmaP, SigmaH, input_time: float) -> None:
@@ -338,26 +379,29 @@ class _MageInputProjector:
         magnetic_unit_vector = self._preparation.main_field.unit_vector(
             self._ionosphere_grid, IONOSPHERE_RADIUS_M
         )
-        wind_driven_e_theta, wind_driven_e_phi = electric_field_from_weighted_winds(
-            SigmaP=SigmaP,
-            SigmaH=SigmaH,
-            u_p_theta=u_p_theta,
-            u_p_phi=u_p_phi,
-            u_h_theta=u_h_theta,
-            u_h_phi=u_h_phi,
-            magnetic_field=magnetic_field,
-            magnetic_unit_vector=magnetic_unit_vector,
-            etaP=etaP,
-            etaH=etaH,
+        wind_driven_e_r, wind_driven_e_theta, wind_driven_e_phi = (
+            electric_field_from_weighted_winds(
+                SigmaP=SigmaP,
+                SigmaH=SigmaH,
+                u_p_theta=u_p_theta,
+                u_p_phi=u_p_phi,
+                u_h_theta=u_h_theta,
+                u_h_phi=u_h_phi,
+                magnetic_field=magnetic_field,
+                magnetic_unit_vector=magnetic_unit_vector,
+                etaP=etaP,
+                etaH=etaH,
+            )
         )
         _print_field_stats(
             "  Wind-driven E [V/m]", np.hypot(wind_driven_e_theta, wind_driven_e_phi)
         )
         self._preparation.set_E_neutral_wind(
+            E_neutral_wind_r=wind_driven_e_r,
             E_neutral_wind_theta=wind_driven_e_theta,
             E_neutral_wind_phi=wind_driven_e_phi,
             time=input_time,
-            sqrt_weights=self._ionosphere_tangential_sqrt_weights,
+            sqrt_weights=self._ionosphere_sqrt_weights,
             reg_lambda=self._e_neutral_wind_lambda,
             grid=self._ionosphere_grid,
         )
@@ -415,6 +459,13 @@ def prepare_inputs(
             boundary_radius = _boundary_radius(file, boundary_radius_override)
             dipole_B0 = _dipole_B0(file, dipole_B0_override)
             main_field = MainField(kind=MAGE_MAIN_FIELD_KIND, epoch=dipole_epoch, B0=dipole_B0)
+            coupling_latitude = dipole_coupling_latitude(IONOSPHERE_RADIUS_M, boundary_radius)
+            _validate_current_coverage(
+                main_field,
+                coupling_latitude,
+                float(file.attrs["remix_grid_equatorward_sm_latitude_deg"]),
+                gamera_source_times[:max_steps],
+            )
             gamera_dipole = _gamera_dipole_metadata(file)
             alignment = main_field.alignment_metadata(event_time)
             ionosphere_grid = read_ionosphere_grid(file)
@@ -472,6 +523,11 @@ def prepare_inputs(
             print("PynaMIT model and prepared forcing coordinates: Earth-fixed GEO", flush=True)
             print(f"RM: {boundary_radius:.6g} m", flush=True)
             print(
+                f"Prescribed-current caps: |magnetic latitude| >= {coupling_latitude:.6g} deg; "
+                "shorter dipole lines use interhemispheric coupling",
+                flush=True,
+            )
+            print(
                 "Neutral-wind forcing: equivalent E from Pedersen/Hall-weighted winds", flush=True
             )
             print(
@@ -483,17 +539,22 @@ def prepare_inputs(
             print("REMIX FAC source convention: upward positive", flush=True)
             print("Prepared jr convention: outward positive", flush=True)
 
-            preparation = pynamit.InputPreparation(
+            preparation = pynamit.InputPreparation.from_config(
+                SimulationConfig(
+                    RI=IONOSPHERE_RADIUS_M,
+                    RM=boundary_radius,
+                    main_field_kind=MAGE_MAIN_FIELD_KIND,
+                    main_field_epoch=dipole_epoch,
+                    main_field_B0=dipole_B0,
+                    t0=str(event_time),
+                    enable_pfac_coupling=False,
+                    enable_interhemispheric_coupling=True,
+                    interhemispheric_coupling_latitude=coupling_latitude,
+                ),
                 input_directory=staged_directory,
                 Nmax=nmax,
                 Mmax=mmax,
                 Ncs=ncs,
-                RI=IONOSPHERE_RADIUS_M,
-                RM=boundary_radius,
-                main_field_kind=MAGE_MAIN_FIELD_KIND,
-                main_field_epoch=dipole_epoch,
-                main_field_B0=dipole_B0,
-                t0=str(event_time),
                 artifact_storage=artifact_storage,
                 operator_cache_directory=operator_cache_directory,
             )
@@ -536,6 +597,13 @@ def prepare_inputs(
                     weighted_winds=_load_weighted_winds(file, step),
                 )
 
+            # The SH continuation outside these caps is not prescribed
+            # current data. Persist its validity alongside the values,
+            # so in-memory and file-based consumers enforce one rule.
+            preparation["boundary_jr"].attrs["minimum_magnetic_latitude_deg"] = coupling_latitude
+            preparation.input_series.save(
+                "boundary_jr", preparation.artifact_store, incremental=False
+            )
             source_tiegcm = file.attrs.get("tiegcm_nc", None)
             if isinstance(source_tiegcm, bytes):
                 source_tiegcm = source_tiegcm.decode("utf-8", errors="replace")
@@ -570,6 +638,9 @@ def prepare_inputs(
                     "Q_eff formulation away from the dip equator but remains finite at "
                     "the equator because it never divides by the radial field component.",
                     "All input fits used explicit square-root surface-area weights.",
+                    "Radial current was fitted only on the RI/RM dipole caps. Its global "
+                    "spectral continuation is not an observation of the coupled region; "
+                    "missing ReMIX coverage was not replaced by zero.",
                 ),
                 metadata={
                     "input_kind": "mage_gamera_tiegcm",
@@ -594,6 +665,8 @@ def prepare_inputs(
                     "remix_fac_equatorward_sm_latitude_deg": float(
                         file.attrs["remix_grid_equatorward_sm_latitude_deg"]
                     ),
+                    "current_domain": "dipole_field_lines_reaching_RM",
+                    "interhemispheric_coupling_latitude_deg": coupling_latitude,
                     "projection_regularization": {
                         "boundary_Br_lambda": boundary_Br_lambda,
                         "conductance_lambda": conductance_lambda,

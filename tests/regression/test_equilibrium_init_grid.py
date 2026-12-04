@@ -11,9 +11,9 @@ def test_equilibrium_init_grid(regression_approx):
     """Test grid-based simulation with equilibrium initialization."""
     # Arrange.
     # HWM winds are rotated from geographic into dipole coordinates.
-    expected_coeff_norm = 1.3445084598553368e-08
-    expected_coeff_max = 1.5164526056028662e-09
-    expected_coeff_min = -5.642220202358395e-09
+    expected_coeff_norm = 1.2865251571525942e-08
+    expected_coeff_max = 1.9255579891482654e-09
+    expected_coeff_min = -4.550023639430981e-09
     expected_n_coeffs = 228
 
     # Act.

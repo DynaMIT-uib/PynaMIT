@@ -226,17 +226,19 @@ def test_weighted_wind_electric_field_reduces_to_set_u_for_height_independent_wi
     etaP, etaH = _pynamit_resistance_values(SigmaP, SigmaH)
     magnetic_field, magnetic_unit_vector = _field_arrays(field)
 
-    e_neutral_wind_theta, e_neutral_wind_phi = electric_field_from_weighted_winds(
-        SigmaP=SigmaP,
-        SigmaH=SigmaH,
-        u_p_theta=u_theta,
-        u_p_phi=u_phi,
-        u_h_theta=u_theta,
-        u_h_phi=u_phi,
-        magnetic_field=magnetic_field,
-        magnetic_unit_vector=magnetic_unit_vector,
-        etaP=etaP,
-        etaH=etaH,
+    e_neutral_wind_r, e_neutral_wind_theta, e_neutral_wind_phi = (
+        electric_field_from_weighted_winds(
+            SigmaP=SigmaP,
+            SigmaH=SigmaH,
+            u_p_theta=u_theta,
+            u_p_phi=u_phi,
+            u_h_theta=u_theta,
+            u_h_phi=u_phi,
+            magnetic_field=magnetic_field,
+            magnetic_unit_vector=magnetic_unit_vector,
+            etaP=etaP,
+            etaH=etaH,
+        )
     )
     wind_cross_b = np.asarray(
         _cross_spherical(
@@ -244,6 +246,7 @@ def test_weighted_wind_electric_field_reduces_to_set_u_for_height_independent_wi
         )
     )
 
+    np.testing.assert_allclose(e_neutral_wind_r, -wind_cross_b[0], rtol=1e-12, atol=1e-18)
     np.testing.assert_allclose(e_neutral_wind_theta, -wind_cross_b[1], rtol=1e-12, atol=1e-18)
     np.testing.assert_allclose(e_neutral_wind_phi, -wind_cross_b[2], rtol=1e-12, atol=1e-18)
 
@@ -266,17 +269,19 @@ def test_weighted_wind_electric_field_matches_q_eff_away_from_equator():
     etaP, etaH = _pynamit_resistance_values(SigmaP, SigmaH)
     magnetic_field, magnetic_unit_vector = _field_arrays(field)
 
-    e_neutral_wind_theta, e_neutral_wind_phi = electric_field_from_weighted_winds(
-        SigmaP=SigmaP,
-        SigmaH=SigmaH,
-        u_p_theta=u_p_theta,
-        u_p_phi=u_p_phi,
-        u_h_theta=u_h_theta,
-        u_h_phi=u_h_phi,
-        magnetic_field=magnetic_field,
-        magnetic_unit_vector=magnetic_unit_vector,
-        etaP=etaP,
-        etaH=etaH,
+    e_neutral_wind_r, e_neutral_wind_theta, e_neutral_wind_phi = (
+        electric_field_from_weighted_winds(
+            SigmaP=SigmaP,
+            SigmaH=SigmaH,
+            u_p_theta=u_p_theta,
+            u_p_phi=u_p_phi,
+            u_h_theta=u_h_theta,
+            u_h_phi=u_h_phi,
+            magnetic_field=magnetic_field,
+            magnetic_unit_vector=magnetic_unit_vector,
+            etaP=etaP,
+            etaH=etaH,
+        )
     )
     q_eff_theta, q_eff_phi = _q_eff_reference_for_pynamit(
         SigmaP=SigmaP,
@@ -291,6 +296,11 @@ def test_weighted_wind_electric_field_matches_q_eff_away_from_equator():
     )
 
     q_eff_input = np.stack([q_eff_theta, q_eff_phi])
+    np.testing.assert_allclose(
+        br * e_neutral_wind_r + btheta * e_neutral_wind_theta + bphi * e_neutral_wind_phi,
+        0,
+        atol=1e-18,
+    )
     for i in range(q_eff_input.shape[1]):
         resistance = _pynamit_resistance_tensor(SigmaP[i], SigmaH[i], br[i], btheta[i], bphi[i])
         E_from_q_eff = resistance @ q_eff_input[:, i]
@@ -314,7 +324,7 @@ def test_weighted_wind_electric_field_is_regular_at_dip_equator():
     etaP, etaH = _pynamit_resistance_values(SigmaP, SigmaH)
     magnetic_field, magnetic_unit_vector = _field_arrays(field)
 
-    e_theta, e_phi = electric_field_from_weighted_winds(
+    e_r, e_theta, e_phi = electric_field_from_weighted_winds(
         SigmaP=SigmaP,
         SigmaH=SigmaH,
         u_p_theta=np.full(3, 80.0),
@@ -329,6 +339,8 @@ def test_weighted_wind_electric_field_is_regular_at_dip_equator():
 
     e_theta = np.asarray(e_theta)
     e_phi = np.asarray(e_phi)
+    assert np.isfinite(e_r).all()
+    np.testing.assert_allclose(np.asarray(e_r)[[0, 2]], e_r[1], rtol=0.0, atol=5e-12)
     assert np.isfinite(e_theta).all()
     assert np.isfinite(e_phi).all()
     np.testing.assert_allclose(e_theta[[0, 2]], e_theta[1], rtol=0.0, atol=5e-12)

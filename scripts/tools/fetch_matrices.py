@@ -87,7 +87,15 @@ def fetch_model_dense_matrices(
 
 
 def _print_summary(matrices: dict[str, np.ndarray]) -> None:
-    order = ("u", "Q_eff", "E_neutral_wind", "boundary_jr", "boundary_Br", "induced_Br")
+    order = (
+        "u",
+        "Q_eff",
+        "E_neutral_wind",
+        "E_neutral_wind_r",
+        "boundary_jr",
+        "boundary_Br",
+        "induced_Br",
+    )
     for key in [key for key in order if key in matrices]:
         matrix = np.asarray(matrices[key])
         print(

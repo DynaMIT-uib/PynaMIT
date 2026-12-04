@@ -106,10 +106,45 @@ Likewise, basis coefficient compatibility is distinct from its evaluation
 signature. A requested SH Legendre algorithm is preserved by ``with_basis``
 even when the coefficients themselves are interchangeable.
 Mean-freedom is owned by coefficient spaces, not by post-step cleanup. The
-schema's ``sh_basis`` retains the mean/monopole term for quantities such as
-conductance, while ``mean_free_sh_basis`` is used for radial magnetic fields.
+geometry's ``conductance_basis`` retains the mean/monopole term in SH mode,
+while ``poloidal_basis`` omits it for radial magnetic fields.
 The evolving ``induced_Br`` at ``RI`` and prescribed ``boundary_Br`` at ``RM``
 therefore live directly in the mean-free poloidal SH space.
+
+Model-grid sampling is independent of those coefficient spaces. For example::
+
+    from kompe import SHBasis, gauss_legendre_grid
+    from pynamit import Simulation, SimulationGeometry
+
+    geometry = SimulationGeometry.from_bases(
+        SHBasis(8, 8, mean_free=False),
+        model_grid=gauss_legendre_grid(17),
+        area_weighted_least_squares=True,
+    )
+    simulation = Simulation.from_geometry(geometry)
+
+The cubed-sphere sampling default is unchanged. Gauss-Legendre quadrature
+integrates band-limited harmonic inner products, but nonlinear resistance and
+coupling products require oversampling and convergence checks. Sampling degree
+is an explicit model choice, not an inferred solver optimization. An experimental
+Kompe benchmark explores latitude contractions plus longitude FFTs behind the
+existing ``LinearMap`` interface; it is not yet a production transform.
+
+Use ``area_weighted_least_squares=True`` with a Gauss-Legendre model grid:
+its supplied weights already integrate solid angle
+``dOmega = d(cos(theta)) d(phi)``. Do not multiply them by another ``sin(theta)``.
+Increasing the model-grid degree refines physical products and constraint
+quadrature without adding coefficients. Increasing the SH degree changes the
+represented fields; check these two refinements separately. No grid choice
+makes a discontinuous latitude mask band-limited.
+
+For dipole PFAC integration, use an odd GL sampling degree, as above:
+it gives an even number of latitude rings and no points exactly at a field-line
+apex. The two-footpoint choice at a dipole apex is ambiguous, and field-line
+tracing explicitly rejects it. The interhemispheric constraints themselves
+do not have this restriction. A future PFAC quadrature split across both
+branches would remove this separate sampling limitation.
+
 ``boundary_jr``, ``Phi``, and ``W`` live in the selected horizontal surface
 space. In CS mode the surface potentials use an explicit zero-area-mean gauge
 constraint. Saved ``boundary_jr`` is kept in the exact range of the discrete
@@ -161,11 +196,12 @@ owns background-field models, field-line and conjugate mapping, magnetic
 coordinates, and apex basis vectors. ``MainField.evaluate(grid, radius)``
 returns ``(Br, Btheta, Bphi)`` directly on the active array backend. Its
 bounded cache reuses values for equal coordinate signatures, radii, and
-backends. ``unit_vector``, ``horizontal_to_apex_array``, and
-``radial_to_apex_scale`` expose the related local geometry without another
-bound evaluation object. The ``(2, 2, N)`` array contains one pointwise
-component transform per sample; sampled fields use component or value names
-instead.
+backends. ``unit_vector``, ``apex_to_electric_field_array``, and
+``apex_to_radial_scale`` expose the related local geometry without another
+bound evaluation object. The electric array has shape ``(3, 2, N)``;
+``apex_to_horizontal_array`` takes its theta/phi slice. Each contains one
+pointwise component transform per sample; sampled fields use component or
+value names instead.
 
 The simulation frame is explicit and follows the main-field kind.
 ``kaiju_dipole``, ``igrf``, and ``radial`` use
@@ -201,8 +237,9 @@ instead of mirroring individual coefficient names:
   field created by field-aligned current. That integral composes field-line
   mapping, current conversion, and solid-harmonic response in one function;
   ``SimulationGeometry`` owns reuse and cache identity of the resulting matrix.
-  The private poloidal and toroidal potentials
-  appear here only as convenient operator coordinates.
+  Poloidal potential is a private operator coordinate. Toroidal magnetic
+  potential is eliminated in the algebraic-FAC model and retained as a
+  dynamic state with an Alfvén load.
 * ``electrodynamics.ionospheric_closure`` applies the height-integrated
   Ohm-law closure. It maps physical Pedersen/Hall conductance or resistance
   into the canonical log-conductance coordinates, reconstructs the resistance
@@ -245,17 +282,19 @@ Keeping those compositions with their
 caches avoids split ownership between an operator facade and the response
 object whose private state they mutate.
 
-The combined field that drives the toroidal-potential response is named
-``driving_E``. It can contain one neutral-wind representation, a
-``boundary_Br`` response, or an ``induced_Br`` response. The name therefore describes
-its role without suggesting that it contains only one neutral-wind
-representation. The private toroidal potential then completes the response
-required by the ``boundary_jr`` and optional interhemispheric constraints.
+``driving_E`` contains horizontal Helmholtz coefficients for induction and
+outputs. It can contain one neutral-wind representation, a ``boundary_Br``
+response, or an ``induced_Br`` response. The toroidal-potential fit separately
+uses each source's full pointwise electric field on the conjugate grids.
+The horizontal projection is not sufficient to determine that fit.
 ``E_neutral_wind`` is the public name for an externally prepared equivalent
 neutral-wind electric field. It does not claim that the stored field is the
 total electric field. In the MAGE workflow it is derived from separate
 Pedersen- and Hall-weighted winds; the model composes the other terms
 while solving the closure.
+This input stream stores horizontal Helmholtz coefficients under
+``E_neutral_wind`` and radial scalar coefficients under ``E_neutral_wind_r``.
+The radial scalar space includes its mean: radial E is not a potential gauge.
 
 The poloidal and horizontal surface spaces coincide in the default SH mode.
 They are intentionally distinct in CS mode. ``surface_to_poloidal_operator``
@@ -298,10 +337,9 @@ matrix-free ``lsmr``; ``cgls`` and the ``jacobi`` preconditioner remain
 explicit alternatives when their cost is justified for a particular system.
 
 The toroidal-potential runtime follows the same rule. A single active
-``boundary_jr`` or driving-E field is assembled as one physical least-squares
-right-hand side and solved directly. The full
-``boundary_jr_to_toroidal_potential_operator`` and
-``driving_E_to_toroidal_potential_operator`` remain available for matrix
+``boundary_jr`` and each source's full-E mismatch are assembled into one
+physical least-squares right-hand side and solved directly. Full source
+response maps remain available through ``source_to_W_operators`` for
 diagnostics, but normal simulation steps do not construct them.
 Interhemispheric induction solves only the source columns reachable from
 ``induced_Br``, rather than first constructing the response to every possible
@@ -388,23 +426,158 @@ divergence-free electric potential to the private potential rate.
 map from upper-boundary current to unshielded gap radial field; its persisted
 artifact is ``gap_Br_response``.
 
-The interhemispheric names distinguish a physical region from a boundary
-condition. ``interhemispheric_coupling_latitude`` bounds the low-latitude
-region where conjugate points are compared; it is not another magnetic
-boundary. ``radial_current_constraint_operator`` is the assembled map used by
-the toroidal-potential solve: it is the local radial-to-apex map outside that
-region and the local-minus-conjugate map inside it.
-``interhemispheric_electric_field_weight`` is specifically the relative
-least-squares weight of the conjugate electric-field residual. Conjugate grids,
-transforms, and masks are absent when this coupling is disabled or cannot
-apply to the radial-field model.
+Interhemispheric constraints and the equator
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``interhemispheric_coupling_latitude`` bounds the region in which field lines
+connect the hemispheres; it is not a magnetic boundary or a smoothing width.
+``geometry.constraint_grids`` contains the uncoupled caps and paired northern
+and southern footpoints. Gauss rules integrate each latitude band separately
+in sine of magnetic latitude, with uniform longitude. Their sampling density
+follows the model grid's point count. The cutoff remains sharp, but no
+discontinuous mask is applied to the global grid. IGRF quadrature includes the
+quasi-dipole area Jacobian, undoing the provider's WGS84 metric because the
+model interprets its geodetic angles as spherical angles. These weights
+retain the accuracy of ApexPy's approximate base vectors; they are not an
+exact geographic quadrature. Dipole rotations preserve area. All weights are
+solid angles (the common radius-squared factor cancels from the fit).
+
+At each conjugate pair the physical forward relations are
+
+.. math::
+
+   j_{r,N} = e_{3r,N} J_{e3},\qquad j_{r,S} = e_{3r,S} J_{e3},
+
+   \mathbf E_N = D_N\mathbf E_{\rm apex},\qquad
+   \mathbf E_S = D_S\mathbf E_{\rm apex},\qquad
+   D = [\mathbf d_1,\mathbf d_2].
+
+These are the apex mapping relations described in
+`Laundal and Richmond (2017), equations 75–78
+<https://link.springer.com/article/10.1007/s11214-016-0275-y>`_.
+The shared apex quantity is eliminated *locally*, without adding simulation
+unknowns. For either relation, stack the two area-weighted forward arrays in
+``A`` and the sampled physical values in ``y``. The residual is
+``(I - A A+) y``: the smallest area-weighted physical correction needed to
+satisfy the mapping. Small batched SVDs form these fixed pointwise projectors
+once. Only roundoff sets their rank cutoff; no latitude epsilon, taper, or
+additional iterative solver is involved. The global operators remain
+``LinearMap`` compositions, including for CS fields and batched right-hand sides.
+
+Here E has all three ``(r, theta, phi)`` components, evaluated from
+``R J - u x B`` before horizontal Helmholtz projection. The full forward
+electric array retains rank two at the dip equator. Its horizontal slice
+does not. MainField's IGRF adapter projects ApexPy's approximate coordinate
+gradients perpendicular to the independently evaluated model B and rebuilds
+their reciprocal vectors. This is the field-alignment construction in
+`NCAR's Richmond apex implementation, subroutine basevec
+<https://github.com/NCAR/apex_fortran/blob/master/apex.f90>`_. It does not
+change B, introduce a cutoff, or make approximate apex coordinates exact.
+The geographic/geodetic approximation remains an explicit model limitation.
+Correct field alignment exposes narrower IGRF variations near the dip
+equator than the raw approximate apex vectors. Resolving these may require
+denser conjugate quadrature; the tests refine it independently of the
+product grid rather than weakening the convergence target.
+
+``radial_current_constraint_operator`` combines this paired radial-current
+residual below the cutoff with the direct radial-current residual above it.
+``interhemispheric_electric_field_residual_maps`` supplies the two maps
+from full pointwise E to the paired residual. Both include their quadrature weights,
+independently of the input-projection weighting flag. When coupling is off,
+radial current is fitted directly on the model grid using the configured
+``area_weighted_least_squares`` policy.
+
+``prescribed_radial_current_operator`` puts the input current only in the
+cap rows of the right-hand side. The paired-current right-hand side is
+zero: continuity applies to the total solved current, not to its difference
+from the prescribed input. In particular, projecting cap input into global
+harmonics must not turn its low-latitude leakage into a coupling source.
+If the entire surface is coupled there are no prescribed-current rows.
+This makes the homogeneous current-continuity condition explicit. Applying
+the same current operator to both solution and input, as in the compact
+right-hand side of the 2025 paper's equation C29, gives this condition only
+when the projected input itself has zero paired-current residual.
+
+Writing ``L`` for the toroidal-potential-to-current map, ``C_j`` and ``C_E``
+for the current and electric residual maps, ``B_j`` for the prescribed-current
+map, and ``Q`` for the potential-to-full-pointwise-E map, the unregularized fit is
+
+.. math::
+
+   \min_T \|C_j L T - B_j j_r^{\rm input}\|^2
+   + w_E^2\|C_E(QT + E_{\rm driving})\|^2.
+
+The first term therefore contains cap misfit and homogeneous paired-current
+misfit; the second constrains the total electric field, including every
+driving contribution. The potential's constant gauge is fixed separately.
+
+This is a *physical full-vector surface-field* error norm, replacing both
+the former apex-component norm and the subsequent projected-horizontal-E
+norm. Neither change is algebraically neutral preconditioning. No residual
+divides by ``Br`` at the dip equator. A bounded radial current residual
+still does not enforce ``jr = O(br)`` or bound the eliminated apex current.
+The scalar current projector can change rank where both forward current
+factors vanish; the full electric forward array need not lose rank there.
+
+For bounded resistance, sheet current and a single neutral-wind field, the
+pointwise resistance law has a finite three-dimensional perpendicular E.
+Projection into the finite Helmholtz space need not preserve its
+equatorial trace. That is why field-line matching now precedes projection,
+and externally supplied electric-wind forcing must retain radial E instead
+of recovering it by division by ``br``. Check physical-field
+and spatial convergence separately from convergence of the linear solve.
+These are soft least-squares constraints, not exact boundary conditions,
+and they do not supply missing equatorial thin-sheet physics.
+
+There is also no resolution-independent bound on the radial-current norm
+from this residual, even for smooth fields with a regular equatorial trace.
+For an aligned dipole without PFAC, let ``mu = sin(latitude)`` and
+``T = C epsilon**(3/2) F(mu/epsilon)``, with ``F(x) = x exp(-x**2/2)``.
+Normalize the low-latitude surface L2 norm of ``jr`` to a fixed nonzero
+value. This smooth odd current is zero at the equator and matches between
+hemispheres exactly. As ``epsilon`` shrinks, its cap residual vanishes and
+its electric residual decreases as ``epsilon**2``. Using the full pointwise
+three-dimensional E does not remove this weakly controlled family.
+Consequently, a finite-resolution solve or an equatorial zero-trace condition
+does not by itself establish current convergence. A declared current-norm
+penalty would control these modes, but would change the objective; no such
+penalty is inserted automatically. The existing potential-coefficient
+regularization is not a resolution-independent radial-current bound.
+
+Mapping the total inductive E also retains the additional gap-region
+approximation in `Laundal et al. (2025), section 3.2.1
+<https://angeo.copernicus.org/articles/43/803/2025/>`_: changes to the
+field-line mapping due to induction are neglected. It does not follow from
+``E_parallel = 0`` alone.
+
+``interhemispheric_electric_field_weight`` still multiplies the E residual
+before combining it with current residuals, so its units are S/m and its
+square weights that term. Its numerical tradeoff should be reassessed for
+the new norm. Saved settings record ``electrodynamic_constraint_norm``.
+The current value is ``physical_vector_v1``. Older histories remain readable
+but cannot resume with this changed objective. Old electric-wind inputs lack
+radial E and must be re-prepared; other input representations can be reused.
+
+Validate the physical fit separately from the linear solve. Hold the
+represented inputs and basis fixed while refining product and conjugate
+quadratures independently, then refine the basis against fixed physical
+inputs. Compare currents, E and the retained Faraday rate on independent
+evaluation grids, and vary the current/E weight. A small steady-state
+``dBr/dt`` is not evidence that the current is spatially converged.
+For a compatible manufactured solution, weight sensitivity should disappear
+as approximation errors decrease; competing conditions need not become
+weight-independent. Distinguish unresolved horizontal E from errors in its
+retained projection: adequate quadrature can remove the latter without
+adding smoothing or recovering the former. In CS, refine the quadrature
+across interpolation cells as well as the number of coefficients.
 
 Response and evolution
 ----------------------
 
 ``Simulation`` owns the live ``current_time`` and ``induced_Br`` and exposes
-``evolve_to_time``. It delegates input scheduling, sampling, and writes to
-``_TimeEvolution``. Faraday's law, physical tolerances and coordinate conversion
+``evolve_to_time``. ``_TimeEvolution`` produces backend-native batches for
+``iter_evolve_to_time``; the ordinary method consumes those batches into
+results and disk storage. Faraday's law, physical tolerances and coordinate conversion
 belong in ``electrodynamics.induction``. Kompe's
 ``prepare_linear_evolution(A, b, ...)`` owns reusable integration of
 ``x' = A x + b``, without PynaMIT-specific state or units.
@@ -566,3 +739,362 @@ inputs. No extra lookup or coefficient comparison is needed in evolution.
 Each new iteration reads current datasets, including direct edits and removed
 streams. Only unchanged selected entries are reused across continuation calls;
 there is no persistent input schedule or second history cache.
+
+Local Alfvén characteristics
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``electrodynamics.alfven.alfven_characteristic_operators`` prepares two
+pointwise ``LinearMap`` objects for stationary, locally uniform,
+field-aligned shear waves. It is a reusable boundary calculation, **not an
+inductive FAC evolution mode**. The caller chooses the reference magnetic
+field and supplies perturbations relative to that reference plasma.
+
+For reference field :math:`\mathbf B_0`, density :math:`\rho`, and outward
+unit normal :math:`\mathbf n`, define
+
+.. math::
+
+   P_\perp &= I-\widehat{\mathbf B}_0\widehat{\mathbf B}_0^T,\\
+   \rho_{\mathrm{eff}} &= \rho + \frac{|\mathbf B_0|^2}{\mu_0 c_a^2},\\
+   a &= \sqrt{\mu_0\rho_{\mathrm{eff}}},\qquad
+   s=\operatorname{sign}(\mathbf B_0\cdot\mathbf n),\\
+   \mathbf w_{\mathrm{in}} &= P_\perp\delta\mathbf v
+                           +sP_\perp\delta\mathbf b/a,\\
+   \mathbf w_{\mathrm{out}} &= P_\perp\delta\mathbf v
+                            -sP_\perp\delta\mathbf b/a.
+
+``boris_speed=None`` omits the additional transverse inertia; supplying
+:math:`c_a` in m/s applies Boris correction. Actual separated wave velocities
+are :math:`\mathbf w_{\mathrm{in/out}}/2`. For either magnetic polarity the
+outward quadratic wave-energy flux is
+
+.. math::
+
+   S_n=-\frac{\mathbf B_0\cdot\mathbf n}{\mu_0}
+         \delta\mathbf v_\perp\cdot\delta\mathbf b_\perp
+       =\frac{|\mathbf B_0\cdot\mathbf n|a}{4\mu_0}
+         \left(|\mathbf w_{\mathrm{out}}|^2-|\mathbf w_{\mathrm{in}}|^2\right).
+
+Reference vectors and normals have shape ``(3, N)``; each map takes stacked
+``(delta_v, delta_b)`` arrays shaped ``(2, 3, N)`` and returns ``(3, N)``.
+Trailing independent batch axes are supported. The fixed pointwise arrays
+are constructed once, without a global dense matrix, and apply through the
+configured NumPy/JAX backend.
+
+The normal selects field-aligned crossing direction; these maps are not the
+general compressible MHD characteristics normal to an oblique boundary.
+Exactly tangent fields are rejected rather than shifted. Mean-flow and
+corotation effects are not removed automatically; in particular a Galilean
+shift of the stationary Boris formula is not an established general closure.
+Turning these maps into the model's full inductive boundary requires global
+magnetic reconstruction and ribbon-flux evolution, with compatible normal-B
+boundary data. Prescribing measured FAC, potential, total B and velocity
+simultaneously would not supply that missing closure.
+
+One-way reference and outgoing response
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``alfven_boundary_operators`` returns the same channels in electric-field
+units, taking ``(E, b)`` instead of ``(v, b)``:
+
+.. math::
+
+   C_{\mathrm{in}}(E,b)
+     &=P_\perp E+s v_A\widehat{\mathbf B}_0\times b,\\
+   C_{\mathrm{out}}(E,b)
+     &=P_\perp E-s v_A\widehat{\mathbf B}_0\times b.
+
+Within this field-aligned shear-wave approximation, for a prescribed
+reference such as MAGE, hold
+:math:`C_{\mathrm{in}}(E,b)=C_{\mathrm{in}}(E_M,b_M)` fixed. The correction
+then satisfies :math:`C_{\mathrm{in}}(\delta E,\delta b)=0`: it can radiate
+outward without changing the MAGE trajectory. This is **not** zero total
+incoming forcing. The reference's existing outgoing wave is not counted
+as an additional incoming wave.
+This is not a complete outgoing condition for arbitrary oblique magnetic
+traces: the fast sector and the normal magnetic response need a compatible
+boundary law. The exact uniform half-space benchmark, the chosen full
+local impedance, and the restricted scalar load are distinguished in
+:ref:`gap-boundary-contract`.
+
+For radial fields this becomes
+:math:`\delta E_t+v_A\mathbf n\times\delta b_t=0`, with positive outgoing
+power :math:`|\delta E_t|^2/(\mu_0v_A)`. The impedance is
+:math:`Z_A=\mu_0v_A` in ohms. These powers describe the quadratic correction
+energy; total-field power also includes cross terms with the reference.
+For oblique fields keep the field-aligned operator, not the radial formula.
+
+The reference inside the modeled domain matters as well. If
+:math:`\dot x=A x+f` and :math:`x=x_M+\delta x`, then
+
+.. math::
+
+   \delta\dot x=A\delta x+\underbrace{A x_M+f-\dot x_M}_{\text{reference residual}}.
+
+Dropping this residual is valid only when the reference satisfies the same
+reduced equations. At the ionosphere the corresponding electric forcing is
+:math:`\mathcal R_{\mathrm{new}}K_M+E_{u,\mathrm{new}}-E_{I,M}`.
+This accounts for a changed conductance or wind without adding a second
+complete ionospheric response. Alternatively, evolve the total reduced
+solution with prescribed incoming data and explicitly replace, rather than
+add to, the reference ionosphere.
+
+Radial FAC induction model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``radial_alfven_evolution_operators(response, alfven_speed)`` compiles the
+coupled magnetic equations into three ordinary ``LinearMap`` objects. It
+uses the existing uneliminated sheet-current and Ohm's-law operators; it
+does not solve the old algebraic FAC constraint during integration. With
+:math:`a=R_I`, :math:`d=R_M-R_I`, and :math:`T` the toroidal magnetic
+potential in tesla,
+
+.. math::
+
+   \dot q&=-a\Delta_S W_I,\\
+   d\dot T&=\chi/a-\Phi_I-v_A T,\\
+   j_r(R_I)&=\frac{a}{\mu_0}\Delta_S T.
+
+Here :math:`\Phi_I,W_I` are PynaMIT's electric-potential coefficients in
+V/m, while :math:`\chi=R_M\Phi_M+a v_A T` is an incoming **voltage** in
+volts. The state concatenates :math:`q` and :math:`T`, both in tesla. For
+fixed forcing, the existing Kompe integrator is sufficient:
+
+.. code-block:: python
+
+   from kompe.math import get_array_module, prepare_linear_evolution
+   from pynamit.simulation.electrodynamics.induction import (
+       radial_alfven_evolution_operators,
+   )
+
+   A, electric_rate, incoming_rate = radial_alfven_evolution_operators(
+       response, alfven_speed=1e6,
+   )
+   forcing = electric_rate(E_forcing) + incoming_rate(incoming_voltage)
+   advance = prepare_linear_evolution(A, forcing, method="exponential")
+   xp = get_array_module()
+   state = xp.concatenate((initial_Br, initial_T))
+   samples = next(advance(state, [0.0, 1.0, 2.0]))
+
+This model requires radial geometry, a horizontal basis without a
+constant mode, and spatially uniform speed. Angularly varying speed cannot
+be substituted by multiplying :math:`T`: the physical load multiplies
+:math:`\nabla_\Omega T`, not :math:`T` inside the gradient. The load applies
+only to the FAC/shear sector. The poloidal magnetic boundary is a separate
+choice: decaying continuation or fixed outer normal field with image
+shielding. Varying prescribed outer normal field requires its own Faraday
+forcing and is not handled by this model.
+
+For one harmonic, let :math:`N=\ell(\ell+1)` and
+:math:`C=(2\ell+1)/N` for decaying continuation. With zero outer normal
+field, replace it by :math:`C/(1-(a/R_M)^{2\ell+1})`. For a unit-normalized
+harmonic the retained magnetic energy obeys
+
+.. math::
+
+   U&=\frac{a^3 C q^2+a^2dN T^2}{2\mu_0},\\
+   \dot U&=-\frac{a^2N\eta_P}{\mu_0^2}(C^2q^2+T^2)
+            -\frac{a^2Nv_A}{\mu_0}T^2+\frac{aN}{\mu_0}\chi T.
+
+Hall terms cancel. The remaining terms are sheet dissipation, outgoing
+shear-wave power, and incoming work. Tests check this identity, the analytic
+modal rates, both field polarities, reference subtraction, forcing-event
+timing, and continuation with both magnetic state components. Numerical
+agreement does not remove the slow-gap approximation: fast relaxation
+transients need a propagation-timescale check.
+
+``Simulation(alfven_speed=...)`` evolves this radial system, with both
+magnetic states carried through input events, output and restart. See
+:doc:`boundary_response` for a complete example. **It does not enable
+dynamic FAC in the dipole/MAGE scripts.** Curved geometry still needs compatible gap reconstruction
+and ribbon-flux operators. In particular, a local outgoing load does not
+automatically make the cap/closed-line junction regular at a grazing field
+line. That issue must be resolved explicitly, not by tapering the current,
+shifting the boundary, or applying hidden smoothing.
+
+One-way coupling to MAGE is distinct from this local absorbing approximation.
+A prescribed linear exterior response can transmit a correction between
+conjugate upper-boundary ports without updating MAGE. Such an upper load
+generally has spatial coupling and memory. For closed lines whose exterior
+segment shrinks to zero at the grazing junction, conjugate transmission,
+not independent absorption at the two ports, is the consistent limit.
+Neither that general response operator nor its curved-gap integration is
+implemented by the radial model above.
+
+Radial-shell reconstruction and dipole ribbon flux
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The spatial construction now has an explicit operator path from ionospheric
+radial current to magnetic flux through a dipole field-line ribbon. It is
+separate from time integration. No additional ribbon state or class is used.
+
+``gap_field.gap_current_projection_operators`` projects an explicit current
+evaluation map onto SH coordinates on concentric shells. This can be the
+existing continuation :math:`\mathbf j=\mathbf B_0 j_r(R_I)/B_{0r}(R_I)`,
+or the local connected-segment representation :math:`\mathbf j=\alpha\mathbf B_0`.
+Radial current is sampled at cell edges;
+the divergence-free horizontal current is sampled at cell midpoints. The
+same physical current-continuation operator is used by the existing PFAC
+calculation. The new field reconstruction uses these two radial
+representations:
+
+* ``gap_shell_current_field_operator`` integrates a constant horizontal
+  divergence-free current coefficient inside each radial cell. Regular
+  and irregular magnetic Green functions are integrated analytically,
+  splitting the cell at the evaluation radius. This includes sources both
+  inside and outside that radius, with no artificial thin-sheet field jumps
+  at the cell midpoints. Potential images enforce zero normal field on both
+  bounding spheres.
+* ``gap_radial_current_field_operator`` interpolates :math:`r^2j_r` between
+  radial edges and obtains the toroidal magnetic field from Ampere's law.
+  Its associated curl-free horizontal current is determined by continuity,
+  not fitted independently.
+* ``gap_boundary_field_operator`` supplies the remaining potential magnetic
+  field with prescribed :math:`B_r` at the inner and outer spheres. These
+  are positive-radial components at both boundaries, not both outward-normal
+  components of the gap domain.
+
+The new cell integration does not silently replace the old midpoint PFAC
+quadrature. Their relation is checked under radial refinement. In particular,
+the old PFAC output is an effective incident field used to calculate the
+ionospheric shielding current, not the total field at the inner boundary:
+the shielded current contribution has zero :math:`B_r` there.
+
+For the axis-aligned signed dipole
+
+.. math::
+
+   \mathbf B_0=\frac{\mathcal M}{r^3}
+       (2\cos\theta,\sin\theta,0),\qquad
+   \psi=\frac{\mathcal M\sin^2\theta}{r},
+
+``dipole_ribbon_quadrature`` uses the labels :math:`(\psi,\phi)` and
+integrates in colatitude, including across the apex. Public coordinate
+angles are in degrees, as in Kompe; derivatives with respect to longitude
+are per radian. The oriented surface weights are
+
+.. math::
+
+   \mathbf x_\theta\times\mathbf x_\psi
+       &=\frac{r^2}{\psi}\widehat{\boldsymbol\phi},\\
+   \mathbf x_\theta\times\mathbf x_\phi
+       &=r^2(\sin\theta\widehat{\mathbf r}
+                    -2\cos\theta\widehat{\boldsymbol\theta}).
+
+Their contraction with the full evolving magnetic field gives flux per
+transverse label. The two outputs have different coordinate units; they
+must not be treated as two identically scaled physical components in an
+unweighted least-squares fit. Endpoint tangents are chart derivatives,
+not unit vectors or boundary normals. For :math:`\mathbf E\cdot\mathbf B_0=0`,
+
+.. math::
+
+   e_i(\mathrm{end})-e_i(\mathrm{start})
+     =-\frac{d}{dt}\int
+       \mathbf b\cdot(\mathbf x_\theta\times\mathbf x_i)\,d\theta.
+
+The following composition makes the physical sequence explicit. Here
+``ribbon`` is a quadrature dictionary, ``solid`` supplies the poloidal SH
+basis, and ``transform`` supplies the angular integration grid:
+
+.. code-block:: python
+
+   from kompe import SphericalGrid
+   from pynamit.simulation.electrodynamics.gap_field import (
+       gap_current_projection_operators,
+       gap_shell_current_field_operator,
+       gap_radial_current_field_operator,
+       gap_boundary_field_operator,
+   )
+   from pynamit.simulation.electrodynamics.field_line_induction import (
+       dipole_segment_current_operator, ribbon_flux_operator,
+   )
+
+   def current_at_radius(radius):
+       return dipole_segment_current_operator(
+           segments, radius, transform.grid.theta, transform.grid.phi,
+       )
+
+   radial_current, horizontal_current = gap_current_projection_operators(
+       current_at_radius, transform, shell_edges=shell_edges,
+   )
+   grid = SphericalGrid(theta=ribbon["theta"], phi=ribbon["phi"])
+   radii = ribbon["r"]
+   B_from_current = (
+       gap_shell_current_field_operator(solid, grid, radii, shell_edges) @ horizontal_current
+       + gap_radial_current_field_operator(solid, grid, radii, shell_edges) @ radial_current
+   )
+   B_from_boundary = gap_boundary_field_operator(
+       solid, grid, radii, inner_radius=shell_edges[0], outer_radius=shell_edges[-1],
+   )
+   flux = ribbon_flux_operator(ribbon["area_weights"])
+   current_to_flux = flux @ B_from_current
+   boundary_to_flux = flux @ B_from_boundary
+   # Optionally materialize the compact final maps once for evolution.
+   current_to_flux.to_matrix()
+   boundary_to_flux.to_matrix()
+
+Radial kernels share weights across the orders of each harmonic degree.
+The field and quadrature operators retain batches and adjoints without
+constructing a dense point-by-cell-by-harmonic matrix.
+
+There remain important physical limits. On closed lines, conjugate input
+currents must share :math:`\alpha=j_r/B_{0r}`; arbitrary independent northern
+and southern coefficients do not define a continuous field-aligned current.
+Angular projection and radial discretization introduce approximation errors
+that require refinement checks. Fixed-geometry flux maps may be reused;
+time-varying geometry would also introduce their time derivatives. The
+analytic ribbon chart is dipolar, not a general IGRF field-line tracer.
+
+This spatial path is not yet a general dynamic FAC mode. Local independent
+current coordinates are implemented, but the compatible electric boundary,
+grazing-line treatment and full dipole evolution still need verification.
+Existing MAGE simulations continue to use their documented algebraic FAC
+closure; the radial two-state workflow is not substituted for them.
+
+Remaining outer-boundary closure
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+There are two distinct boundary requirements, even before choosing a
+time integrator. The incoming FAC/shear response must be specified, and
+the outer normal magnetic field must obey surface Faraday induction.
+They cannot generally be prescribed independently in all components.
+For example, a radial potential mode with fixed :math:`B_r(R_M)=0`
+has nonzero tangential magnetic field at :math:`R_M`. Setting the full
+incoming characteristic to zero would require
+:math:`\mathbf E_t=-v_A\widehat{\mathbf r}\times\mathbf b_t`.
+Its surface curl is generally nonzero, contradicting that fixed normal
+field. The radial benchmark avoids this conflict by applying its load
+only to the FAC/shear sector, not the full reconstructed magnetic field.
+
+On an oblique surface there is another limitation. Write
+:math:`\mathbf b=\mathbf b_\perp+b_\parallel\widehat{\mathbf B}_0`
+and :math:`s=\operatorname{sign}(\mathbf B_0\cdot\mathbf n)`.
+With :math:`\mathbf E\cdot\mathbf B_0=0`, the full homogeneous local
+characteristic implies
+:math:`\mathbf E=-s v_A\widehat{\mathbf B}_0\times\mathbf b`, whose
+actual boundary Poynting flux is
+
+.. math::
+
+   \frac{(\mathbf E\times\mathbf b)\cdot\mathbf n}{\mu_0}
+   =\frac{s v_A}{\mu_0}\left[
+      |\mathbf b_\perp|^2\widehat{\mathbf B}_0\cdot\mathbf n
+      -b_\parallel\mathbf b_\perp\cdot\mathbf n\right].
+
+The first term is the positive outgoing shear-wave flux. The second has
+no fixed sign. Thus the local shear maps are not a general passive load
+for arbitrary magnetic reconstruction; its potential contribution need
+not be transverse to the main field. Evolving the outer normal field
+would remove the first overconstraint, but not supply the missing
+longitudinal/compressional response in the second example.
+
+The selected architecture is a reduced magnetic gap coupled to an explicit
+linear boundary response, described in :doc:`boundary_response`. MAGE supplies
+the reference trajectory and local plasma properties; no exterior fluid
+solver is required. A boundary response may have memory and couple ports if
+reflections or conjugate transmission are retained. Independent local
+absorbers do not reproduce the zero-length conjugate-transmission limit.
+The unused native-volume prototype has been removed. The oblique boundary
+closure remains a mathematical implementation requirement, not a reason to
+silently substitute either the radial formula or a full MHD solver.

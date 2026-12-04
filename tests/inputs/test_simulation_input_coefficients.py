@@ -32,7 +32,9 @@ def test_simulation_reuses_projection_transforms_for_shared_representations(tmp_
     projector = simulation.inputs._input_projector
 
     transforms = {
-        key: projector.projection_transform(key)
+        key: projector.projection_transform(
+            key, "E_neutral_wind" if key == "E_neutral_wind" else None
+        )
         for key in ("boundary_jr", "boundary_Br", "u", "Q_eff", "E_neutral_wind", "conductance")
     }
 
@@ -319,7 +321,16 @@ def test_E_neutral_wind_rejects_existing_neutral_wind_input(tmp_path):
     simulation.inputs.set_coefficients("u", wind_coefficients, time=0.0)
 
     with np.testing.assert_raises_regex(ValueError, "mutually exclusive"):
-        simulation.inputs.set_coefficients("E_neutral_wind", -wind_coefficients, time=1.0)
+        simulation.inputs.set_coefficients(
+            "E_neutral_wind",
+            {
+                "E_neutral_wind": -wind_coefficients,
+                "E_neutral_wind_r": np.zeros(
+                    simulation.geometry.radial_electric_field_basis.coefficient_count
+                ),
+            },
+            time=1.0,
+        )
 
 
 def test_Q_eff_selection_retains_coefficient_shape(tmp_path):
@@ -723,6 +734,81 @@ def test_set_conductance_projects_dimensionless_log_coordinates(tmp_path, monkey
     np.testing.assert_allclose(recorded["samples"]["log_hall_to_pedersen_ratio"], expected_ratio)
     assert recorded["kwargs"]["time"] == 7.0
     assert recorded["kwargs"]["reg_lambda"] == 1e-3
+
+
+@pytest.mark.parametrize("storage", ["netcdf", "zarr"])
+@pytest.mark.parametrize("horizontal", ["SH", "CS"])
+def test_full_electric_wind_storage_retains_radial_mean_and_time(tmp_path, storage, horizontal):
+    """Radial E is a scalar field, not a mean-free potential."""
+    from pynamit import InputPreparation, Simulation
+    from pynamit.results.input_fields import evaluate_projected_input
+
+    preparation = InputPreparation(Nmax=3, Mmax=2, Ncs=4, horizontal_basis_kind=horizontal)
+    series = preparation.input_series
+    H = series.get_field_space("E_neutral_wind", "E_neutral_wind")
+    R = series.get_field_space("E_neutral_wind", "E_neutral_wind_r")
+    assert H.mean_free and not R.mean_free
+    times = np.array([0.0, 0.3])
+    radial = np.array([1e-3, -2e-3])[:, None] * R.basis.scalar_constant_coefficients
+    tangential = np.arange(2 * H.coefficient_count).reshape(H.shape) * 1e-6
+    tangential = np.stack((tangential, -2 * tangential))
+    preparation.set_coefficients(
+        "E_neutral_wind", {"E_neutral_wind": tangential, "E_neutral_wind_r": radial}, time=times
+    )
+    preparation.save(tmp_path / "inputs", artifact_storage=storage)
+    reopened = InputPreparation.from_directory(tmp_path / "inputs")
+    entry = reopened.input_series.get_entry("E_neutral_wind", 3 * 0.1)
+    np.testing.assert_allclose(entry["E_neutral_wind_r"], radial[1])
+    evaluated = evaluate_projected_input(reopened, "E_neutral_wind", times)
+    np.testing.assert_allclose(
+        evaluated["E_neutral_wind_r"],
+        np.broadcast_to([1e-3, -2e-3], (preparation.model_grid.size, 2)),
+        atol=1e-17,
+    )
+    copied = Simulation.from_inputs(reopened, enable_pfac_coupling=False)
+    np.testing.assert_allclose(
+        copied.inputs.input_series.get_entry("E_neutral_wind", 0.3)["E_neutral_wind_r"], radial[1]
+    )
+
+
+def test_full_electric_wind_setter_projects_three_physical_components():
+    """Fit radial scalar and horizontal vector samples on one grid."""
+    from pynamit import InputPreparation
+    from pynamit.results.input_fields import evaluate_projected_input
+
+    preparation = InputPreparation(Nmax=3, Mmax=2, Ncs=6)
+    grid = preparation.model_grid
+    radial = np.full(grid.size, 2e-3)
+    theta = 1e-3 * np.sin(np.deg2rad(grid.theta))
+    preparation.set_E_neutral_wind(radial, theta, np.zeros(grid.size), grid=grid)
+    fields = evaluate_projected_input(preparation, "E_neutral_wind", 0)
+    np.testing.assert_allclose(fields["E_neutral_wind_r"], radial, atol=1e-17)
+    np.testing.assert_allclose(fields["E_neutral_wind_theta"], theta, atol=1e-17)
+    np.testing.assert_allclose(fields["E_neutral_wind_phi"], 0, atol=1e-17)
+
+
+def test_old_horizontal_electric_wind_remains_readable_but_cannot_drive_new_run(tmp_path):
+    """Never invent radial E while reading the former input schema."""
+    from pynamit import InputPreparation, Simulation
+    from pynamit.results.input_fields import evaluate_projected_input
+    from pynamit.simulation.input_manifest import validate_prepared_input_compatibility
+    from pynamit.simulation.schema import build_simulation_schema
+
+    legacy = InputPreparation(Nmax=2, Mmax=1, Ncs=4)
+    legacy._constraint_norm = "physical_surface_v2"
+    legacy.schema = build_simulation_schema(legacy.geometry, legacy.config, full_vector_wind=False)
+    legacy.input_series = legacy.schema.create_input_series(time_origin=legacy.config.t0)
+    space = legacy.input_series.get_field_space("E_neutral_wind")
+    legacy.set_coefficients("E_neutral_wind", np.ones(space.shape) * 1e-3)
+    legacy.save(tmp_path / "old")
+    reopened = InputPreparation.from_directory(tmp_path / "old")
+    assert "E_neutral_wind_r" not in evaluate_projected_input(reopened, "E_neutral_wind", 0)
+    with pytest.raises(ValueError, match="lack radial E"):
+        Simulation.from_inputs(reopened)
+    with pytest.raises(ValueError, match="lack radial E"):
+        validate_prepared_input_compatibility(
+            reopened.settings, reopened.config, input_datasets=("E_neutral_wind",)
+        )
 
 
 def test_set_resistance_projects_direct_log_conductance_coordinates(tmp_path, monkeypatch):

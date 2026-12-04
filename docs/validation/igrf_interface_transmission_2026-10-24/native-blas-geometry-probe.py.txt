@@ -1,0 +1,59 @@
+"""Stop at the first invalid geometry, preserving inputs and a repeat."""
+import runpy
+import sys
+from pathlib import Path
+
+import numpy as np
+
+root = Path('/Users/andreasskeidsvoll/Repos/PynaMIT-dev')
+directory = root/'docs/validation/igrf_interface_transmission_2026-10-24'
+sys.path.insert(0,str(directory))
+import steady_check
+import steady_geometry
+import scripts.tools.check_igrf_boundary_field as boundary
+
+read = steady_check.read_steady
+def frozen_geometry(path):
+    h, geometry, parent = read(path)
+    def freeze(value):
+        if isinstance(value,dict):
+            for child in value.values():
+                freeze(child)
+        elif isinstance(value,np.ndarray):
+            value.flags.writeable = False
+    freeze(geometry)
+    return h, geometry, parent
+steady_check.read_steady = frozen_geometry
+
+jacobian = steady_geometry.lower_surface_jacobian
+def checked_jacobian(geometry,table):
+    result = jacobian(geometry,table)
+    area = np.linalg.norm(np.cross(result[:,0],result[:,1]),axis=1)
+    if np.any(area==0) or not np.all(np.isfinite(area)):
+        repeat = jacobian(geometry,table)
+        np.savez_compressed('/private/tmp/pynamit-invalid-jacobian.npz',result=result,repeat=repeat,**table)
+        raise ArithmeticError('Invalid Jacobian captured; repeat difference '+str(np.max(np.abs(repeat-result))))
+    return result
+steady_geometry.lower_surface_jacobian = checked_jacobian
+
+series = boundary._endpoint_series
+def checked_series(coefficients,orders,angle,longitude):
+    result = series(coefficients,orders,angle,longitude)
+    if coefficients.shape[-1] == 7:
+        norms = np.linalg.norm(result[:,:6].reshape(-1,2,3),axis=-1)
+        bad = np.any((norms<.5)|~np.isfinite(norms),axis=1)
+        if np.any(bad):
+            repeat = series(coefficients,orders,angle,longitude)
+            np.savez_compressed('/private/tmp/pynamit-invalid-endpoint.npz',coefficients=coefficients,
+                orders=orders,angle=angle,longitude=longitude,result=result,repeat=repeat,bad=bad)
+            raise ArithmeticError('Invalid endpoint captured; repeat difference '+str(np.max(np.abs(repeat-result))))
+    return result
+boundary._endpoint_series = checked_series
+
+sys.argv = [str(directory/'dynamic_weak_check.py'),
+    '--history',str(directory/'regional-closed-m28-dynamic-source-cross-l96.npz'),
+    '--columns','784','785','786','795','796','807','808','823','824','831','832',
+    '--projection-order','24','--projection-longitudes','256',
+    '--electric-order','6','--electric-longitudes','96','--source-order','24','--workers','2',
+    '--output','/private/tmp/pynamit-weak-geometry-probe.json']
+runpy.run_path(sys.argv[0],run_name='__main__')

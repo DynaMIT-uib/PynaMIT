@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
+from contextlib import ExitStack
 from dataclasses import dataclass
+from itertools import product
+from pathlib import Path
 from typing import Any
 
 import h5py
@@ -18,6 +22,259 @@ from pynamit.geomagnetism.kaiju_geopack import kaiju_geopack_sm
 
 GAMERA_EARTH_SPEED_SCALE_M_S = 1.0e5
 MJD_EPOCH = dt.datetime(1858, 11, 17)
+
+
+class GameraBoundaryReader:
+    """Read selected radial cell shells from MPI GAMERA history files.
+
+    Use as a context manager. ``radial_indices`` are global, zero-based
+    cell indices, not vertex radii. Scalars have axes ``(shell, j, k)``;
+    Vectors have axes ``(xyz, shell, j, k)`` in native SM coordinates.
+    ``position_m``, ``B0`` and ``solid_angle`` are time-independent.
+    ``B0`` is the volume-averaged split field, not the point dipole.
+    ``radial_face_radius_m`` has axes (inner/outer face, shell,j,k),
+    giving the mean vertex radius of each radial cell face. The inner
+    face of cell zero, not its centre, is the physical MHD boundary.
+    ``radial_face_position_m`` adds a leading Cartesian component axis;
+    positions lie at that radius in the mean vertex direction.
+    ``radial_face_solid_angle`` integrates the actual face vertices.
+
+    ``steps``, ``mjd`` and ``time_seconds`` retain the saved history,
+    including its first frame. ``read(step)`` takes a saved step number,
+    not an index into that history. It returns total ``B`` in tesla,
+    ``velocity`` in m/s and ``number_density`` in m^-3. Mass density
+    requires the run's mass normalization, not an assumed composition.
+    Reading and geometry calculations run on the CPU; only the requested
+    radial slices are loaded.
+    """
+
+    def __init__(self, directory, tag="msphere", *, radial_indices=(0,)):
+        self.directory = Path(directory)
+        self.tag = tag
+        indices = np.asarray(radial_indices)
+        if (
+            indices.ndim != 1
+            or not indices.size
+            or indices.dtype.kind not in "iu"
+            or np.any(indices < 0)
+            or np.unique(indices).size != indices.size
+        ):
+            raise ValueError("radial_indices must be distinct nonnegative integer cell indices.")
+        self.radial_indices = indices
+        self._stack = None
+
+    def __enter__(self):
+        """Open and validate MPI histories and shell geometry."""
+        if self._stack is not None:
+            raise RuntimeError("GameraBoundaryReader is already open.")
+        pattern = re.compile(
+            rf"{re.escape(self.tag)}_"
+            + r"(\d{4})_(\d{4})_(\d{4})_(\d{4})_(\d{4})_(\d{4})\.gam\.h5"
+        )
+        paths = {}
+        partitions = set()
+        for path in sorted(self.directory.glob(f"{self.tag}_*.gam.h5")):
+            match = pattern.fullmatch(path.name)
+            if match:
+                ranks = tuple(map(int, match.groups()))
+                partitions.add(ranks[:3])
+                paths[ranks[3:]] = path
+        if len(partitions) != 1:
+            raise ValueError(
+                "Expected one MPI GAMERA partition layout matching the requested tag."
+            )
+        partition_shape = partitions.pop()
+        if set(paths) != set(product(*(range(n) for n in partition_shape))):
+            raise ValueError("GAMERA history files do not form a complete MPI partition.")
+
+        with ExitStack() as stack:
+            files = {
+                rank: stack.enter_context(h5py.File(path, "r")) for rank, path in paths.items()
+            }
+            first = files[(0, 0, 0)]
+            self.source_files = tuple(paths.values())
+            if (
+                _h5_text(first.attrs["UnitsID"]) != "EARTH"
+                or _h5_text(first.attrs["timeID"]) != "s"
+            ):
+                raise ValueError("GAMERA boundary reading requires EARTH units and timeID='s'.")
+            time_scale = float(first.attrs["tScl"])
+            if not np.isfinite(time_scale) or time_scale <= 0:
+                raise ValueError("GAMERA tScl must be finite and positive.")
+            self.length_scale_m = time_scale * GAMERA_EARTH_SPEED_SCALE_M_S
+            self.mag_m0_nT = float(first.attrs["MagM0"])
+            if not np.isfinite(self.mag_m0_nT) or self.mag_m0_nT == 0:
+                raise ValueError("GAMERA MagM0 must be finite and nonzero.")
+            self.steps = np.array(
+                sorted(int(name[5:]) for name in first if name.startswith("Step#"))
+            )
+            if not self.steps.size:
+                raise ValueError("GAMERA history contains no saved steps.")
+            self.mjd = np.array([first[f"Step#{step}"].attrs["MJD"] for step in self.steps])
+            self.time_seconds = np.array(
+                [first[f"Step#{step}"].attrs["time"] for step in self.steps]
+            )
+            for times in (self.mjd, self.time_seconds):
+                if np.any(~np.isfinite(times)) or np.any(np.diff(times) <= 0):
+                    raise ValueError("GAMERA saved times must be finite and strictly increasing.")
+            vertex_shape = first["X"].shape
+            if len(vertex_shape) != 3 or min(vertex_shape) < 2:
+                raise ValueError("GAMERA boundary reading requires a three-dimensional cell grid.")
+            # HDF5 axes are (k,j,i); Kaipy reverses them to (i,j,k).
+            self._cell_shape = tuple(n - 1 for n in vertex_shape)
+            nk, nj, ni = self._cell_shape
+            if np.any(self.radial_indices >= ni * partition_shape[0]):
+                raise ValueError("radial_indices exceed the GAMERA radial cell count.")
+            self.shape = (
+                len(self.radial_indices),
+                nj * partition_shape[1],
+                nk * partition_shape[2],
+            )
+            self._shells = []
+            vertices = np.empty(self.shape + (8, 3))
+            for (i, j, k), file in files.items():
+                for name in ("UnitsID", "timeID", "tScl", "MagM0"):
+                    if file.attrs[name] != first.attrs[name]:
+                        raise ValueError(f"GAMERA MPI blocks disagree on {name}.")
+                steps = sorted(int(name[5:]) for name in file if name.startswith("Step#"))
+                if not np.array_equal(steps, self.steps):
+                    raise ValueError("GAMERA MPI blocks have different saved steps.")
+                for step, mjd, time in zip(self.steps, self.mjd, self.time_seconds, strict=True):
+                    attrs = file[f"Step#{step}"].attrs
+                    if attrs["MJD"] != mjd or attrs["time"] != time:
+                        raise ValueError(f"GAMERA MPI blocks disagree on time at Step#{step}.")
+                    if attrs["hasGhosts"] != 0:
+                        raise ValueError(
+                            "GAMERA boundary reading requires ghost-free history fields."
+                        )
+                for name in ("X", "Y", "Z"):
+                    if file[name].shape != vertex_shape:
+                        raise ValueError("GAMERA MPI blocks have inconsistent vertex shapes.")
+                    if _h5_text(file[name].attrs["Units"]) != "CODE":
+                        raise ValueError("GAMERA vertex coordinates must use CODE units.")
+                jslice = slice(j * nj, (j + 1) * nj)
+                kslice = slice(k * nk, (k + 1) * nk)
+                for shell, radial_index in enumerate(self.radial_indices):
+                    local_index = int(radial_index - i * ni)
+                    if not 0 <= local_index < ni:
+                        continue
+                    self._shells.append((file, local_index, shell, jslice, kslice))
+                    xyz = np.stack(
+                        [
+                            file[name][:, :, local_index : local_index + 2].T
+                            for name in ("X", "Y", "Z")
+                        ],
+                        axis=-1,
+                    )
+                    vertices[shell, jslice, kslice] = np.stack(
+                        (
+                            xyz[0, :-1, :-1],
+                            xyz[1, :-1, :-1],
+                            xyz[1, 1:, :-1],
+                            xyz[0, 1:, :-1],
+                            xyz[0, :-1, 1:],
+                            xyz[1, :-1, 1:],
+                            xyz[1, 1:, 1:],
+                            xyz[0, 1:, 1:],
+                        ),
+                        axis=-2,
+                    )
+            self.position_m = (
+                np.moveaxis(_trilinear_hexahedron_volume_centers(vertices), -1, 0)
+                * self.length_scale_m
+            )
+            self.radial_face_radius_m = (
+                np.stack(
+                    [
+                        np.linalg.norm(vertices[..., corners, :], axis=-1).mean(axis=-1)
+                        for corners in ([0, 3, 4, 7], [1, 2, 5, 6])
+                    ]
+                )
+                * self.length_scale_m
+            )
+            faces = np.stack(
+                [vertices[..., corners, :] for corners in ([0, 3, 7, 4], [1, 2, 6, 5])]
+            )
+            direction = (faces / np.linalg.norm(faces, axis=-1, keepdims=True)).mean(axis=-2)
+            direction /= np.linalg.norm(direction, axis=-1, keepdims=True)
+            self.radial_face_position_m = np.moveaxis(direction, -1, 0) * self.radial_face_radius_m
+            self.radial_face_solid_angle = _quadrilateral_solid_angle(faces)
+            self.solid_angle = _gamera_boundary_solid_angle(vertices)
+            self.B0 = self._read_cell_fields(("Bx0", "By0", "Bz0"), "nT", 1e-9)
+            self._stack = stack.pop_all()
+        return self
+
+    def __exit__(self, *exc):
+        """Close all MPI history files."""
+        self._stack.close()
+        self._stack = None
+
+    def _read_cell_fields(self, names, units, scale, step=None):
+        fields = np.empty((len(names),) + self.shape)
+        for file, radial_index, shell, jslice, kslice in self._shells:
+            group = file if step is None else file[f"Step#{step}"]
+            for component, name in enumerate(names):
+                dataset = group[name]
+                if dataset.shape != self._cell_shape:
+                    raise ValueError(f"GAMERA {dataset.name} has an inconsistent cell shape.")
+                if _h5_text(dataset.attrs["Units"]) != units:
+                    raise ValueError(f"GAMERA {dataset.name} must use {units} units.")
+                fields[component, shell, jslice, kslice] = (
+                    np.asarray(dataset[:, :, radial_index].T, dtype=float) * scale
+                )
+        if np.any(~np.isfinite(fields)):
+            raise ValueError(f"GAMERA fields {names} must be finite on the selected shells.")
+        return fields
+
+    def read(self, step):
+        """Read total B, velocity and number density at a saved step."""
+        if self._stack is None:
+            raise RuntimeError("Use GameraBoundaryReader as an open context manager.")
+        if step not in self.steps:
+            raise ValueError(f"Step#{step} is not in the GAMERA saved history.")
+        B = self._read_cell_fields(("Bx", "By", "Bz"), "nT", 1e-9, step)
+        velocity = self._read_cell_fields(("Vx", "Vy", "Vz"), "km/s", 1e3, step)
+        number_density = self._read_cell_fields(("D",), "#/cc", 1e6, step)[0]
+        if np.any(number_density <= 0):
+            raise ValueError("GAMERA number density must be positive on the selected shells.")
+        return {"B": B, "velocity": velocity, "number_density": number_density}
+
+    def reconstruct_inner_magnetic_field(self, step, *, radial_order):
+        """Extrapolate the perturbation B to the physical inner face.
+
+        Return native Cartesian SM components (3,j,k), in tesla.
+        Subtract the saved volume-averaged split dipole BEFORE fitting;
+        extrapolating the much larger total B would invent dipole FAC.
+        The one-sided polynomial in radius follows each logical radial
+        cell line, using cell centres 0..radial_order. Order zero holds
+        the first cell value. Order one is linear, order two quadratic.
+
+        This is a declared trace reconstruction, not saved face data.
+        The grid is curvilinear and cell B is volume averaged; compare
+        radial orders as an input sensitivity, not proof of native
+        boundary convergence. It does not reconstruct magnetic flux
+        through the face, nor impose the reduced model's normal field.
+        """
+        if self._stack is None:
+            raise RuntimeError("Use GameraBoundaryReader as an open context manager.")
+        if step not in self.steps:
+            raise ValueError(f"Step#{step} is not in the GAMERA saved history.")
+        if not isinstance(radial_order, (int, np.integer)) or radial_order < 0:
+            raise ValueError("radial_order must be a nonnegative integer.")
+        requested = np.arange(radial_order + 1)
+        if not np.all(np.isin(requested, self.radial_indices)):
+            raise ValueError("The reader must include radial cells 0..radial_order.")
+        indices = np.array([np.flatnonzero(self.radial_indices == i)[0] for i in requested])
+        radius = np.linalg.norm(self.position_m[:, indices], axis=0)
+        target = self.radial_face_radius_m[0, indices[0]]
+        if np.any(np.diff(radius, axis=0) <= 0) or np.any(target >= radius[0]):
+            raise ValueError("The inner trace requires outward-ordered cells beyond the face.")
+        weights = np.ones_like(radius)
+        for i in requested:
+            other = requested[requested != i]
+            weights[i] = np.prod((target - radius[other]) / (radius[i] - radius[other]), axis=0)
+        field = self._read_cell_fields(("Bx", "By", "Bz"), "nT", 1e-9, step) - self.B0
+        return np.einsum("sjk,csjk->cjk", weights, field[:, indices])
 
 
 def _datetime_from_mjd(value: float) -> dt.datetime:
@@ -300,10 +557,15 @@ def _gamera_boundary_solid_angle(vertices: np.ndarray) -> np.ndarray:
         ),
         axis=-2,
     )
-    norms = np.linalg.norm(mid_shell, axis=-1, keepdims=True)
+    return _quadrilateral_solid_angle(mid_shell)
+
+
+def _quadrilateral_solid_angle(vertices: np.ndarray) -> np.ndarray:
+    """Integrate spherical quadrilaterals with cyclic vertices."""
+    norms = np.linalg.norm(vertices, axis=-1, keepdims=True)
     if np.any(~np.isfinite(norms)) or np.any(norms <= 0.0):
         raise RuntimeError("GAMERA inner-boundary vertices must have finite nonzero radii.")
-    unit = mid_shell / norms
+    unit = vertices / norms
     lower_left, upper_left, upper_right, lower_right = np.moveaxis(unit, -2, 0)
     # Build provider-file geometry on the CPU before input projection.
     with backend_context("numpy"):

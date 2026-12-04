@@ -84,6 +84,10 @@ def _build_input_transforms(
     transforms = {}
     for key in keys:
         space = schema.input_field_spaces[key]
+        if isinstance(space, dict):
+            # Display vectors on the vector grid; the radial field
+            # is evaluated there too when the stream contains it.
+            space = space[key]
         target_grid = vector_grid if space.representation == "helmholtz" else scalar_grid
         basis = space.basis
         cache_key = (basis.signature, target_grid.signature)

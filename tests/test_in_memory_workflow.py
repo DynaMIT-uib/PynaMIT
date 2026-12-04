@@ -56,15 +56,15 @@ def test_one_fit_policy_covers_input_preparation_and_evolution(algorithm, kind, 
 def _prepare_inputs(*, horizontal_basis_kind="SH", integrator="euler", changing=False):
     preparation = InputPreparation.from_config(
         SimulationConfig(
-            Nmax=2,
-            Mmax=1,
-            Ncs=4,
-            horizontal_basis_kind=horizontal_basis_kind,
             main_field_kind="radial",
             enable_pfac_coupling=False,
             integrator=integrator,
             least_squares_solver="normal_pinv",
-        )
+        ),
+        Nmax=2,
+        Mmax=1,
+        Ncs=4,
+        horizontal_basis_kind=horizontal_basis_kind,
     )
     spaces = preparation.schema.input_field_spaces
     shape = spaces["conductance"].shape
@@ -144,7 +144,6 @@ def test_sample_batches_preserve_every_output_row(horizontal_basis_kind, integra
             # between matrix-vector and matrix-matrix evaluation.
             atol = 1e-12 if name.endswith(("_Phi", "_W")) else 1e-22
             np.testing.assert_allclose(values, reference.outputs[key][name], rtol=1e-10, atol=atol)
-    assert not simulation._time_evolution._output_samples
 
 
 def test_interrupted_evolution_retains_pending_samples_and_resumes(monkeypatch):
@@ -184,7 +183,6 @@ def test_interrupted_evolution_retains_pending_samples_and_resumes(monkeypatch):
     np.testing.assert_allclose(
         simulation.outputs["dynamic"].time, [0.0, 0.0002, 0.0004, 0.0006, 0.0008]
     )
-    assert not simulation._time_evolution._output_samples
     simulation.evolve_to_time(0.001, **options)
     reference.evolve_to_time(0.001, **options)
     xr.testing.assert_allclose(simulation.outputs["dynamic"], reference.outputs["dynamic"])
@@ -317,7 +315,7 @@ def test_from_inputs_rejects_incompatible_geometry_before_writing(tmp_path):
     """Copying must not reinterpret a coefficient space."""
     preparation = _prepare_inputs()
     destination = tmp_path / "incompatible"
-    with pytest.raises(ValueError, match="Nmax"):
+    with pytest.raises(TypeError, match="Nmax"):
         Simulation.from_inputs(preparation, Nmax=3, simulation_directory=destination)
     assert not destination.exists()
 
@@ -438,7 +436,7 @@ def test_interpolated_equilibrium_uses_one_selected_closure():
     preparation = _prepare_inputs(changing=True)
     simulation = Simulation.from_inputs(preparation)
     midpoint = 0.0006
-    interpolated = InputPreparation.from_config(preparation.config)
+    interpolated = InputPreparation.from_config(preparation.config, geometry=preparation.geometry)
     for key in preparation:
         entry = preparation.input_series.get_entry(key, midpoint, interpolation=True)
         interpolated.input_series.add_entry(key, entry, time=midpoint)

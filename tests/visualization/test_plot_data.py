@@ -330,12 +330,21 @@ def test_plot_data_inspects_neutral_wind_electric_field_input(tmp_path):
         enable_pfac_coupling=False,
         artifact_storage="netcdf",
     )
-    coeff_length = simulation.results.schema.input_field_spaces["E_neutral_wind"].coefficient_count
+    coeff_length = simulation.inputs.input_series.get_field_space(
+        "E_neutral_wind", "E_neutral_wind"
+    ).coefficient_count
     cf_coeffs = np.zeros(coeff_length)
     df_coeffs = np.zeros(coeff_length)
     cf_coeffs[0] = 1.0e-3
     simulation.inputs.set_coefficients(
-        "E_neutral_wind", np.stack((cf_coeffs, df_coeffs)), time=0.0
+        "E_neutral_wind",
+        {
+            "E_neutral_wind": np.stack((cf_coeffs, df_coeffs)),
+            "E_neutral_wind_r": np.zeros(
+                simulation.geometry.radial_electric_field_basis.coefficient_count
+            ),
+        },
+        time=0.0,
     )
 
     view = plot_data.PlotData.from_directory(tmp_path)

@@ -111,9 +111,11 @@ winds, start with the three-dimensional wind-current moment
    \mathbf q=\Sigma_P(\mathbf u_P\times\mathbf B)
       +\Sigma_H\,\mathbf b\times(\mathbf u_H\times\mathbf B),
    \qquad
-   \mathbf E_{\mathrm{wind},h}
-      =[-\eta_P\mathbf q_\perp-\eta_H(\mathbf q\times\mathbf b)]_h.
+   \mathbf E_{\mathrm{wind}}
+      =-\eta_P\mathbf q_\perp-\eta_H(\mathbf q\times\mathbf b).
 
+All three components are retained for field-line matching. Only induction
+and horizontal output potentials use the subsequent Helmholtz projection.
 The independent test inverts the full 3-D conductivity tensor before taking
 large parallel conductivity; it includes both signs of Br, a dip-equatorial
 direction, and several height layers. It checks that equal weighted winds
@@ -138,6 +140,142 @@ An especially useful whole-model check has uniform conductance and
 The added test exercises the complete response, equilibrium, Faraday map,
 and exponential integrator in both orientations. Pedersen always damps this
 case; reversing the main field reverses Hall forcing, not dissipation.
+
+Exact symbolic checks and their limits
+--------------------------------------
+
+``tests/test_symbolic_physics.py`` makes a small set of the independent
+derivations executable with SymPy, installed only by the test extra.
+Production operators do not import it. The tests start from constitutive
+laws, scalar magnetic potentials and Cartesian chart derivatives; they
+do not ask a symbolic engine to simplify a production formula against
+itself. NumPy and JAX results are then compared with those expectations.
+
+The exact checks cover:
+
+* inversion of finite parallel conductivity followed by its infinite
+  limit, perpendicular E, Hall cancellation from Joule power, and the
+  genuinely singular horizontal inverse at ``Br=0``;
+* independently weighted Pedersen/Hall winds, including their common-wind
+  reduction to ``-u cross B``;
+* solenoidal magnetic-potential continuation, the Ampere sheet jump and
+  spherical Faraday signs and radius factors;
+* an arbitrary axisymmetric dipole twist ``F(psi)``, both oriented ribbon
+  area covectors, and both dipole polarities;
+* propagation of the transverse Faraday equation by ideal field-line
+  transport, using the solenoidal magnetic-rate identity;
+* a simultaneous poloidal/FAC history in a dipole gap, including every
+  Faraday component, normal electric derivatives, and both normal traces;
+* magnetic/electric jump conditions for a torsional current sheet, and a
+  Hall-driven planar example with continuous tangential E but logarithmic Br;
+* the dipole cap-current endpoint cusp, its opposite-side square-root
+  normal response, and a modal transient that requires the history term;
+* smooth m=1,2 non-axisymmetric dipole currents, with an independent
+  divergence correction and harmonic images imposing both normal traces;
+* the exact logarithmic radial solution of a resonant Poisson source in
+  the smooth current-potential reconstruction experiment;
+* the shell Neumann Green function's homogeneous equation, both endpoint
+  derivatives and unit source jump, followed by a polynomial-source solve;
+* oblique outgoing-wave power, including its reciprocal grazing factor;
+* equivalent positive and subtractive impedance tensors, including the
+  additive drive in the total ideal normal electric field;
+* the volume term in the integration-by-parts derivation of weak Faraday.
+
+In particular, with a test magnetic field v,
+
+.. math::
+
+   \mathbf v\cdot\dot{\mathbf b}
+     =-\nabla\cdot(\mathbf E\times\mathbf v)
+      -\mathbf E\cdot(\nabla\times\mathbf v).
+
+The last term vanishes for ideal E only when the test field's curl is
+parallel to B0. Omitting it in a finite assembly does not establish that
+its approximate magnetic space has this property. Positive energy and a
+passive discrete boundary can therefore coexist with local equation errors.
+The volume-current magnetic expansion can now be refined independently
+of the evolving normal-field coefficients, and radial current flux uses
+one shared local-cubic interpolant for field, energy and curl diagnostics.
+Independent polynomial-current tests verify its Ampere derivative, including
+at interpolation nodes. The native refinement study still finds nonzero
+perpendicular reconstructed current; this is a measured limitation, not
+a newly assumed volume dissipation. See :ref:`gap-current-basis-convergence`.
+
+These are algebraic checks, not validation of the infinite-conductivity,
+thin-sheet, stationary-background, inertia-free or memoryless-boundary
+assumptions. They also do not prove that height integration commutes with
+tensor inversion when field direction varies with height. The curved-gap
+study in :doc:`boundary_response` separately checks reconstructed current,
+ribbon induction, off-grid sheet Faraday, and all components of Faraday
+for independently reconstructed interior E. The interior checks distinguish
+the transported sheet residual from ribbon-quadrature error; they are
+fixed probe checks, not a complete volume error norm. Its axisymmetric magnetic
+field now retains the specified current exactly, with independent curl,
+volume-energy and integrated-ribbon tests. The general longitude-dependent
+reconstruction still has unresolved spatial residuals. No complete IGRF dynamic
+gap or production MAGE event is certified by these symbolic identities.
+The separate :ref:`igrf-inductive-mapping` check traces actual IGRF lines
+in geographic Cartesian coordinates. It compares ribbon mapping with an
+ideal E constructed from independent scalar line integrals, for both a
+force-free current rate and a potential magnetic rate. Twelve cap/conjugate
+paths in both hemispheres show second-order transverse convergence.
+Ampere, divergence and Faraday are also checked by independent Cartesian
+differences; backend, frame and path-reversal tests use the same maps as
+the dipole model. This validates mapping in non-dipole geometry, not
+the full IGRF sheet/upper-boundary closure.
+
+The :doc:`igrf_validation` benchmark additionally couples a manufactured
+dynamic IGRF history to both spherical boundaries and the existing work
+compiler. Independent Cartesian derivatives, physical ribbon units,
+volume energy and held-input time refinement are checked. Its constant-alpha
+mode must retain zero rate in this particular history; arbitrary evolving
+IGRF currents remain unvalidated. A separate refinement splits upper-load
+quadrature at the actual IGRF grazing curve, avoiding an error that matching
+manufactured drives could otherwise cancel.
+
+The junction current is now part of the same ``DipoleGap`` assembly,
+including nonzero longitude Fourier modes. Its independent tests distinguish
+distributional sheet current from finite alpha, verify self/cross energy,
+retain both Hall footprint
+delta functions, and check ribbon induction, forcing and restart with the
+enriched state. Finite-area convergence does not imply bounded pointwise
+fields at the logarithmic Hall footprint. Off-interface interior checks
+verify both perpendicular Faraday components and transport of the finite-SH
+sheet residual, without claiming that this projection residual vanishes.
+The canonical junction reconstruction uses the exact toroidal field and
+matching finite-SH poloidal potentials. It retains zero divergence, both
+normal traces and the sheet jump, with an unresolved horizontal DF current
+tail. This same field now supplies boundary traces, interior evaluation
+and energy. The double layer remains an independent off-interface
+reference, not a different interior field silently used during evolution;
+its quadrature is not a reliable reference arbitrarily near the sheet.
+See :ref:`gap-harmonic-junction` and :ref:`gap-spatial-convergence`.
+
+The connected volume-current and junction fields now share a positive
+energy quadrature, with exact poloidal SH products. Independent flux
+antiderivatives test generalized energy eigenvalues and near-canceling
+field combinations; separate direct-volume tests check all mixed terms
+and both harmonic normalizations. No eigenvalue clipping or regularization
+is used. This repairs energy quadrature, not the unresolved cap-current
+normal-trace cusp. A separate symbolic half-space calculation derives
+that cusp's opposite-side square-root response and its required history
+term. Imposing the asymptotic response instantaneously would violate
+Faraday; no such algebraic constraint has been added.
+
+The current-coordinate tests independently verify the invertible
+Legendre/Jacobi change through field evaluation, congruence of both H
+and C, and similarity of the full driven evolution. The dynamic cusp
+benchmark checks magnetic energy and the exact ramp-response history
+against the work-equation compiler. Independent weak Faraday diagnostics
+test above the evolving normal-field bandlimit and report the excluded
+mean rate separately. Neither coordinate conditioning nor these local
+benchmarks establishes curved-gap spatial convergence.
+Manufactured residual-work tests separately retain nonzero Faraday error:
+they verify both omitted volume pairings and the actual boundary work
+against exact integrals. Cap and closed-line pullbacks agree for both
+dipole polarities, including apex nodes without division by radial B.
+These identities rule out adding just one residual term as a closure;
+they do not supply a replacement finite-space model.
 
 Coverage ledger
 ---------------
@@ -235,9 +373,13 @@ the stated contracts, not a claim of exhaustive coverage of its module.
      - Dipole Br/Btheta, radial ``r^-2`` model, IGRF nT/km boundaries,
        GEO/MAG/SM rotations, modified-apex dual bases, conjugacy,
        ``r/sin²(theta)`` dipole shell and current mapping along B.
+       Full electric bases retain rank two at the equator. IGRF gradients
+       are aligned perpendicular to model B with reciprocal duality checked;
+       the approximate apex coordinates are not made exact by this step.
        Exact dipole-apex branch ambiguity now raises explicitly.
      - ``test_main_field.py``, ``test_kaiju_geopack_reference.py``
-       (stored independent Kaiju Fortran rotations)
+       (stored independent Kaiju Fortran rotations),
+       ``test_interhemispheric.py``
    * - PynaMIT: conductance coordinates and thin-sheet Ohm law
      - Reciprocal Pedersen/Hall conversion, dimensionless log magnitude and
        log ratio, stable reconstruction, signed resistance tensor, motional
@@ -265,11 +407,16 @@ the stated contracts, not a claim of exhaustive coverage of its module.
      - ``test_magnetic_boundary.py``, ``test_physical_identities.py``
    * - PynaMIT: electrodynamic response and hemispheric coupling
      - Ohm maps compose explicit JS terms; toroidal coefficients solve radial
-       current and conjugate-E residuals. Feedback elimination and forcing
-       enter with the signs fixed by those equations. The conjugate condition
-       is weighted least squares, not an exact boundary constraint.
+       current and conjugate-E residuals. Prescribed current enters only
+       cap rows; paired current continuity is homogeneous. Local forward
+       elimination measures full pointwise electric-field errors before
+       horizontal projection, not the old inverse-apex norm. An analytic
+       confined-wind solution checks spatial convergence independently of
+       the solver, and IGRF tests refine conjugate quadrature separately.
+       The constraints do not guarantee equatorial regularity or
+       resolution-independent control of radial currents.
      - ``test_electrodynamic_response.py``, ``test_physical_identities.py``,
-       ``regression/``
+       ``test_interhemispheric.py``, ``regression/``
    * - PynaMIT: induction and equilibrium
      - Physical-Br/private-k conversion, Faraday factor ``1/RI``, feedback,
        forcing, and minimum-norm equilibrium. Absolute integration tolerance
@@ -391,6 +538,12 @@ Model assumptions and residuals
   equator, but recovering radial E from ``E dot B=0`` or currents through
   ``1/Br`` is not generally defined there. This is not a complete electrojet
   or three-dimensional ionosphere model.
+* The forward interhemispheric residual has a smooth equatorial family with
+  fixed radial-current norm but vanishing matching residual. Even exact
+  zero equatorial current does not give uniform current control. The
+  derivation, corrected cap-only right-hand side, and finite-projection
+  qualification are stated in :doc:`numerical_model`. A converged finite
+  solve is not evidence of convergence under spatial refinement.
 * A single conductivity-weighted wind is insufficient for all height-varying
   dynamos. Separate Pedersen/Hall first moments suffice for the implemented
   electric forcing, but not for heating, which also involves wind second

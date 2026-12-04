@@ -5,6 +5,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
+from pynamit.geomagnetism import MainField
 from pynamit.workflows.mage.prepared_forcing import (
     CONDUCTANCE_FLOOR_MODEL,
     HALL_CONDUCTANCE_FLOOR_S,
@@ -49,6 +50,10 @@ def _write_projection_forcing(path: Path, *, hall_conductance=5.0) -> None:
     )
     step_shape = (2, *latitude.shape)
     hall = np.broadcast_to(np.asarray(hall_conductance, dtype=float), step_shape)
+    magnetic_latitude, _ = MainField(
+        kind="kaiju_dipole", epoch=2020
+    ).geographic_to_magnetic_coordinates(latitude, longitude)
+    radial_current = np.where(np.abs(magnetic_latitude) >= 35.0, 0.1, np.nan)
 
     with h5py.File(path, "w") as output:
         string_dtype = h5py.string_dtype("utf-8")
@@ -59,14 +64,14 @@ def _write_projection_forcing(path: Path, *, hall_conductance=5.0) -> None:
             output.create_dataset(name, data=np.zeros(2))
             output[name].attrs["units"] = "s"
         for name, values in {
-            "boundary_radius": np.full(latitude.shape, 7.0e6),
+            "boundary_radius": np.full(latitude.shape, 13.0e6),
             "boundary_solid_angle": np.full(latitude.shape, 4.0 * np.pi / latitude.size),
             "ionosphere_lat": latitude,
             "ionosphere_lon": longitude,
             "boundary_lat": latitude,
             "boundary_lon": longitude,
             "delta_Br": np.full(step_shape, 10.0),
-            "jr": np.full(step_shape, 0.1),
+            "jr": np.broadcast_to(radial_current, step_shape),
             "SH": hall,
             "SP": np.full(step_shape, 10.0),
             "u_p_theta": np.full(step_shape, 20.0),

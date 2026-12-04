@@ -6,7 +6,8 @@ basis, and explicit main-field coordinate system. The time origin
 locates those coefficients in physical time; it is not part of the
 spatial frame. Most evolution choices belong to the consuming
 simulation, but ``boundary_Br`` also declares its required
-magnetospheric radius.
+magnetospheric radius. Incoming Alfvén voltage additionally fixes the
+boundary speed used to define that characteristic.
 """
 
 from __future__ import annotations
@@ -16,15 +17,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from kompe.cache import PersistentArrayCache
 
 from pynamit.simulation import input_manifest as _input_manifest
-from pynamit.simulation.config import SimulationConfig
+from pynamit.simulation.config import SimulationConfig, read_basis_definitions
 from pynamit.simulation.evolution import (
     DEFAULT_ATOL,
     DEFAULT_RTOL,
     _boolean_option,
     _EvolutionOptions,
 )
+from pynamit.simulation.geometry import SimulationGeometry
 from pynamit.simulation.schema import INPUT_DATASET_KEYS, WIND_FORCING_INPUTS
 from pynamit.simulation.simulation import Simulation
 from pynamit.storage import ArtifactStore
@@ -109,6 +112,10 @@ def _copy_prepared_inputs(
     series = simulation.results.schema.create_input_series(time_origin=simulation.config.t0)
     for key in selected_inputs:
         series.load(key, input_store)
+    if "boundary_jr" in series.datasets:
+        _input_manifest.validate_radial_current_domain(
+            series.datasets["boundary_jr"], simulation.config
+        )
 
     loaded = [key for key in INPUT_DATASET_KEYS if key in series.datasets]
     if simulation.results.artifact_store is None:
@@ -207,7 +214,10 @@ def _stored_simulation_outputs_reach(
 
 
 def _validate_stored_simulation_settings(
-    store: ArtifactStore, config: SimulationConfig, simulation_directory: str | Path
+    store: ArtifactStore,
+    config: SimulationConfig,
+    simulation_directory: str | Path,
+    input_settings,
 ) -> None:
     """Require stored simulation settings to match the request."""
     stored_settings = store.load_dataset("settings")
@@ -220,6 +230,7 @@ def _validate_stored_simulation_settings(
         raise ValueError(
             f"Existing settings in {simulation_directory!s} do not match the requested simulation."
         )
+    SimulationGeometry.from_settings(input_settings).validate_settings(stored_settings)
 
 
 def load_prepared_inputs_into_simulation(
@@ -235,10 +246,9 @@ def load_prepared_inputs_into_simulation(
             input_directory, artifact_storage=artifact_storage, enabled_inputs=enabled_inputs
         )
     )
-
     _input_manifest.validate_prepared_input_compatibility(
         input_settings,
-        simulation.results.config,
+        simulation.inputs.settings,
         input_datasets=selected_inputs,
         input_directory=input_directory,
     )
@@ -262,8 +272,8 @@ def run_from_inputs(
     fac_integration_radii=None,
     interhemispheric_electric_field_weight=None,
     enable_pfac_coupling=False,
-    enable_interhemispheric_coupling=False,
-    interhemispheric_coupling_latitude=50,
+    enable_interhemispheric_coupling=None,
+    interhemispheric_coupling_latitude=None,
     initialize_from_equilibrium=True,
     run_dynamic=True,
     sample_equilibrium=True,
@@ -283,16 +293,22 @@ def run_from_inputs(
     ``output_interval`` (seconds, default 0.1) or ``output_times``
     selects samples independently of solver steps. The final state is
     always retained. ``dt`` controls Euler only; adaptive methods use
-    ``rtol`` and ``atol`` (tesla) for physical induced-Br coefficients.
+    ``rtol`` and ``atol`` (tesla) for the physical magnetic states.
     ``samples_per_write`` controls persistence batching.
 
     Solver settings inherit the prepared package unless supplied here.
     Use ``least_squares_preconditioner="none"`` to disable an inherited
     preconditioner explicitly.
 
+    Interhemispheric coupling and its latitude also inherit the input
+    configuration unless overridden. Cap-only current inputs cannot be
+    treated as prescribed data outside their declared magnetic domain.
+    The FAC boundary model, including ``alfven_speed``, is inherited
+    from the prepared package.
+
     With ``skip_completed=True``, a matching simulation returns ``None``
-    before geometry construction when its requested outputs reach
-    ``final_time``.
+    without constructing a live simulation when its requested outputs
+    reach ``final_time``.
     This is intended for batch orchestration; callers requiring a live
     ``Simulation`` object should keep the default.
     """
@@ -301,13 +317,12 @@ def run_from_inputs(
             input_directory, artifact_storage=artifact_storage, enabled_inputs=enabled_inputs
         )
     )
+    read_basis_definitions(input_settings)
 
     config_kwargs = SimulationConfig.from_settings(input_settings).to_kwargs()
     config_kwargs.update(
         {
             "enable_pfac_coupling": enable_pfac_coupling,
-            "enable_interhemispheric_coupling": enable_interhemispheric_coupling,
-            "interhemispheric_coupling_latitude": interhemispheric_coupling_latitude,
             "save_equilibria": sample_equilibrium,
             "integrator": integrator,
             "reuse_preconditioner": reuse_preconditioner,
@@ -315,8 +330,8 @@ def run_from_inputs(
             "magnetic_boundary_shielding": magnetic_boundary_shielding,
         }
     )
-    # Prepared inputs record one shared fit policy. Retain it unless
-    # the consuming simulation explicitly selects another value.
+    # Inherit the fit policy and coupling domain unless the consuming
+    # simulation explicitly selects another value.
     config_kwargs.update(
         {
             name: value
@@ -324,6 +339,8 @@ def run_from_inputs(
                 "least_squares_solver": least_squares_solver,
                 "least_squares_tolerance": least_squares_tolerance,
                 "least_squares_preconditioner": least_squares_preconditioner,
+                "enable_interhemispheric_coupling": enable_interhemispheric_coupling,
+                "interhemispheric_coupling_latitude": interhemispheric_coupling_latitude,
             }.items()
             if value is not None
         }
@@ -355,8 +372,7 @@ def run_from_inputs(
         output_times=output_times,
         rtol=rtol,
         atol=atol,
-        samples_per_write=samples_per_write,
-        quiet=False,
+        batch_size=samples_per_write,
         initialize_from_equilibrium=initialize_from_equilibrium,
         sample_equilibrium=sample_equilibrium,
     )
@@ -365,7 +381,7 @@ def run_from_inputs(
     output_interval = options.output_interval
     output_times = None if options.output_times is None else list(options.output_times)
     rtol, atol = options.rtol, options.atol
-    samples_per_write = options.samples_per_write
+    samples_per_write = options.batch_size
     initialize_from_equilibrium = options.initialize_from_equilibrium
     run_dynamic = _boolean_option(run_dynamic, name="run_dynamic")
     sample_equilibrium = options.sample_equilibrium
@@ -392,6 +408,8 @@ def run_from_inputs(
         name: _input_manifest._setting_json_value(getattr(config, name))
         for name in _SIMULATION_SETTING_KEYS
     }
+    if config.alfven_speed is not None:
+        simulation_settings["alfven_speed"] = config.alfven_speed
     simulation_directory = (
         ArtifactStore.create_temporary_directory("simulations")
         if simulation_directory is None
@@ -413,7 +431,9 @@ def run_from_inputs(
         simulation_store = ArtifactStore(
             simulation_directory, preferred_dataset_storage=artifact_storage
         )
-        _validate_stored_simulation_settings(simulation_store, config, simulation_directory)
+        _validate_stored_simulation_settings(
+            simulation_store, config, simulation_directory, input_settings
+        )
         if skip_completed and _stored_simulation_outputs_reach(
             simulation_store,
             final_time,
@@ -429,11 +449,19 @@ def run_from_inputs(
             )
             return None
 
+    operator_cache = (
+        None
+        if operator_cache_directory is None
+        else PersistentArrayCache(operator_cache_directory)
+    )
+    geometry = SimulationGeometry.from_settings(
+        input_settings, config=config, operator_cache=operator_cache
+    )
     simulation = Simulation.from_config(
         config,
         simulation_directory=simulation_directory,
         artifact_storage=artifact_storage,
-        operator_cache_directory=operator_cache_directory,
+        geometry=geometry,
     )
     existing_inputs = [key for key in INPUT_DATASET_KEYS if key in simulation.inputs]
     loaded_inputs = (

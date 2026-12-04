@@ -10,9 +10,9 @@ from tests.example_scenario import run_example
 def test_magnetic_boundary(regression_approx):
     """Test 2D simulation with magnetosphere boundary currents."""
     # Arrange.
-    expected_coeff_norm = 8.9261704404571e-09
-    expected_coeff_max = 1.7075065015179051e-09
-    expected_coeff_min = -3.7995246711133095e-09
+    expected_coeff_norm = 1.0455115530908646e-08
+    expected_coeff_max = 1.460077176633293e-09
+    expected_coeff_min = -4.3881464216028065e-09
     expected_n_coeffs = 228
 
     # Act.

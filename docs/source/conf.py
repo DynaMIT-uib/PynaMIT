@@ -40,7 +40,7 @@ nitpick_ignore = [
     ("py:class", "kompe.SurfaceDifferentialBasis"),
     # Kompe types shown in geometry signatures have separate API docs.
     ("py:class", "kompe.basis.SurfaceDifferentialBasis"),
-    ("py:class", "kompe.cubed_sphere.global_basis.GlobalCSBasis"),
+    ("py:class", "kompe.grid.SphericalGrid"),
     ("py:class", "kompe.spherical_harmonics.solid_harmonics.SolidHarmonicOperators"),
     ("py:class", "kompe.math.linear_map.LinearMap"),
     ("py:class", "kompe.spherical_transform.SphericalTransform"),

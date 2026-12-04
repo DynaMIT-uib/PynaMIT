@@ -61,20 +61,19 @@ def evaluate_projected_input(
     if entry is None:
         raise ValueError(f"No {key!r} input is available at one or more requested times.")
 
-    field_space = series.get_field_space(key)
     target_grid = default_grid if grid is None else grid
-    if transform is not None:
-        transform = transform.with_basis(field_space.basis)
-    elif target_grid is default_grid and default_grid is not None:
-        transform = source.geometry.horizontal_transform.with_basis(field_space.basis)
-    elif target_grid is not None:
-        transform = SphericalTransform(field_space.basis, target_grid)
-    else:
-        raise ValueError("A target grid or transform is required.")
-
     values = {}
-    if field_space.representation == "helmholtz":
-        for var, coeffs in entry.items():
+    for var, coeffs in entry.items():
+        field_space = series.get_field_space(key, var)
+        if transform is not None:
+            transform = transform.with_basis(field_space.basis)
+        elif target_grid is default_grid and default_grid is not None:
+            transform = source.geometry.horizontal_transform.with_basis(field_space.basis)
+        elif target_grid is not None:
+            transform = SphericalTransform(field_space.basis, target_grid)
+        else:
+            raise ValueError("A target grid or transform is required.")
+        if field_space.representation == "helmholtz":
             components = evaluate_tangential_coefficients(
                 transform, coeffs, include_magnitude=include_derived
             )
@@ -82,10 +81,8 @@ def evaluate_projected_input(
             values[f"{var}_phi"] = components["phi"]
             if include_derived:
                 values[f"{var}_mag"] = components["magnitude"]
-        return values
-
-    for var, coeffs in entry.items():
-        values[var] = transform.synthesize_scalar(coeffs)
+        else:
+            values[var] = transform.synthesize_scalar(coeffs)
 
     conductance_coordinates = {"log_conductance_magnitude", "log_hall_to_pedersen_ratio"}
     if include_derived and key == "conductance" and conductance_coordinates <= set(values):

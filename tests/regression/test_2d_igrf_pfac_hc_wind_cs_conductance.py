@@ -43,7 +43,7 @@ def test_2d_igrf_pfac_hc_wind_cs_resistance_basis():
     )
     assert (
         cs_resistance.results.schema.input_field_spaces["conductance"].basis
-        is cs_resistance.results.geometry.cs_basis
+        is cs_resistance.results.geometry.conductance_basis
     )
     assert cs_coeffs.shape == sh_coeffs.shape
     assert relative_difference < 0.25

@@ -1,5 +1,6 @@
 """Project and persist physical inputs for later simulations."""
 
+import json
 from collections.abc import Mapping
 from functools import cached_property
 
@@ -7,8 +8,8 @@ from kompe.cache import PersistentArrayCache
 from kompe.constants import EARTH_RADIUS_M
 from kompe.math import get_array_module
 
-from pynamit.simulation.config import SIMULATION_SCHEMA_VERSION, SimulationConfig
-from pynamit.simulation.electrodynamics import ionospheric_closure
+from pynamit.simulation.config import SimulationConfig
+from pynamit.simulation.electrodynamics import interhemispheric, ionospheric_closure
 from pynamit.simulation.geometry import SimulationGeometry
 from pynamit.simulation.input_manifest import write_input_manifest
 from pynamit.simulation.input_projection import _InputProjector, _scalar_sample_rows
@@ -43,11 +44,11 @@ class InputPreparation(Mapping):
     Attributes
     ----------
     config : SimulationConfig
-        Coefficient-space and geometry configuration.
+        Physical assumptions and numerical experiment options.
     schema : pynamit.simulation.schema.SimulationSchema
         Coefficient spaces and physical storage metadata.
     model_grid : kompe.SphericalGrid
-        Grid on which sampled input fields are projected.
+        Physical coupling grid, independent of coefficient spaces.
     main_field : pynamit.geomagnetism.MainField
         Background magnetic field used to interpret physical inputs.
     geometry : SimulationGeometry
@@ -64,8 +65,10 @@ class InputPreparation(Mapping):
         Nmax=20,
         Mmax=20,
         Ncs=30,
+        model_grid=None,
         RI=EARTH_RADIUS_M + 110.0e3,
         RM=None,
+        alfven_speed=None,
         main_field_kind="dipole",
         main_field_epoch=None,
         main_field_B0=None,
@@ -95,11 +98,17 @@ class InputPreparation(Mapping):
         Mmax : int, optional
             Maximum spherical harmonic order.
         Ncs : int, optional
-            Number of cells along each cubed-sphere face edge.
+            Cells per face edge for the default model grid and CS bases.
+        model_grid : kompe.SphericalGrid, optional
+            Explicit physical sampling points and quadrature weights.
+            Does not change the coefficient bases.
         RI : float, optional
             Ionospheric radius in meters.
         RM : float, optional
             Magnetospheric boundary radius in meters.
+        alfven_speed : float, optional
+            Enable radial FAC induction with this fixed boundary speed
+            in m/s. Requires a radial main field and finite RM.
         main_field_kind : {'dipole', 'kaiju_dipole', 'igrf', 'radial'}
             Type of main magnetic field model.
         main_field_epoch : float, optional
@@ -116,7 +125,7 @@ class InputPreparation(Mapping):
         conductance_basis : {'SH', 'CS'}, optional
             Basis used to store the dimensionless log conductance
             magnitude and log Hall/Pedersen ratio. ``'CS'`` makes
-            matching model-grid inputs a no-op. Defaults to
+            matching native-node inputs a no-op. Defaults to
             ``horizontal_basis_kind``.
         u_remapping : {'direct', 'CS'}, optional
             Sample remapping before fitting neutral-wind inputs.
@@ -161,9 +170,7 @@ class InputPreparation(Mapping):
             ``kompe.math.LeastSquaresSolver`` for tolerance semantics.
         """
         config = SimulationConfig(
-            Nmax=Nmax,
-            Mmax=Mmax,
-            Ncs=Ncs,
+            alfven_speed=alfven_speed,
             RI=RI,
             RM=RM,
             enable_pfac_coupling=False,
@@ -172,11 +179,9 @@ class InputPreparation(Mapping):
             main_field_B0=main_field_B0,
             boundary_jr_remapping=boundary_jr_remapping,
             boundary_Br_remapping=boundary_Br_remapping,
-            conductance_basis=conductance_basis,
             u_remapping=u_remapping,
             Q_eff_remapping=Q_eff_remapping,
             E_neutral_wind_remapping=E_neutral_wind_remapping,
-            horizontal_basis_kind=horizontal_basis_kind,
             area_weighted_least_squares=area_weighted_least_squares,
             least_squares_solver=least_squares_solver,
             least_squares_tolerance=least_squares_tolerance,
@@ -188,6 +193,14 @@ class InputPreparation(Mapping):
             directory=input_directory,
             artifact_storage=artifact_storage,
             operator_cache_directory=operator_cache_directory,
+            spatial_options=dict(
+                Nmax=Nmax,
+                Mmax=Mmax,
+                Ncs=Ncs,
+                horizontal_basis_kind=horizontal_basis_kind,
+                conductance_basis=conductance_basis,
+                model_grid=model_grid,
+            ),
         )
         self.load_input_series()
         self.save_settings_if_missing()
@@ -201,9 +214,11 @@ class InputPreparation(Mapping):
         operator_cache_directory=None,
         operator_cache=None,
         geometry=None,
+        spatial_options=None,
         print_info=False,
     ):
         """Open input histories and geometry, without results."""
+        source_settings = config if hasattr(config, "attrs") else None
         config = None if config is None else SimulationConfig.from_settings(config)
         if config is None and geometry is not None:
             config = SimulationConfig.from_geometry(geometry)
@@ -216,36 +231,59 @@ class InputPreparation(Mapping):
             else ArtifactStore(directory, preferred_dataset_storage=storage)
         )
         saved = None if store is None else store.load_dataset("settings", print_info=print_info)
-        if (
-            saved is not None
-            and saved.attrs.get("simulation_schema_version") != SIMULATION_SCHEMA_VERSION
-        ):
-            raise ValueError(
-                f"Saved simulation uses schema {saved.attrs.get('simulation_schema_version')!r}; "
-                f"expected {SIMULATION_SCHEMA_VERSION}."
-            )
         if config is None:
             if saved is None:
                 raise ValueError(f"No saved 'settings' dataset exists at {store.directory!r}")
             config = SimulationConfig.from_settings(saved)
-        elif saved is not None and not config.to_dataset().identical(
-            SimulationConfig.from_settings(saved).to_dataset()
-        ):
-            raise ValueError("Mismatch between Simulation object arguments and settings on file.")
         if operator_cache_directory is not None:
             operator_cache = PersistentArrayCache(operator_cache_directory)
+        explicit_geometry = (
+            geometry is not None or bool(spatial_options) or source_settings is not None
+        )
         if geometry is None:
-            geometry = SimulationGeometry.from_config(config, operator_cache=operator_cache)
+            source_settings = saved if source_settings is None else source_settings
+            if source_settings is not None and not spatial_options:
+                geometry = SimulationGeometry.from_settings(
+                    source_settings, config=config, operator_cache=operator_cache
+                )
+            else:
+                geometry = SimulationGeometry.from_config(
+                    config, operator_cache=operator_cache, **(spatial_options or {})
+                )
         else:
+            if spatial_options:
+                raise ValueError("Supply geometry or spatial construction options, not both.")
             if operator_cache is not None and operator_cache is not geometry.operator_cache:
                 raise ValueError("Supplied geometry already owns its operator cache.")
             geometry = geometry.with_config(config)
+        config = SimulationConfig.from_geometry(geometry, **config.to_kwargs())
+        if saved is not None:
+            if not config.to_dataset().identical(
+                SimulationConfig.from_settings(saved).to_dataset()
+            ):
+                raise ValueError(
+                    "Mismatch between Simulation object arguments and settings on file."
+                )
+            if explicit_geometry:
+                geometry.validate_settings(saved)
         self.config = config
         self.geometry = geometry
-        self.schema = build_simulation_schema(geometry, config)
         self.artifact_store = store
         self.artifact_storage = storage
         self.settings_saved = saved is not None
+        # Preserve numerical provenance when reading/resaving older
+        # inputs or results. A fresh experiment uses the current norm.
+        provenance = saved if saved is not None else source_settings
+        self._constraint_norm = (
+            interhemispheric.CONSTRAINT_NORM
+            if provenance is None
+            else provenance.attrs.get("electrodynamic_constraint_norm", "apex")
+        )
+        self.schema = build_simulation_schema(
+            geometry,
+            config,
+            full_vector_wind=self._constraint_norm == interhemispheric.CONSTRAINT_NORM,
+        )
         self._input_series = self.schema.create_input_series(time_origin=config.t0)
         self._loaded_streams = set()
         self.main_field = geometry.main_field
@@ -270,7 +308,7 @@ class InputPreparation(Mapping):
         """Read named streams once, or all inputs when omitted."""
         series = self._input_series
         unread = tuple(
-            key for key in (keys or INPUT_DATASET_KEYS) if key not in self._loaded_streams
+            key for key in (keys or series.variables) if key not in self._loaded_streams
         )
         if not unread:
             return series
@@ -292,12 +330,21 @@ class InputPreparation(Mapping):
     @property
     def settings(self):
         """Return the persisted physical and numerical configuration."""
-        return self.config.to_dataset()
+        settings = self.config.to_dataset()
+        settings.attrs["electrodynamic_constraint_norm"] = self._constraint_norm
+        settings.attrs["basis_definitions"] = json.dumps(
+            self.geometry.basis_definitions(), sort_keys=True
+        )
+        grid = self.geometry.model_grid
+        settings.attrs["model_grid_shape"] = json.dumps(grid.shape)
+        for name in ("theta", "phi", "area_weights"):
+            if hasattr(grid, name):
+                settings[f"model_grid_{name}"] = ("model_point", getattr(grid, name))
+        return settings
 
     def save_settings_if_missing(self, *, print_info=False):
         """Persist settings for a newly bound input directory."""
         if not self.settings_saved and self.artifact_store is not None:
-            self.config.validate_geometry_for_storage(self.geometry)
             self.artifact_store.save_dataset(self.settings, "settings", print_info=print_info)
             self.settings_saved = True
 
@@ -335,7 +382,7 @@ class InputPreparation(Mapping):
 
     def _save_input_package(self, directory, artifact_storage, *, existing_directory):
         """Write inputs, replacing only the caller's own archive."""
-        self.config.validate_geometry_for_storage(self.geometry)
+        settings = self.settings  # Validate descriptions before writing any artifacts.
         original_directory = self.input_directory
         storage = (
             self.artifact_storage
@@ -352,16 +399,17 @@ class InputPreparation(Mapping):
             raise ValueError("Supply a directory when first saving in-memory data.")
         saved = store.load_dataset("settings")
         if saved is not None:
-            if saved.attrs.get("simulation_schema_version") != SIMULATION_SCHEMA_VERSION:
-                raise ValueError("The destination uses an incompatible simulation schema.")
-            if not self.settings.identical(SimulationConfig.from_settings(saved).to_dataset()):
+            if not self.config.to_dataset().identical(
+                SimulationConfig.from_settings(saved).to_dataset()
+            ):
                 raise ValueError("The destination contains different simulation settings.")
+            self.geometry.validate_settings(saved)
             if store.directory != existing_directory:
                 raise ValueError(
                     "The destination already contains a simulation; choose a new directory or reopen it."
                 )
         store.preferred_dataset_storage = storage
-        store.save_dataset(self.settings, "settings")
+        store.save_dataset(settings, "settings")
         for key in series.datasets:
             series.save(key, store, incremental=False)
         if original_directory is not None and original_directory != store.directory:
@@ -375,8 +423,8 @@ class InputPreparation(Mapping):
         """Summarize projected inputs for interactive sessions."""
         inputs = ", ".join(sorted(self)) or "none"
         return (
-            f"InputPreparation(Nmax={self.config.Nmax}, Mmax={self.config.Mmax}, "
-            f"Ncs={self.config.Ncs}, inputs=[{inputs}], "
+            f"InputPreparation(horizontal_basis={self.geometry.horizontal_basis!r}, "
+            f"model_points={self.model_grid.size}, inputs=[{inputs}], "
             f"input_directory={self.input_directory!r})"
         )
 
@@ -410,6 +458,7 @@ class InputPreparation(Mapping):
         artifact_storage="auto",
         operator_cache_directory=None,
         geometry=None,
+        **spatial_options,
     ):
         """Construct an input preparation from normalized configuration.
 
@@ -425,6 +474,7 @@ class InputPreparation(Mapping):
             artifact_storage=artifact_storage,
             operator_cache_directory=operator_cache_directory,
             geometry=geometry,
+            spatial_options=spatial_options,
         )
         preparation.load_input_series()
         preparation.save_settings_if_missing()
@@ -452,9 +502,12 @@ class InputPreparation(Mapping):
         """Write the manifest for this reusable input package."""
         if self.input_directory is None:
             raise ValueError("Save the prepared inputs before writing a manifest.")
+        # Upgrade legacy settings before hashing their definitions.
+        settings = self.settings
+        self.artifact_store.save_dataset(settings, "settings")
         return write_input_manifest(
             self.input_directory,
-            self.config,
+            settings,
             input_datasets=tuple(key for key in INPUT_DATASET_KEYS if key in self),
             source=source,
             notes=notes,
@@ -465,21 +518,23 @@ class InputPreparation(Mapping):
         """Store already-projected input coefficients without fitting.
 
         ``key`` names an input stream. Supply an array for a single
-        variable, or a dictionary for conductance with keys
-        ``log_conductance_magnitude`` and
-        ``log_hall_to_pedersen_ratio``.
+        variable, or a dictionary for a multi-variable stream. See
+        ``schema.input_variables`` for names and
+        ``input_series.get_field_space(key, variable)`` for shapes.
         One field has the schema's coefficient shape; multiple fields
         have a leading time axis. Helmholtz coefficients use curl-free
         then divergence-free potentials, not theta/phi components.
         """
         projector = self._input_projector
+        if key not in self.schema.input_variables:
+            raise ValueError(f"{key!r} is not an input for this boundary model.")
         names = self.schema.input_variables[key]
         data = {names[0]: values} if len(names) == 1 else values
         if not isinstance(data, Mapping) or set(data) != set(names):
             raise ValueError(f"{key} requires coefficient variables {names}.")
-        shape = self.schema.input_field_spaces[key].shape
         rows = {}
         for name, value in data.items():
+            shape = self.input_series.get_field_space(key, name).shape
             xp = get_array_module(value)
             array = xp.asarray(value)
             if array.shape == shape:
@@ -507,7 +562,7 @@ class InputPreparation(Mapping):
         )
 
     def set_boundary_jr(self, boundary_jr, *, grid, time=None, sqrt_weights=None, reg_lambda=None):
-        """Fit upper-boundary outward radial current samples in A/m².
+        """Fit outward radial current just above RI, in A/m².
 
         ``grid`` is a SphericalGrid in the model frame, including any
         quadrature weights. Values may retain its point shape; a time
@@ -517,6 +572,29 @@ class InputPreparation(Mapping):
         self._input_projector.project_and_store_input(
             "boundary_jr",
             {"boundary_jr": boundary_jr},
+            input_grid=grid,
+            time=time,
+            sqrt_weights=sqrt_weights,
+            reg_lambda=reg_lambda,
+        )
+
+    def set_incoming_alfven_voltage(
+        self, voltage, *, grid, time=None, sqrt_weights=None, reg_lambda=None
+    ):
+        """Fit the incoming radial shear characteristic in volts.
+
+        Requires ``config.alfven_speed``. For the radial gap,
+        ``chi = RM*Phi_M + RI*v_A*T``, with Phi_M in V/m and T in
+        tesla. It is not the total upper electric potential alone.
+        The reference characteristic is held fixed when the sheet
+        response changes; boundary current is then an evolved output.
+        Unset input is zero incident shear, not a driven magnetosphere.
+        """
+        if self.config.alfven_speed is None:
+            raise ValueError("Incoming Alfvén voltage requires config.alfven_speed.")
+        self._input_projector.project_and_store_input(
+            "incoming_alfven_voltage",
+            {"incoming_alfven_voltage": voltage},
             input_grid=grid,
             time=time,
             sqrt_weights=sqrt_weights,
@@ -631,6 +709,7 @@ class InputPreparation(Mapping):
 
     def set_E_neutral_wind(
         self,
+        E_neutral_wind_r,
         E_neutral_wind_theta,
         E_neutral_wind_phi,
         *,
@@ -639,17 +718,25 @@ class InputPreparation(Mapping):
         sqrt_weights=None,
         reg_lambda=None,
     ):
-        """Fit south/east equivalent wind electric-field samples in V/m.
+        """Fit full (r, theta, phi) wind electric-field samples in V/m.
 
         This field is added before imposed-current closure. Use it for
         externally prepared electrodynamics, such as separately
         Pedersen/Hall-weighted winds, instead of ``u`` or ``Q_eff``.
+        Radial E is required for conjugate field-line matching; it
+        cannot be recovered safely from projected horizontal E.
+        ``sqrt_weights`` supplies one weight per sample point, shared
+        by all three components.
         """
-        self._input_projector.set_tangential_input(
+        projector = self._input_projector
+        data = projector.tangential_input_data(
+            "E_neutral_wind", E_neutral_wind_theta, E_neutral_wind_phi, grid
+        )
+        data["E_neutral_wind_r"] = E_neutral_wind_r
+        projector.project_and_store_input(
             "E_neutral_wind",
-            E_neutral_wind_theta,
-            E_neutral_wind_phi,
-            grid=grid,
+            data,
+            input_grid=grid,
             time=time,
             sqrt_weights=sqrt_weights,
             reg_lambda=reg_lambda,

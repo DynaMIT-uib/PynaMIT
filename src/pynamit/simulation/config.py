@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any
@@ -22,20 +23,24 @@ from pynamit.geomagnetism.main_field import (
     normalize_main_field_kind,
 )
 
-SIMULATION_SCHEMA_VERSION = 4
+SIMULATION_SCHEMA_VERSION = 7
 INPUT_REMAPPING_KEYS = ("boundary_jr", "boundary_Br", "u", "E_neutral_wind", "Q_eff")
 INPUT_REMAPPING_SETTINGS = tuple(f"{key}_remapping" for key in INPUT_REMAPPING_KEYS)
 INTEGRATORS = {method.lower(): method for method in LINEAR_EVOLUTION_METHODS}
 
 
-def _integer_setting(value: Any, *, name: str, minimum: int) -> int:
-    """Return an integer setting without silently truncating it."""
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be an integer >= {minimum}.")
-    integer = int(value)
-    if integer != value or integer < minimum:
-        raise ValueError(f"{name} must be an integer >= {minimum}.")
-    return integer
+def read_basis_definitions(settings):
+    """Read basis metadata, including the version-4 recipe."""
+    version = settings.attrs.get("simulation_schema_version")
+    if version == 4:
+        return None
+    if version not in (5, 6, SIMULATION_SCHEMA_VERSION):
+        raise ValueError(
+            f"Saved simulation uses schema {version!r}; expected {SIMULATION_SCHEMA_VERSION}."
+        )
+    if "basis_definitions" not in settings.attrs:
+        raise ValueError("Saved settings lack the required basis_definitions.")
+    return json.loads(settings.attrs["basis_definitions"])
 
 
 def _boolean_setting(value: Any, *, name: str) -> bool:
@@ -106,6 +111,21 @@ def default_fac_integration_radii(RI=EARTH_RADIUS_M + 110.0e3, RM=None):
     return np.logspace(np.log10(RI), np.log10(outer_radius), 11)
 
 
+def dipole_coupling_latitude(RI, RM):
+    """Return the magnetic latitude where a dipole line reaches RM.
+
+    A centered-dipole field line has apex radius RI / cos(latitude)**2.
+    Lines equatorward of this latitude close inside the magnetic gap;
+    poleward lines intersect its outer boundary. Radii are in meters,
+    the returned latitude in degrees. This does not describe IGRF or a
+    nonspherical magnetospheric boundary.
+    """
+    RI, RM = float(RI), float(RM)
+    if not np.isfinite(RI) or not np.isfinite(RM) or not 0.0 < RI < RM:
+        raise ValueError("Dipole coupling requires finite radii with 0 < RI < RM.")
+    return float(np.degrees(np.arccos(np.sqrt(RI / RM))))
+
+
 def dipole_fac_integration_radii(inner_radius, outer_radius, n_points):
     """Return FAC radii uniform in the legacy dipole latitude parameter.
 
@@ -113,19 +133,14 @@ def dipole_fac_integration_radii(inner_radius, outer_radius, n_points):
     parameter controls radial-shell quadrature density; it is not the
     latitude trace of one physical field line.
     """
+    max_latitude = np.deg2rad(dipole_coupling_latitude(inner_radius, outer_radius))
     inner_radius = float(inner_radius)
-    outer_radius = float(outer_radius)
-    if not np.isfinite(inner_radius) or not np.isfinite(outer_radius):
-        raise ValueError("Dipole sampling radii must be finite.")
-    if inner_radius <= 0.0 or outer_radius <= inner_radius:
-        raise ValueError("Dipole sampling requires 0 < inner_radius < outer_radius.")
     try:
         point_count = float(n_points)
     except (TypeError, ValueError) as exc:
         raise ValueError("Dipole sampling requires an integer point count.") from exc
     if not np.isfinite(point_count) or not point_count.is_integer() or point_count < 2:
         raise ValueError("Dipole sampling requires at least two integer points.")
-    max_latitude = np.arccos(np.sqrt(inner_radius / outer_radius))
     magnetic_latitude = np.linspace(0.0, max_latitude, int(point_count))
     return inner_radius / np.cos(magnetic_latitude) ** 2
 
@@ -170,7 +185,11 @@ def _zero_to_none(value):
 
 @dataclass(frozen=True)
 class SimulationConfig:
-    """Typed source of simulation settings and defaults.
+    """Physical assumptions and shared numerical experiment options.
+
+    Actual bases and the model grid belong to SimulationGeometry.
+    Omitted fitting/remapping choices are resolved against those objects
+    when constructing InputPreparation or Simulation.
 
     ``interhemispheric_electric_field_weight`` multiplies the conjugate
     electric-field residual before combining it with radial-current
@@ -178,9 +197,6 @@ class SimulationConfig:
     an exact constraint; its square weights the least-squares term.
     """
 
-    Nmax: int = 20
-    Mmax: int = 20
-    Ncs: int = 30
     RI: float = EARTH_RADIUS_M + 110.0e3
     RM: float | None = None
     magnetic_boundary_shielding: bool = False
@@ -194,15 +210,14 @@ class SimulationConfig:
     main_field_B0: float | None = None
     boundary_jr_remapping: str | None = None
     boundary_Br_remapping: str | None = None
-    conductance_basis: str | None = None
     u_remapping: str | None = None
     Q_eff_remapping: str | None = None
     E_neutral_wind_remapping: str | None = None
-    horizontal_basis_kind: str = "SH"
     area_weighted_least_squares: bool = False
     t0: str = "2020-01-01 00:00:00"
     save_equilibria: bool = True
     integrator: str = "euler"
+    alfven_speed: float | None = None
     least_squares_solver: str | None = None
     least_squares_tolerance: float = 1e-15
     least_squares_preconditioner: str | None = None
@@ -211,23 +226,31 @@ class SimulationConfig:
 
     def __post_init__(self):
         """Normalize settings after dataclass initialization."""
-        self._normalize_resolution()
         self._normalize_radial_domain()
         self._normalize_coupling()
         object.__setattr__(self, "t0", _normalize_start_time(self.t0))
         self._normalize_main_field()
-        self._normalize_bases()
         self._normalize_numerical_policy()
-
-    def _normalize_resolution(self):
-        """Normalize angular and cubed-sphere resolution."""
-        object.__setattr__(self, "Nmax", _integer_setting(self.Nmax, name="Nmax", minimum=1))
-        object.__setattr__(self, "Mmax", _integer_setting(self.Mmax, name="Mmax", minimum=0))
-        object.__setattr__(self, "Ncs", _integer_setting(self.Ncs, name="Ncs", minimum=2))
-        if self.Mmax > self.Nmax:
-            raise ValueError("Mmax must be less than or equal to Nmax.")
-        if self.Ncs % 2:
-            raise ValueError("Ncs must be even for the cubed-sphere grid.")
+        if self.alfven_speed is not None:
+            speed = np.asarray(self.alfven_speed)
+            if speed.ndim != 0 or speed.dtype.kind == "b" or not np.isfinite(speed) or speed <= 0:
+                raise ValueError("alfven_speed must be a finite, positive scalar in m/s.")
+            object.__setattr__(self, "alfven_speed", float(speed))
+            if self.main_field_kind != "radial":
+                raise NotImplementedError(
+                    "Alfvén-loaded FAC evolution currently requires a radial main field; "
+                    "the oblique dipole/MAGE boundary closure is not implemented."
+                )
+            if self.RM is None:
+                raise ValueError("Alfvén-loaded FAC evolution requires finite RM > RI.")
+            if self.enable_interhemispheric_coupling:
+                raise ValueError("A radial magnetic gap has no conjugate field-line segments.")
+            if self.toroidal_potential_regularization_lambda != 0:
+                raise ValueError("Dynamic FAC does not use toroidal-potential regularization.")
+        for name in INPUT_REMAPPING_SETTINGS:
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, normalize_input_remapping(value, name=name))
 
     def _normalize_radial_domain(self):
         """Normalize radial bounds and FAC quadrature."""
@@ -326,28 +349,6 @@ class SimulationConfig:
             if self.main_field_kind == "igrf":
                 raise ValueError("main_field_B0 is not supported for the IGRF main-field model.")
 
-    def _normalize_bases(self):
-        """Normalize basis and sample-remapping choices."""
-        horizontal_basis_kind = normalize_horizontal_basis_kind(self.horizontal_basis_kind)
-        remapping = resolve_input_remapping(
-            {
-                name: getattr(self, name)
-                for name in INPUT_REMAPPING_SETTINGS
-                if getattr(self, name) is not None
-            },
-            horizontal_basis_kind,
-        )
-        object.__setattr__(self, "horizontal_basis_kind", horizontal_basis_kind)
-        object.__setattr__(
-            self,
-            "conductance_basis",
-            normalize_horizontal_basis_kind(
-                horizontal_basis_kind if self.conductance_basis is None else self.conductance_basis
-            ),
-        )
-        for name, value in remapping.items():
-            object.__setattr__(self, name, value)
-
     def _normalize_numerical_policy(self):
         """Normalize time integration and least-squares policy."""
         object.__setattr__(
@@ -359,18 +360,12 @@ class SimulationConfig:
             self, "save_equilibria", _boolean_setting(self.save_equilibria, name="save_equilibria")
         )
         object.__setattr__(self, "integrator", _normalize_integrator(self.integrator))
-        if self.least_squares_solver is None:
-            default_solver = "lsmr" if self.horizontal_basis_kind == "CS" else "normal_pinv"
+        if self.least_squares_solver is not None:
             object.__setattr__(
                 self,
                 "least_squares_solver",
-                get_default_least_squares_solver(default=default_solver),
+                _normalize_least_squares_solver(self.least_squares_solver),
             )
-        object.__setattr__(
-            self,
-            "least_squares_solver",
-            _normalize_least_squares_solver(self.least_squares_solver),
-        )
         object.__setattr__(
             self,
             "least_squares_preconditioner",
@@ -405,12 +400,9 @@ class SimulationConfig:
         return horizontal_coordinate_system_for_kind(self.main_field_kind)
 
     def to_attrs(self) -> dict[str, Any]:
-        """Return canonical xarray attributes for persisted settings."""
-        return {
+        """Represent normalized configuration as xarray attributes."""
+        attrs = {
             "simulation_schema_version": SIMULATION_SCHEMA_VERSION,
-            "Nmax": self.Nmax,
-            "Mmax": self.Mmax,
-            "Ncs": self.Ncs,
             "RI": self.RI,
             "RM": 0 if self.RM is None else self.RM,
             "magnetic_boundary_shielding": int(self.magnetic_boundary_shielding),
@@ -423,23 +415,12 @@ class SimulationConfig:
             "main_field_epoch": self.main_field_epoch,
             "main_field_B0": 0 if self.main_field_B0 is None else self.main_field_B0,
             "horizontal_coordinate_system": self.horizontal_coordinate_system,
-            "boundary_jr_projection_basis": "SH"
-            if self.boundary_jr_remapping == "direct"
-            else "CS",
-            "boundary_Br_projection_basis": "SH"
-            if self.boundary_Br_remapping == "direct"
-            else "CS",
-            "conductance_projection_basis": self.conductance_basis,
-            "u_projection_basis": "SH" if self.u_remapping == "direct" else "CS",
-            "Q_eff_projection_basis": "SH" if self.Q_eff_remapping == "direct" else "CS",
-            "E_neutral_wind_projection_basis": "SH"
-            if self.E_neutral_wind_remapping == "direct"
-            else "CS",
-            "horizontal_basis_kind": self.horizontal_basis_kind,
+            **{name: getattr(self, name) for name in INPUT_REMAPPING_SETTINGS},
             "area_weighted_least_squares": int(self.area_weighted_least_squares),
             "t0": self.t0,
             "save_equilibria": int(self.save_equilibria),
             "integrator": self.integrator,
+            "alfven_speed": 0 if self.alfven_speed is None else self.alfven_speed,
             "least_squares_solver": self.least_squares_solver,
             "least_squares_tolerance": self.least_squares_tolerance,
             "least_squares_preconditioner": (
@@ -452,9 +433,10 @@ class SimulationConfig:
                 self.toroidal_potential_regularization_lambda
             ),
         }
+        return {name: value for name, value in attrs.items() if value is not None}
 
     def to_dataset(self) -> xr.Dataset:
-        """Return canonical persisted settings as an xarray dataset."""
+        """Represent configuration, without actual basis definitions."""
         return xr.Dataset(attrs=self.to_attrs())
 
     def to_kwargs(self) -> dict[str, Any]:
@@ -468,37 +450,22 @@ class SimulationConfig:
         """Combine spatial objects with explicit experiment controls.
 
         The geometry contributes radii, background-field and coupling
-        settings, and basis resolution. Other choices use the normal
+        settings. Other choices use the normal
         experiment defaults unless supplied here.
         """
-        for name, value in geometry.basis_settings.items():
-            if name in settings and settings[name] != value:
-                raise ValueError(f"{name} is determined by the existing basis objects.")
-        return cls(**(geometry.physical_settings | geometry.basis_settings | settings))
-
-    def validate_geometry_for_storage(self, geometry):
-        """Require the file recipe to reproduce the supplied bases.
-
-        This is a serialization restriction, not a requirement for
-        in-memory calculations with other coefficient spaces.
-        """
-        from kompe import GlobalCSBasis, SHBasis
-
-        sh = SHBasis(self.Nmax, self.Mmax, mean_free=False)
-        cs = GlobalCSBasis(self.Ncs)
-        poloidal = sh.with_mean_free(True)
-        expected = {
-            "sh_basis": sh,
-            "cs_basis": cs,
-            "poloidal_basis": poloidal,
-            "horizontal_basis": cs if self.horizontal_basis_kind == "CS" else poloidal,
-        }
-        for name, basis in expected.items():
-            if not getattr(geometry, name).coefficients_are_compatible_with(basis):
-                raise ValueError(
-                    f"Cannot save {name}: the file format reconstructs standard Schmidt SH "
-                    "truncations and global CS bases. This geometry can be used in memory."
-                )
+        settings = geometry.physical_settings | settings
+        remapping = resolve_input_remapping(
+            {
+                name: settings[name]
+                for name in INPUT_REMAPPING_SETTINGS
+                if settings.get(name) is not None
+            },
+            geometry.horizontal_basis.kind,
+        )
+        if settings.get("least_squares_solver") is None:
+            default = "lsmr" if geometry.horizontal_basis.kind == "CS" else "normal_pinv"
+            settings["least_squares_solver"] = get_default_least_squares_solver(default=default)
+        return cls(**(settings | remapping))
 
     @classmethod
     def from_settings(cls, settings: SimulationConfig | xr.Dataset | Mapping) -> SimulationConfig:
@@ -521,8 +488,6 @@ class SimulationConfig:
             old_name, name = f"{key}_projection_basis", f"{key}_remapping"
             if name not in settings and old_name in settings:
                 settings[name] = "direct" if settings[old_name] == "SH" else settings[old_name]
-        if "conductance_basis" not in settings and "conductance_projection_basis" in settings:
-            settings["conductance_basis"] = settings["conductance_projection_basis"]
         kwargs = {}
         for config_field in fields(cls):
             name = config_field.name
@@ -531,7 +496,7 @@ class SimulationConfig:
                 value = value.values
             if isinstance(value, np.ndarray) and value.ndim == 0:
                 value = value.item()
-            if name in {"RM", "main_field_B0"}:
+            if name in {"RM", "main_field_B0", "alfven_speed"}:
                 value = _zero_to_none(value)
             kwargs[name] = value
 

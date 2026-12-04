@@ -89,7 +89,7 @@ simulation.response.update_E()
 # sS =  (2 * snm.n.T + 1) / (4 * np.pi * RI**2)
 # Ginv = (
 #     simulation.Gnum.T * np.vstack((cS, sS))
-#     * simulation.results.geometry.cs_basis.unit_area
+#     * simulation.model_grid.area_weights
 # )
 # gg = Ginv.dot(simulation.Gnum)
 
