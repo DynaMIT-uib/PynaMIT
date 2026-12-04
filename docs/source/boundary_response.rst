@@ -1,6 +1,12 @@
 Inductive gap and boundary response
 ===================================
 
+.. note::
+
+   Archived development record, kept unchanged below this note. It contains
+   derivations cited by :doc:`upper_boundary`. The adopted model is
+   :doc:`inductive_gap_model`.
+
 This chapter develops the inductive-gap extension and records its radial
 and dipole experiments. It is not a description of every ordinary
 ``Simulation`` run. See :doc:`api` for the supported entry points,

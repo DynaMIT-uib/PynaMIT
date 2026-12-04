@@ -1,6 +1,11 @@
 Deriving a curved exterior boundary
 ===================================
 
+.. note::
+
+   Archived derivation, kept unchanged below this note. The adopted upper
+   boundary is :doc:`upper_boundary`.
+
 This is a conditional derivation, not a newly selected MAGE boundary.
 It establishes how exterior magnetic storage enters the existing state
 equations, and gives an exact curved example. It does **not** derive a

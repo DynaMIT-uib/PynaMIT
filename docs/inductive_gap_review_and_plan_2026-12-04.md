@@ -314,12 +314,10 @@ and it does not shrink as the evolution slows.
 
 ### Phase 0 — Freeze and snapshot (≈ 1 day)
 
-1. Confirm that no Codex job is running. The last artefact was written at 04:29 today.
-2. Fix `.gitignore` before staging anything.
-   - As it stands, `git add docs/validation` would stage about 18k json/xml/tar.gz files (2.7 GB).
-   - At the same time, 574 files that the docs link to would stay ignored.
-3. Commit a WIP snapshot of code and docs, without bulk data, on a separate branch.
-4. Separate the production refactor from the experiment support.
+1. ~~Confirm that no Codex job is running.~~ Confirmed 4 December.
+2. ~~Fix `.gitignore` before staging anything.~~ Done 4 December. Under `docs/validation`, only text sources and records (`.py`, `.rst`, `.sh`, `.txt`, `.md`) and the data-removal record are versioned. All data stays on disk, outside Git. The doc-linked evidence files are therefore not in Git; they stay on disk and are handled in the deeper data cut.
+3. ~~Commit a WIP snapshot.~~ Done 4 December: commit `dd01e034` on branch `wip/inductive-gap-2026-12-04`, 1,055 files and about 20 MB of text, with no data.
+4. Separate the production refactor from the experiment support (still to do).
    - Tracked code imports the untracked `simulation/electrodynamics/interhemispheric.py` and `workflows/mage/plasma.py`. Commit them together with the refactor.
    - Eleven production regression baselines changed. For example, the coefficient norm in `test_2d_igrf_pfac_hc_wind_grid` rose by 22 %.
 5. Apply the main-path actions in D5 (§8):
@@ -329,19 +327,17 @@ and it does not shrink as the evolution slows.
    4. Make the coupling flags explicit.
    5. Put the published coupled formulation back as the default until the new one has shown that it is more accurate.
 6. ~~Remove the unneeded validation data in the D3 manifest.~~ Done 4 December: 133.5 GB removed, all doc links verified.
-7. Park the dipole pilot with a one-page note saying what passed, what did not, and why it is superseded (D4).
+7. ~~Park the dipole pilot with a one-page note.~~ Done: see "Dipole pilot: parked" in `docs/source/inductive_gap_status.rst`.
 
 ### Phase 1 — Consolidate the model and the acceptance contract (≈ 2–3 days)
 
-1. Write `docs/source/inductive_gap_model.rst`, at most ten pages, as the single source for the model. Expand §1 of this plan with:
-   - the derivations of the switch and dual identities;
-   - data-compatibility and validity conditions, including ε;
-   - test definitions.
-
-   No single concise statement of the model exists today. The formulation is spread over several files totalling more than 1 MB; `boundary_response.rst` alone is 611 KB.
-2. Write `docs/source/inductive_gap_status.rst`, one or two pages: a table of gates with their current numbers and links. It replaces the "current result" prose now scattered through the records.
-3. Move the laboratory records unchanged to `docs/archive/`, outside the main toctree. This covers the gap and IGRF histories, `igrf_validation_plan`, `igrf_closed_current_validation`, the numerical parts of `boundary_response` and the IT overview snapshots.
-4. Adopt the contract in §6 before Phase 3 starts.
+1. ~~Write the model specification.~~ Done 4 December: `docs/source/inductive_gap_model.rst`. It covers the equations, assumptions, physical meaning, energy, discrete form, validity diagnostics, test definitions and the acceptance contract. The dual (electric) test still has to be written out for the adopted boundary.
+2. ~~Write the status page.~~ Done: `docs/source/inductive_gap_status.rst`, with the gate table, the dipole-pilot note and the native next actions.
+3. ~~Separate the records from the model.~~ Done, by restructuring the table of contents rather than moving files.
+   - The main contents now list the production documentation, then a separate "Inductive gap model" section (model, upper boundary, status).
+   - The records sit in an "Archive: validation records" section, unchanged except for a short pointer note on each entry page.
+   - Cross-references and download links keep working.
+4. ~~Adopt the contract in §6.~~ Done: it is part of the model specification.
 5. **The adopted upper boundary is specified** in `docs/source/upper_boundary.rst` (D1). Link it from the model specification, and implement the eight verification checks listed there.
    - Re-derive the switch test and the Phase 4 dual problem with this boundary. $H$ gains the exterior storage energy, and the upper normal trace joins the switch trial space instead of having a forced zero rate. The zero-voltage requirement on closed circuits is unchanged, because both of their ends lie on the ionosphere.
    - Phase 3 then calibrates the new boundary on the dipole, where the radial and dipole versions in the record serve as references.
@@ -590,10 +586,19 @@ The gap stays inertia-free (D1). This phase quantifies where that assumption hol
 
 ## Suggested goal text for the next agent session
 
-> Use `docs/source/inductive_gap_model.rst` and the acceptance contract in §6 of `docs/inductive_gap_review_and_plan_2026-12-04.md`. Run in the `pynamit-new` environment with one BLAS/OpenMP thread per process, and parallelize across processes. Use the upper-boundary response chosen in Phase 1 (D1).
+> Work on branch `wip/inductive-gap-2026-12-04`, in the `pynamit-new` environment. Use one BLAS/OpenMP thread per process and parallelize across processes. The model is `docs/source/inductive_gap_model.rst`, with the upper boundary in `docs/source/upper_boundary.rst`; do not change either without asking. Follow the "Next actions" in `docs/source/inductive_gap_status.rst`, in order, and update that page as gates change.
 >
-> 1. Calibrate the IGRF code path on an axial dipole, using a nested ladder of full native current spaces and frozen bulk/near/adjacent circuit families.
-> 2. Implement the electric (dual) switch solver and report the primal–dual energy gap.
-> 3. Solve the IGRF switch in at least three nested full native spaces with the corrected magnetic field. Report switch energies, represented-control errors, frozen held-out circuit voltages with their computed bounds, and fitted rates.
+> 1. **Production path (D5).**
+>    - Run the HEAD-versus-branch comparison of the 11 changed and 4 uncoupled regression tests.
+>    - Then apply the listed actions.
+>    - Do not change any regression baseline without a documented physical reason and an independent test.
+> 2. **Upper boundary.** Implement the adopted boundary in one consolidated `experiments/gap` package, and pass checks 1–4 and 7 of `upper_boundary.rst`.
+> 3. **Dipole calibration and separatrix test.** Use a nested ladder of full native current spaces with frozen bulk/near/adjacent loop families.
+> 4. **Dual solve.** Write the electric (dual) switch problem for the adopted boundary and report the primal–dual energy gap.
+> 5. **IGRF ladder.** Solve the IGRF switch in at least three nested full native spaces with the corrected magnetic field. Report:
+>    - switch energies;
+>    - represented-loop errors;
+>    - held-out loop voltages with their computed bounds;
+>    - fitted rates.
 >
-> Do not use reduced pattern spaces or residual-selected increments. Stop at pass, at the formulation-failure criterion, or at the time box, and report. Keep each experiment's record to one table and one paragraph, and do not add files under `docs/validation/igrf_interface_transmission_2026-10-24/`.
+> Do not use reduced pattern spaces or residual-selected increments. Stop at pass, at the formulation-failure criterion of the acceptance contract, or at the time box, and report. Keep each experiment's record to one table and one paragraph on the status page. Do not add files under `docs/validation/igrf_interface_transmission_2026-10-24/`.

@@ -3,6 +3,12 @@
 Curved-gap validation contract
 ==============================
 
+.. note::
+
+   Archived record of the dipole pilot, kept unchanged below this note. The
+   pilot is parked, not accepted (see :doc:`inductive_gap_status`). The
+   current model is :doc:`inductive_gap_model`.
+
 This page specifies the retained equations and finite acceptance criteria
 for the **dipole/MAGE pilot toward a supported curved inductive workflow**.
 It is not a claim of completed validation. Pilot status reviewed on 2026-10-12:

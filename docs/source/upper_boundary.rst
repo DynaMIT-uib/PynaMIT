@@ -9,8 +9,9 @@ experiments (:doc:`boundary_response`). Implementation and verification
 are pending; the required checks are listed at the end of this page.
 
 The gap and ionosphere follow Laundal et al. (2025), with the field-line
-ribbon flux of their Eq. (27) retained. This page fixes only what happens
-at the upper sphere :math:`r=R_M`, MAGE's inner boundary.
+ribbon flux of their Eq. (27) retained (:doc:`inductive_gap_model`). This
+page fixes only what happens at the upper sphere :math:`r=R_M`, MAGE's inner
+boundary.
 
 Principle
 ---------

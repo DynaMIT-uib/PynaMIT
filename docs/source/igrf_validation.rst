@@ -3,6 +3,13 @@
 IGRF induction validation
 =========================
 
+.. note::
+
+   Archived record, kept unchanged below this note. The current model is
+   :doc:`inductive_gap_model`, with the adopted upper boundary in
+   :doc:`upper_boundary`, and current status in :doc:`inductive_gap_status`.
+   Results here use the previous upper-boundary law.
+
 Status, 2026-12-03: **experimental; full physical acceptance is incomplete.**
 This is a fixed-2020, degree-13 IGRF benchmark, not a MAGE trajectory or a
 production ``Simulation`` feature. The provider uses IGRF-14's 2020

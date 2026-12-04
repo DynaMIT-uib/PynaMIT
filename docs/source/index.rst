@@ -15,15 +15,27 @@ input, response term, or analysis.
    sphere_operators
    architecture
    numerical_model
-   upper_boundary
-   gap_validation
-   igrf_validation
-   boundary_response
-   exterior_closure
    equation_verification
    input_workflows
    results_and_storage
    exponential_blocks
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Inductive gap model (experimental):
+
+   inductive_gap_model
+   upper_boundary
+   inductive_gap_status
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Archive: validation records
+
+   gap_validation
+   igrf_validation
+   boundary_response
+   exterior_closure
 
 Indices and tables
 ==================
