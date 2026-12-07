@@ -31,11 +31,30 @@ Gates
        adopted upper boundary is pending.
    * - Upper-load representation
      - Chosen (dipole comparison)
-     - Footprint pull-back for production; constrained harmonics with one
-       kink function per azimuthal order as the dipole cross-check. Plain
-       harmonics are inadmissible
-       (``experiments/gap/upper_load_dipole.py``; :doc:`upper_boundary`).
-       On IGRF, conditioning and convergence must be re-established.
+     - Footprint pull-back with polynomials in the crossing cosine on each
+       branch for production; constrained harmonics with one kink function
+       per azimuthal order as the dipole cross-check. Plain harmonics are
+       inadmissible (``experiments/gap/upper_load_dipole.py``;
+       :doc:`upper_boundary`). On IGRF, conditioning and convergence must
+       be re-established.
+   * - Dipole reference, stage A (switch rate)
+     - V3 passed; grazing open for :math:`m\ge1`
+     - ``experiments/gap/dipole_reference.py``, an independent numpy
+       implementation of the frozen model, one azimuthal order at a time.
+
+       * :math:`m=0` exact references: the :math:`\cos^2\theta` drive
+         to :math:`8\times10^{-10}` in energy, with sheet rate 922.96 A/s
+         against 923.02; the cap drive to :math:`6\times10^{-7}`.
+       * :math:`m=1,2`, compatible drives: energies converge (cap away
+         from grazing to :math:`10^{-6}`). The total trace at the grazing
+         circle falls only slowly with refinement: from 0.19 to 0.16 of
+         its scale for :math:`m=1` and from 0.06 to 0.03 for :math:`m=2`.
+       * :math:`m=1,2`, zero-mean incompatible drive: the energy still
+         grows by about 5 % per e-fold of resolution.
+       * The prediction that compatible data meet the grazing condition by
+         themselves, and the admissibility of zero-mean incompatible data,
+         are therefore not confirmed at the reachable resolution. Next: a
+         cap basis graded geometrically towards the rim, and the dual.
    * - Grazing checks
      - Unit and local checks passed
      - Observer unit tests in four harmonic bases and two radii (error

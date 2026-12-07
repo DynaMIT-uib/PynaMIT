@@ -124,21 +124,24 @@ Use the existing field-line labels for these basis gradients, or integrate after
       a_A(phi,psi) = integral (Sigma_A/|B|) grad P_phi·grad P_psi dq1 dq2,
       <j_M,psi>   = integral alpha P_psi dq1 dq2.
 
-  Both are regular integrals over the upper-connected footprint caps, glued at the separatrix footprint. With FAC amplitudes on the same footprints, the current pairing needs no quadrature on R_M. A cap basis that is continuous across the glue and smooth on each cap has finite stiffness entries and is automatically compatible. Incompatible data can then enter only through g_M, and show up as energy growth under refinement (Appendix A.5).
+  Both are regular integrals over the upper-connected footprint caps, glued at the separatrix footprint. With FAC amplitudes on the same footprints, the current pairing needs no quadrature on R_M. Incompatible data can enter only through g_M, and show up as energy growth under refinement (Appendix A.5).
+
+  On each cap, use polynomials in tau, the cosine of the line's crossing of R_M (equivalently the square root of the label t), and impose d phi/d tau = 0 at the rim for finite load energy. The exact switch rate gives upper currents that stay finite at grazing (FAC amplitudes ~ 1/tau, Appendix B.3). For such currents, polynomials in the label t converge only algebraically, while polynomials in tau converge spectrally.
 - *Constrained spherical harmonics (dipole).* Impose partial_theta phi = 0 on the grazing circle, one linear condition per azimuthal order. This is admissible and complete. When the load carries flux across the grazing circle, its potential has a kink there (proportional to x|x|), and the energy error falls only as L^-2. One kink function x|x|(1-x^2)^(m/2) per order restores fast convergence. For IGRF this route would need the condition along a grazing curve that is not a coordinate line.
 
 *Load flux is not plasma current crossing the separatrix.* The load's surface current Sigma_A grad_S phi, like the closure sheet K_M, belongs to the reduced exterior stand-in. It may carry current across the grazing curve, redistributing it between the northern and southern branches of R_M. Inside the gap the current stays field-aligned, j = alpha B0, and none crosses the separatrix. For m = 0 on a dipole, the load flux across the grazing circle equals the upper current through the northern branch: the north–south imbalance of the upper-connected currents.
 
 Measured on a dipole (`experiments/gap/upper_load_dipole.py`, m = 0, 1, 2, exact reference for m = 0), 10^-6 in the load energy needs per azimuthal order:
 
-| Basis | Unknowns | Convergence | Condition number |
-|---|---|---|---|
-| Constrained harmonics | 15–16; over 128 with load flux across grazing | spectral; L^-2 with load flux across grazing | 1e2–1e3 |
-| Constrained harmonics and one kink function | 16–33 | about sixth order per doubling | 1e5–4e6 |
-| Footprint caps, polynomial per cap | 16–17 | spectral | 4e3–3e4 |
-| Footprint caps, piecewise linear | over 1000 (1e-4 at 127–511) | second order | up to 1e7 |
+| Basis | Currents vanishing at grazing | Currents finite at grazing |
+|---|---|---|
+| Constrained harmonics | 15–16 without load flux; over 128 with it (L^-2) | over 128 (L^-2) |
+| Constrained harmonics and one kink function | 16–33 | about 64 (L^-4) |
+| Footprint caps, polynomials in the label t | 16–17 (spectral) | 46–64 (N^-3) |
+| Footprint caps, polynomials in tau, rim condition | 14–30 (spectral) | 14–30 (spectral) |
+| Footprint caps, piecewise linear | over 1000 (1e-4 at 127–511) | not run |
 
-Use the footprint pull-back in production. On a dipole, keep constrained harmonics with one kink function as an independent check: for sources symmetric about the grazing circle the two bases span the same solution space at matched size and agree to 1e-13.
+Condition numbers stay below 1e8 at these sizes. Use the footprint pull-back with polynomials in tau in production. On a dipole, keep constrained harmonics with one kink function as an independent check: for sources symmetric about the grazing circle, constrained harmonics and footprint polynomials in t span the same solution space at matched size and agree to 1e-13.
 
 On IGRF the footprint formulation carries over, but its conditioning and convergence must be re-established. Compared with the dipole, the grazing curve is general, azimuthal modes couple, the mapping derivatives are numerical, the footprint domains are irregular, and the branches are glued along a general curve.
 
@@ -163,6 +166,13 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
 - (b) Steady state and long-time evolution. There is no rotational part, so the gradient datum itself must be compatible: a·grad_S g_M = 0 on the grazing curve, i.e. g_M in the energy space of a_A. This is the production requirement.
 
 **Prediction to test.** For compatible data and regular states, the continuum weak rate satisfies the total-trace condition without imposing it (Appendix B.1). The grazing observer should therefore converge to zero under refinement. A persistent residual signals an assembly error, a nonconforming space or a closure defect.
+
+*Status (stage A dipole reference, `experiments/gap/dipole_reference.py`):*
+
+- For m = 1, 2 the energies of compatible drives converge, but the total trace at the grazing circle falls only slowly with refinement. For a drive away from grazing it goes from 0.19 to 0.16 of its scale for m = 1, and from 0.06 to 0.03 for m = 2, over cap degrees 24–64.
+- For the zero-mean incompatible drive of level (a), the energy still grows by about 5 % per e-fold of resolution.
+- Neither the prediction nor level (a) is confirmed at the reachable resolution. Polynomial cap bases lose definiteness beyond degree about 64.
+- Next: a cap basis graded geometrically towards the rim, and the dual, to bracket the energy.
 
 Acceptance checks:
 
@@ -314,3 +324,11 @@ where U = (2 mu0)^(-1) integral |partial_t b|^2 dV. Reference values, northern h
 - delta g = 1 kV cos(theta) (incompatible): U grows by 5.31333e5 J s^-2 per decade of the grazing cutoff, exactly as predicted from the integrand.
 
 Primal energies must rise monotonically to the first two values under nested refinement, and the separatrix sheet amplitude must converge to the stated rate.
+
+Next to the separatrix, the exact rate's FAC amplitude on the upper side behaves like 1/tau, because the segment length factor is cos(theta_I) - tau. A primal cap basis must contain this family.
+
+- With polynomials in t alone, the sheet rate is still 4 % off at degree 20.
+- With polynomials in t plus one function (1-t)^(m/2)/tau, the stage A reference (`experiments/gap/dipole_reference.py`, m = 0) gives:
+  - cos^2 drive: U to 8e-10 and the sheet rate to 0.006 % (922.96 A/s against 923.02);
+  - cap drive: U to 6e-7.
+- Primal energies rise monotonically in both cases.

@@ -325,6 +325,14 @@ is the external drive :math:`f^{\rm ext}`, and:
       :math:`|\mathbf B_0|`.
     * The load becomes a regular integral over the upper-connected
       footprint caps, glued at the separatrix footprint.
+    * **Coordinate on each cap: the crossing cosine.** Use polynomials in
+      :math:`\tau=|\cos\theta_M|`, the cosine of the field line's crossing
+      of :math:`R_M` (a function of the footprint), on each branch. Impose
+      :math:`\partial_\tau\Phi=0` at the rim for finite load energy.
+      Upper currents produced by the switch rate stay finite at grazing
+      (:doc:`inductive_gap_model`, "Electric (dual) solve"). For such
+      currents, polynomials in the label :math:`t=\tau^2` converge only
+      algebraically, while polynomials in :math:`\tau` converge spectrally.
     * The current pairing :math:`\int j_r\psi\,dS` on :math:`R_M` equals
       the integral over the caps of the footprint FAC density times the
       pulled-back potential, because a flux tube carries the same current
@@ -353,41 +361,44 @@ is the external drive :math:`f^{\rm ext}`, and:
       it.
 
   * **Comparison on a dipole** (``experiments/gap/upper_load_dipole.py``;
-    :math:`m=0,1,2`; FAC sources with and without load flux across the
-    grazing circle; exact reference for :math:`m=0`):
+    :math:`m=0,1,2`; exact reference for :math:`m=0`). Two classes of
+    upper current:
 
-    .. list-table::
+    * currents that vanish at grazing like :math:`C` (amplitudes smooth in
+      the label), with and without load flux across the grazing circle;
+    * currents that stay finite at grazing, as the switch rate produces.
+
+    .. list-table:: Unknowns per azimuthal order for :math:`10^{-6}` in
+       the load energy, and convergence.
        :header-rows: 1
-       :widths: 30 24 26 20
+       :widths: 28 36 36
 
        * - Basis
-         - Unknowns per order for :math:`10^{-6}` in the load energy
-         - Convergence
-         - Condition number at that size
+         - Currents vanishing at grazing
+         - Currents finite at grazing
        * - Constrained harmonics
-         - 15–16; over 128 with load flux across grazing
-         - spectral; :math:`L^{-2}` with load flux across grazing
-         - :math:`10^2`–:math:`10^3`
+         - 15–16 without load flux; over 128 with it (:math:`L^{-2}`)
+         - over 128 (:math:`L^{-2}`)
        * - Constrained harmonics and one kink function
          - 16–33
-         - about sixth order per doubling
-         - :math:`10^5`–:math:`4\times10^6`
-       * - Footprint caps, polynomial per cap
-         - 16–17
-         - spectral
-         - :math:`4\times10^3`–:math:`3\times10^4`
+         - about 64 (:math:`L^{-4}`)
+       * - Footprint caps, polynomials in the label :math:`t`
+         - 16–17 (spectral)
+         - 46–64 (:math:`N^{-3}`)
+       * - Footprint caps, polynomials in :math:`\tau`, rim condition
+         - 14–30 (spectral)
+         - 14–30 (spectral)
        * - Footprint caps, piecewise linear
          - over 1000 (:math:`10^{-4}` at 127–511)
-         - second order
-         - up to :math:`10^7`
+         - not run
 
-    For sources symmetric about the grazing circle, constrained harmonics
-    of degree :math:`2N` and footprint polynomials of degree :math:`N`
-    span the same solution space and give the same energies to
-    :math:`10^{-13}`, which cross-checks both assemblies.
-    Recommended: the footprint pull-back for production, and constrained
-    harmonics with one kink function as the independent check on a
-    dipole.
+    Condition numbers stay below :math:`10^8` at these sizes. For sources
+    symmetric about the grazing circle, constrained harmonics of degree
+    :math:`2N` and footprint polynomials in :math:`t` of degree :math:`N`
+    span the same solution space and agree to :math:`10^{-13}`, which
+    cross-checks both assemblies. Recommended: the footprint pull-back with
+    polynomials in :math:`\tau` for production, and constrained harmonics
+    with one kink function as the independent check on a dipole.
 
 * :math:`s`. The current-channel drive :math:`-\int j_{r,v}g_M\,dS` and the
   wind drive.

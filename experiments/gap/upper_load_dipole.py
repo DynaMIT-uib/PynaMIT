@@ -337,6 +337,7 @@ def main():
                 rows.append({"basis": "footprint_p1", "size": n, "dof": ndof,
                              "rel_err": abs(E - Eh) / E, "cond": cond, "seconds": dt})
             out["cases"][f"m={m} {kind}"] = {"E_ref": E, "reference": ref_note, "rows": rows}
+    out["finite_grazing_sources"] = study_finite_grazing()
     path = Path("experiments/gap/results/upper_load_dipole_2026-12-07.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=1))
@@ -346,6 +347,124 @@ def main():
         for row in case["rows"]:
             print(f"  {row['basis']:15s} size {row['size']:4d} dof {row['dof']:4d} "
                   f"rel_err {row['rel_err']:.2e} cond {row['cond']:.1e} t {row['seconds']*1e3:.1f} ms")
+
+
+
+# --- Upper currents that stay finite at grazing ---------------------------------------
+#
+# The exact switch rate (experiments/gap/dipole_reference.py) has FAC amplitudes
+# alpha ~ 1/tau next to the separatrix, tau = |x| being the crossing cosine, so the
+# upper current j = |c| alpha stays finite at the grazing circle. For such sources the
+# natural load basis is polynomial in tau on each branch (one-sided), glued at grazing,
+# with dF/dtau = 0 at the rim for finite load energy. Polynomials in t = tau^2 converge
+# only algebraically for them.
+
+
+def finite_grazing_source(m):
+    """Upper current smooth in x on each branch and nonzero at grazing (zero mean for m = 0)."""
+    raw = lambda x: (1 - x**2) ** (m / 2) * np.exp(-(((x - 0.2) / 0.35) ** 2))
+    if m:
+        return raw
+    xs, ws = x_nodes(400)
+    c = np.sum(ws * raw(xs)) / np.sum(ws * (1 - xs**2))
+    return lambda x: raw(x) - c * (1 - x**2)
+
+
+def reference_m0_x(j):
+    """Exact m = 0 load energy N_0 int I(x)^2 / w(x) dx for a source given in x."""
+    xs, ws = x_nodes(400)
+    ti, wi = np.polynomial.legendre.leggauss(200)
+    I = np.empty_like(xs)
+    for q, xq in enumerate(xs):
+        a, b = -1.0, min(xq, 0.0)
+        tot = 0.5 * (b - a) * np.sum(wi * j(0.5 * (b - a) * ti + 0.5 * (a + b)))
+        if xq > 0:
+            tot += 0.5 * xq * np.sum(wi * j(0.5 * xq * (ti + 1)))
+        I[q] = tot
+    w = (1 - xs**2) * np.sqrt(1 + 3 * xs**2) / (2 * np.abs(xs))
+    return float(norm_factor(0) * np.sum(ws * I**2 / w))
+
+
+def solve_sh_source(m, j, L, enrich=0, nq=800):
+    """Constrained harmonics (optionally with kink functions) for a source given in x."""
+    x, wq = x_nodes(nq)
+    P, dP = legendre_norm(L, m, x)
+    if m == 0:
+        P, dP = P[1:], dP[1:]
+    P0, dP0 = legendre_norm(L, m, np.array([0.0]))
+    d = dP0[1:, 0] if m == 0 else dP0[:, 0]
+    _, _, Vt = np.linalg.svd(d[None, :])
+    Q = Vt[1:].T
+    P, dP = Q.T @ P, Q.T @ dP
+    if enrich:
+        E, dE = kink_functions(enrich, m, x)
+        P, dP = np.vstack([P, E]), np.vstack([dP, dE])
+    ax = np.abs(x)
+    w = (1 - x**2) * np.sqrt(1 + 3 * x**2) / (2 * ax)
+    v = 2 * ax / ((1 - x**2) * np.sqrt(1 + 3 * x**2))
+    N = norm_factor(m)
+    K = N * ((dP * (wq * w)) @ dP.T + m * m * (P * (wq * v)) @ P.T)
+    r = N * (P * wq) @ j(x)
+    return float(r @ np.linalg.solve(K, r))
+
+
+def solve_branch_source(m, j, N, variable, nq=400):
+    """Per-branch polynomials in t = tau^2 or in tau = |x|, glued at grazing.
+
+    For ``variable="tau"`` the rim condition dF/dtau = 0 is imposed on each branch.
+    """
+    tau, wt = gauss01(nq)
+    if variable == "t":
+        ell, dell = legendre01(N, tau**2)
+        dell = dell * 2 * tau
+        e0, de0 = legendre01(N, np.array([0.0]))
+    else:
+        ell, dell = legendre01(N, tau)
+        e0, de0 = legendre01(N, np.array([0.0]))
+    fac = (1 - tau**2) ** (m / 2)
+    dfac = -m * tau * (1 - tau**2) ** (m / 2 - 1) if m else 0 * tau
+    F, dF = fac * ell, fac * dell + dfac * ell
+    n1 = N + 1
+    rows = [np.r_[e0[:, 0], -e0[:, 0]]]
+    if variable == "tau":
+        rows += [np.r_[de0[:, 0], np.zeros(n1)], np.r_[np.zeros(n1), de0[:, 0]]]
+    if m == 0:
+        e1, _ = legendre01(N, np.array([1.0]))
+        rows.append(np.r_[e1[:, 0], np.zeros(n1)])
+    _, _, Vt = np.linalg.svd(np.array(rows))
+    Z = Vt[len(rows):].T
+    zero = np.zeros_like(F)
+    Fz = Z.T @ np.block([[F, zero], [zero, F]])
+    dFz = Z.T @ np.block([[dF, zero], [zero, dF]])
+    W, tt = np.r_[wt, wt], np.r_[tau, tau]
+    w = (1 - tt**2) * np.sqrt(1 + 3 * tt**2) / (2 * tt)
+    v = 2 * tt / ((1 - tt**2) * np.sqrt(1 + 3 * tt**2))
+    Nf = norm_factor(m)
+    K = Nf * ((dFz * (W * w)) @ dFz.T + m * m * (Fz * (W * v)) @ Fz.T)
+    r = Nf * (Fz * W) @ np.r_[j(tau), j(-tau)]
+    ev = np.linalg.eigvalsh(K)
+    return float(r @ np.linalg.solve(K, r)), float(ev[-1] / ev[0])
+
+
+def study_finite_grazing():
+    out = {}
+    for m in (0, 1, 2):
+        j = finite_grazing_source(m)
+        E = reference_m0_x(j) if m == 0 else solve_branch_source(m, j, 60, "tau")[0]
+        rows = []
+        for L in (16, 32, 64, 128):
+            for K in (0, 1):
+                Eh = solve_sh_source(m, j, L + m, enrich=K)
+                rows.append({"basis": "sh_constrained" + ("_kink1" if K else ""), "size": L,
+                             "rel_err": abs(E - Eh) / E})
+        for Nb in (4, 8, 16, 24, 32):
+            for var in ("t", "tau"):
+                Eh, cond = solve_branch_source(m, j, Nb, var)
+                rows.append({"basis": f"footprint_{var}", "size": Nb, "rel_err": abs(E - Eh) / E,
+                             "cond": cond})
+        out[f"m={m}"] = {"E_ref": E, "rows": rows}
+    return out
+
 
 
 if __name__ == "__main__":

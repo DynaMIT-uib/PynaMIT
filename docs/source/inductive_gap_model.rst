@@ -217,10 +217,16 @@ and no general field-line coordinate system is introduced in the gap.
 * **FAC amplitudes:** functions on the ionospheric footprints, mapped along
   field lines by the existing tracing. Some field-line parametrization is
   unavoidable here, because :math:`\alpha` is constant along each segment.
-* **Upper load:** for IGRF, pulled back to the footprint caps with the same
-  mapping. On a dipole, constrained spherical harmonics with one kink
-  function per azimuthal order work equally well and serve as an
-  independent check (:doc:`upper_boundary`, "Weak form and state").
+  On the caps the amplitude must include the rim-singular family
+  :math:`\alpha\propto1/\tau`, where :math:`\tau` is the cosine of the
+  line's crossing of :math:`R_M`. The exact switch rate has this behaviour
+  next to the separatrix; without it, the separatrix sheet amplitude
+  converges only to a few per cent.
+* **Upper load:** pulled back to the footprint caps with the same mapping,
+  with polynomials in :math:`\tau` on each branch. On a dipole,
+  constrained spherical harmonics with one kink function per azimuthal
+  order serve as an independent check (:doc:`upper_boundary`, "Weak form
+  and state").
 * **Dual** (verification only): :math:`\mathbf E=\mathbf B_0\times\mathbf u`,
   with the drift :math:`\mathbf u` in the existing representation (see
   "Electric (dual) solve").

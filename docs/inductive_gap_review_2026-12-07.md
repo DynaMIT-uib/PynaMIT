@@ -101,4 +101,17 @@ Feedback on this review asked to keep two things apart: parametrizing field-alig
 - *Electric dual.* The map u -> u + f B0 is a nullspace, to be removed by a penalty on (u·B0)^2 or a minimum-norm solve. Pointwise ideality does not establish completeness, so the dual must converge to the exact references, including the separatrix-sheet case, before its bounds are used.
 - *IGRF.* The footprint load carries over mathematically. Its conditioning and convergence must be re-established for a general grazing curve, coupled modes, numerical mapping derivatives, irregular footprint domains and branch gluing.
 
+**Implementation, stage A** (`experiments/gap/dipole_reference.py`). This is an independent numpy implementation of the frozen model on a dipole, one azimuthal order at a time. It computes the switch rate with:
+
+- footprint FAC bases, separatrix half-sheets and ionospheric equivalent currents;
+- the toroidal energy through the exact per-shell inverse surface Laplacian;
+- the poloidal energy through the radial Green function.
+
+Both energy parts were checked independently: the toroidal part against harmonic sums (the difference falls 4× per doubling of degree), the poloidal part against dense quadrature.
+
+- **V3 passed** for m = 0, against the exact references above.
+- **The FAC cap basis needs the rim-singular family alpha ~ 1/tau,** where tau is the crossing cosine on R_M. The exact rate has it, and without it the sheet amplitude stalls at a few per cent.
+- **The upper load should use polynomials in tau on each branch, not in the label t.** The currents above are finite at grazing, and for them t-polynomials converge only as N^-3, while tau-polynomials with a rim condition converge spectrally. This refines, not reverses, the footprint choice.
+- **Grazing for m = 1, 2 is still open.** For compatible drives the total trace at the grazing circle falls only slowly with refinement. For zero-mean incompatible drives the energy keeps growing slowly. Prediction B.1 and admissibility level (a) are not confirmed at the reachable resolution. The next steps are a rim-graded cap basis and the dual. Neither result is yet evidence against the architecture, but this is where concrete evidence could arise.
+
 **Decision, 7 December 2026: the physics, the linkage IVP and the representation are frozen.** Reopen them only on concrete mathematical or numerical evidence. The work now moves to implementation and the verification sequence V1–V7, which asks whether the actual magnetic basis, energy matrix and boundary operators together reproduce the intended evolution.
