@@ -151,7 +151,7 @@ Continuum well-posedness is conditional on the fixed geometry, closable dissipat
 
 This test isolates the fold geometry. It is independent of the production magnetic basis and requires no exterior model. Use nondimensional local Cartesian coordinates, with the gap z < 0 and upper boundary z = 0. The test concerns electric admissibility, not a full solution of the global coupled IVP with arbitrary lower-boundary data.
 
-The local background is oblique: at the grazing line the field direction makes 45 degrees with the line. In a dipole the field is perpendicular to the grazing circle. In the oblique case, a potential that varies along the grazing curve is incompatible unless its normal derivative compensates; this is the generic situation for reference data on the IGRF grazing curve.
+The local background is oblique: at the grazing line the field direction makes 45 degrees with the line. In a dipole the field is perpendicular to the grazing circle. In the oblique case, a potential that varies along the grazing curve is incompatible unless its derivative across the curve (within the sphere) compensates; this is the generic situation for reference data on the IGRF grazing curve.
 
 ### A.1 Elementary analytic controls
 
