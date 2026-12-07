@@ -82,10 +82,10 @@ Feedback on this review asked to keep two things apart: parametrizing field-alig
 - **Electric dual:** E = B0 × u, with the drift in the existing representation. It is automatically ideal and, for bounded u, grazing compatible. This replaces the label components e1 grad q1 + e2 grad q2, which remain only an analysis device.
 - No general three-dimensional field-line coordinate system is introduced. Field-line operations are limited to the existing mapping: footprints, crossings, the mapping's Jacobian at R_M, and the closed/upper classification.
 
-**Upper load on a dipole** (`experiments/gap/upper_load_dipole.py`; m = 0, 1, 2; FAC sources with and without net current across the grazing circle; exact reference for m = 0):
+**Upper load on a dipole** (`experiments/gap/upper_load_dipole.py`; m = 0, 1, 2; FAC sources with and without load flux across the grazing circle; exact reference for m = 0):
 
 - **Plain spherical harmonics are inadmissible.** The l = 1, m = 0 stiffness entry grows by 21.70 per decade of a grazing cutoff. The Galerkin energy drifts as the quadrature is refined instead of converging.
-- **Constrained harmonics** (partial_theta phi = 0 on the grazing circle; one condition per order) are admissible and complete. Without net grazing current they converge spectrally. With it, the load potential has an x|x| kink at grazing, and the energy error falls as L^-2: 2.6e-4 at L = 128.
+- **Constrained harmonics** (partial_theta phi = 0 on the grazing circle; one condition per order) are admissible and complete. Without load flux across grazing they converge spectrally. With it, the load potential has an x|x| kink at grazing, and the energy error falls as L^-2: 2.6e-4 at L = 128.
 - **Constrained harmonics plus one kink function** x|x|(1-x^2)^(m/2) per order reach 1e-7 to 1e-9 at 16–33 unknowns. A second kink function adds little and pushes the condition number past 1e9.
 - **Footprint polynomials per cap**, glued at the rim, converge spectrally for every source: 1e-6 at 16–17 unknowns per order, condition number 4e3–3e4.
 - **Cross-check.** For symmetric sources, constrained harmonics of degree 2N and footprint polynomials of degree N span the same solution space and agree to 1e-13.
@@ -94,3 +94,11 @@ Feedback on this review asked to keep two things apart: parametrizing field-alig
 
 - Use the footprint pull-back in production. The FAC amplitudes already live on the footprints, so the current pairing needs no quadrature on R_M. It also carries over to IGRF unchanged. The constrained-harmonic route would need the grazing condition along a curve that is not a coordinate line.
 - On a dipole, keep constrained harmonics with one kink function as an independent check of the load assembly.
+
+**Qualifications accepted with the representation** (second round of feedback):
+
+- *Load flux is not plasma current crossing the separatrix.* The load's surface current, like the closure sheet, belongs to the reduced exterior stand-in and may redistribute current between the northern and southern branches of R_M. Inside the gap the current stays field-aligned, j = alpha B0. For m = 0 on a dipole, the load flux across the grazing circle equals the north–south imbalance of the upper-connected currents. The documents now say "load flux across the grazing circle" instead of "net current crossing".
+- *Electric dual.* The map u -> u + f B0 is a nullspace, to be removed by a penalty on (u·B0)^2 or a minimum-norm solve. Pointwise ideality does not establish completeness, so the dual must converge to the exact references, including the separatrix-sheet case, before its bounds are used.
+- *IGRF.* The footprint load carries over mathematically. Its conditioning and convergence must be re-established for a general grazing curve, coupled modes, numerical mapping derivatives, irregular footprint domains and branch gluing.
+
+**Decision, 7 December 2026: the physics, the linkage IVP and the representation are frozen.** Reopen them only on concrete mathematical or numerical evidence. The work now moves to implementation and the verification sequence V1–V7, which asks whether the actual magnetic basis, energy matrix and boundary operators together reproduce the intended evolution.

@@ -586,6 +586,11 @@ The gap stays inertia-free (D1). This phase quantifies where that assumption hol
   - make the coupling flags explicit.
   - For A and B: restore the published formulation as the default and keep the new one selectable, until a comparison against the independent reference solutions (`tests/test_interhemispheric.py`) shows the new one is more accurate, especially near the dip equator. Then switch the default with documented evidence and new baselines.
 
+**D6. Architecture and representation frozen (7 December).** After the review of the minimal specification and the dipole load comparison (`docs/inductive_gap_review_2026-12-07.md`):
+- Frozen: the physics, the magnetic weak IVP integrated in linkage, the two-channel upper boundary, and the hybrid representation (fields in spherical harmonics, FAC amplitudes and the upper load on ionospheric footprints, the electric dual as E = B0 × u).
+- Reopen only on concrete mathematical or numerical evidence.
+- Next: implementation and the verification sequence V1–V7 (status page, "Next actions").
+
 ---
 
 ## Suggested goal text for the next agent session

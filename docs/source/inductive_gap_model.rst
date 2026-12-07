@@ -4,12 +4,15 @@ Inductive gap model
 ===================
 
 **Status:** adopted specification, 4 December 2026, revised on
-7 December 2026. This page is the single statement of the model. The upper
-boundary is specified in :doc:`upper_boundary`, and progress is tracked in
-:doc:`inductive_gap_status`. A compact statement of the production
-equations is ``docs/inductive_gap_minimal_specification_2026-12-07.md``,
-reviewed in ``docs/inductive_gap_review_2026-12-07.md``. The dated
-validation records are kept in the archive section of this documentation.
+7 December 2026. The physics, the linkage IVP and the representation are
+frozen as of 7 December 2026; reopen them only on concrete mathematical or
+numerical evidence. This page is the single statement of the model. The
+upper boundary is specified in :doc:`upper_boundary`, and progress is
+tracked in :doc:`inductive_gap_status`. A compact statement of the
+production equations is
+``docs/inductive_gap_minimal_specification_2026-12-07.md``, reviewed in
+``docs/inductive_gap_review_2026-12-07.md``. The dated validation records
+are kept in the archive section of this documentation.
 
 Purpose
 -------
@@ -371,12 +374,24 @@ field-line coordinate system.
   with the drift :math:`\mathbf u` in the existing spherical-harmonic and
   radial representation.
 
-  * :math:`\mathbf E\cdot\mathbf B_0=0` then holds exactly.
+  * :math:`\mathbf E\cdot\mathbf B_0=0` then holds exactly, and no
+    generality is lost: :math:`\mathbf u=\mathbf E\times\mathbf B_0/|\mathbf B_0|^2`
+    represents any ideal field.
   * For bounded :math:`\mathbf u`, :math:`\mathbf t\cdot\mathbf E_t=O(C)`
     at grazing holds automatically, so every trial element is grazing
     compatible.
   * The curl is the ideal induction term,
     :math:`-\nabla\times\mathbf E=\nabla\times(\mathbf u\times\mathbf B_0)`.
+  * **Parallel nullspace.** :math:`\mathbf u\mapsto\mathbf u+f\mathbf B_0`
+    leaves :math:`\mathbf E` unchanged. Remove it with a penalty on
+    :math:`\int(\mathbf u\cdot\mathbf B_0)^2dV`, which does not change
+    :math:`\mathbf E`, or with a minimum-norm solve, and report the
+    conditioning.
+  * **Completeness is not automatic.** Pointwise ideality does not show
+    that the discrete space can approximate every admissible ideal field
+    while meeting the traces. Verify it by convergence to the exact
+    references, including the separatrix-sheet case, with and without the
+    jump functions.
 
 * **Separatrix:** a separatrix sheet current corresponds to a jump of the
   drift across the separatrix surface. Add jump functions that use the
@@ -536,7 +551,8 @@ Validation tests
 3. **Independent electric (dual) solve** (section above). The difference
    between the primal and dual energies bounds the error of both rates
    and of every closed-loop voltage. Monitor the dual's electric
-   :math:`L^2` norm alongside.
+   :math:`L^2` norm alongside. First establish the dual's completeness on
+   the exact axisymmetric references, including the separatrix-sheet case.
 4. **Grazing.**
 
    * The observer unit tests and the local controls of the minimal

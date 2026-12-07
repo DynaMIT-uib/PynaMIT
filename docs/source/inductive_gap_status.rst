@@ -23,7 +23,7 @@ Gates
      - Status
      - Evidence and next step
    * - Model specification
-     - Adopted; revised 7 December
+     - Frozen 7 December (physics, linkage IVP, representation)
      - :doc:`inductive_gap_model`, :doc:`upper_boundary`; compact
        production statement in
        ``docs/inductive_gap_minimal_specification_2026-12-07.md``, reviewed
@@ -35,6 +35,7 @@ Gates
        kink function per azimuthal order as the dipole cross-check. Plain
        harmonics are inadmissible
        (``experiments/gap/upper_load_dipole.py``; :doc:`upper_boundary`).
+       On IGRF, conditioning and convergence must be re-established.
    * - Grazing checks
      - Unit and local checks passed
      - Observer unit tests in four harmonic bases and two radii (error
@@ -269,28 +270,37 @@ this environment.
    * Restore the published coupled formulation as the default. Keep the
      new formulation selectable until it is shown to be more accurate.
 
-2. **Implement the adopted upper boundary** in one consolidated
-   ``experiments/gap`` package:
+2. **Implement the frozen model** in one consolidated ``experiments/gap``
+   package, dipole first, one azimuthal mode at a time. Use the
+   representation of :doc:`inductive_gap_model` ("Representation"):
 
+   * FAC amplitudes on the footprint domains (closed band, two caps) with
+     separatrix sheet functions, through the existing field-line mapping;
+   * fields, :math:`H` and :math:`F` with the existing spherical-harmonic
+     operators and the decaying continuation above :math:`R_M`;
    * the Gauss split and storage;
    * the Alfvén load pulled back to the footprint caps, and :math:`R_A`;
    * linkage time integration with the incoming datum :math:`g_M`.
 
-   Then pass verification checks 1–4, 7 and 9 of :doc:`upper_boundary`.
+3. **Verify in this order** (``docs/inductive_gap_review_2026-12-07.md``,
+   V1–V7):
 
-3. **Dipole calibration and separatrix test** (plan, Phase 3). Start the
-   switch test from the exact axisymmetric reference
-   (``experiments/gap/axisymmetric_switch.py``), in this order:
-
-   * a cap drive away from the grazing circle (no sheet);
-   * :math:`\cos^2\theta` (separatrix sheet required);
-   * then :math:`m\ne0`.
-
-   Primal energies must rise monotonically to the reference.
-4. **Dual solve** (plan, Phase 4): the numerical dual on the dipole, one
-   azimuthal mode at a time, then IGRF.
-5. **IGRF nested native ladder** (plan, Phase 5), under the acceptance
-   contract in :doc:`inductive_gap_model`.
+   * V1 unit checks: Gauss round trip, Poynting identity by independent
+     quadrature, the external-field weight;
+   * V2 the production load reproduces the local-control numbers, and on
+     the dipole agrees with constrained harmonics plus one kink function;
+   * V3 the exact axisymmetric switch
+     (``experiments/gap/axisymmetric_switch.py``): first a cap away from
+     the grazing circle (no sheet), then :math:`\cos^2\theta` (sheet
+     required). Primal energies must rise monotonically to the reference;
+   * V4 :math:`m=1,2` switches and external jumps, with the total-trace
+     grazing observer and the dual. Establish the dual's completeness on
+     the V3 references first;
+   * V5 loop voltages within their bounds;
+   * V6 trajectories;
+   * V7 IGRF, re-establishing the footprint load's conditioning and
+     convergence there, under the acceptance contract in
+     :doc:`inductive_gap_model`.
 
 Records
 -------

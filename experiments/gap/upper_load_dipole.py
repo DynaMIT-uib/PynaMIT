@@ -25,7 +25,7 @@ Bases for the load potential f:
 * ``sh_constrained``: the same span restricted to f'(0) = 0, the dipole form
   of a.grad_S f = 0 on the grazing circle (orthonormal null-space basis).
 * ``sh_constrained_kink1``: the constrained span plus one label-smooth kink
-  function x|x| (1-x^2)^(m/2), which carries net current across the grazing
+  function x|x| (1-x^2)^(m/2), which carries load flux across the grazing
   circle. More kink functions improve accuracy little and ruin conditioning.
 * ``footprint``: on each branch, (1-|s|)^(m/2) times Legendre polynomials in
   |s|, continuous across the grazing circle (smooth functions on the two
@@ -33,9 +33,15 @@ Bases for the load potential f:
 * ``footprint_p1``: piecewise linear in footprint colatitude on each cap,
   glued at the rim.
 
-Sources (beta): ``symmetric`` (even in s: no net current across the
-grazing circle), ``antisymmetric`` (odd in s: net current across it) and
+Sources (beta): ``symmetric`` (even in s: no load flux across the
+grazing circle), ``antisymmetric`` (odd in s: load flux across it) and
 ``generic`` (a branch jump in amplitude and an offset).
+
+"Load flux across the grazing circle" is surface current of the reduced
+exterior load, redistributing current between the northern and southern
+branches of the upper sphere. For m = 0 it equals the north-south imbalance
+of the upper-connected currents. It is not plasma current crossing the
+separatrix: inside the gap the current stays field-aligned.
 
 Reference: for m = 0 the closed form E = N_0 int I(s)^2 / W(s) ds, where
 W = (1-|s|) sqrt(1+3|s|) and I is the cumulative upper current. For m >= 1,

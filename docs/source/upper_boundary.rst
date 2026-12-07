@@ -191,6 +191,15 @@ with the Alfvén conductance tensor
   :math:`\mathbf K_M=\nabla_S\chi`, with :math:`\nabla_S^2\chi=j_r`. Such a
   sheet adds no poloidal field, and the toroidal field stays inside the
   gap.
+* **Load flux is not plasma current crossing the separatrix.** The closure
+  sheet and the load's surface current :math:`\Sigma_A\nabla_S\Phi` belong
+  to the reduced exterior stand-in. They may carry current across the
+  grazing curve, redistributing it between the northern and southern
+  branches of :math:`R_M`. Inside the gap the current stays field-aligned,
+  :math:`\mathbf j=\alpha\mathbf B_0`, and none crosses the separatrix.
+  For :math:`m=0` on a dipole, the load flux across the grazing circle
+  equals the upper current through the northern branch, i.e. the
+  north–south imbalance of the upper-connected currents.
 
 Only the surface-gradient part of :math:`\mathbf E_t` enters this channel.
 
@@ -322,15 +331,21 @@ is the external drive :math:`f^{\rm ext}`, and:
       at both ends. It needs no quadrature on :math:`R_M`.
     * Only the existing field-line mapping and its Jacobian at :math:`R_M`
       are needed.
+    * On IGRF the formulation carries over, but its conditioning and
+      convergence must be re-established. Compared with the dipole, the
+      grazing curve is general, azimuthal modes couple, the mapping
+      derivatives are numerical, the footprint domains are irregular, and
+      the branches are glued along a general curve.
 
   * **Constrained spherical harmonics (dipole).**
 
     * Impose :math:`\partial_\theta\Phi=0` on the grazing circle: one
       linear condition per azimuthal order. This is admissible and
       complete.
-    * When net current crosses the grazing circle, the load potential has
-      a kink there, proportional to :math:`x|x|` with :math:`x=\cos\theta`,
-      and the energy error falls only as :math:`L^{-2}`.
+    * When the load carries flux across the grazing circle (see the
+      channel 2 note on load flux), its potential has a kink there,
+      proportional to :math:`x|x|` with :math:`x=\cos\theta`, and the
+      energy error falls only as :math:`L^{-2}`.
     * One kink function :math:`x|x|(1-x^2)^{m/2}` per order restores fast
       convergence. More kink functions ruin the conditioning.
     * For IGRF this route would need the condition along a grazing curve
@@ -338,7 +353,7 @@ is the external drive :math:`f^{\rm ext}`, and:
       it.
 
   * **Comparison on a dipole** (``experiments/gap/upper_load_dipole.py``;
-    :math:`m=0,1,2`; FAC sources with and without net current across the
+    :math:`m=0,1,2`; FAC sources with and without load flux across the
     grazing circle; exact reference for :math:`m=0`):
 
     .. list-table::
@@ -350,8 +365,8 @@ is the external drive :math:`f^{\rm ext}`, and:
          - Convergence
          - Condition number at that size
        * - Constrained harmonics
-         - 15–16; over 128 with net grazing current
-         - spectral; :math:`L^{-2}` with net grazing current
+         - 15–16; over 128 with load flux across grazing
+         - spectral; :math:`L^{-2}` with load flux across grazing
          - :math:`10^2`–:math:`10^3`
        * - Constrained harmonics and one kink function
          - 16–33
