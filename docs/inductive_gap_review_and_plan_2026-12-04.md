@@ -376,6 +376,8 @@ The gap stays inertia-free (D1). This phase quantifies where that assumption hol
 
 ### Phase 4 — Independent electric (dual) switch solve (≈ 1–2 weeks; design during Phase 3)
 
+*Status, 7 December 2026:* specified in `docs/source/inductive_gap_model.rst` ("Electric (dual) solve"). The discretization there uses $\mathbf E=\mathbf B_0\times\mathbf u$ with the drift in the existing spherical-harmonic representation, instead of the label components below, which remain an analysis device.
+
 1. **Formulation.** Minimize $\int|\nabla\times\mathbf E|^2\,dV$ over ideal fields written in field-line labels, $\mathbf E=e_1\nabla q^1+e_2\nabla q^2$, with the switch traces imposed.
    - Take $q^1$ as the apex label, so the separatrix is a surface of constant $q^1$.
    - Tangential continuity across it then requires only $e_2$ to be continuous.

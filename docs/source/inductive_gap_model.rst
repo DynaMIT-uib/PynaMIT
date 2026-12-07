@@ -188,10 +188,9 @@ voltages.
 
 * **State** :math:`y`:
 
-  * field-aligned current amplitudes on field-line segments, which
-    represent the field of these currents in the gap. The segments are
-    labelled by field-line labels: apex height and apex longitude, which
-    for a dipole are :math:`r/\sin^2\theta` and :math:`\varphi`;
+  * field-aligned current amplitudes, parametrized by the ionospheric
+    footprints of their field-line segments (closed band, northern cap,
+    southern cap) and mapped along field lines with the existing tracing;
   * separatrix sheet amplitudes, which are required (see the axisymmetric
     check below);
   * the ionospheric induced field.
@@ -207,12 +206,21 @@ voltages.
   winds. All inputs are held constant between samples, and :math:`p` is
   continuous at every sample.
 
-**Why field-line labels.** The current basis must be field-aligned with
-:math:`\alpha` constant along each segment, so it is a function of a
-field-line label. The labels also make the upper boundary regular: in
-them the Alfvén load has no :math:`1/C` factor, and a basis that is smooth
-in the labels is automatically compatible at grazing
-(:doc:`upper_boundary`, "Weak form and state").
+**Representation.** Different quantities use different representations,
+and no general field-line coordinate system is introduced in the gap.
+
+* **Magnetic fields** (:math:`H`, :math:`F`, the ionospheric and upper
+  sheets): the existing spherical-harmonic operators.
+* **FAC amplitudes:** functions on the ionospheric footprints, mapped along
+  field lines by the existing tracing. Some field-line parametrization is
+  unavoidable here, because :math:`\alpha` is constant along each segment.
+* **Upper load:** for IGRF, pulled back to the footprint caps with the same
+  mapping. On a dipole, constrained spherical harmonics with one kink
+  function per azimuthal order work equally well and serve as an
+  independent check (:doc:`upper_boundary`, "Weak form and state").
+* **Dual** (verification only): :math:`\mathbf E=\mathbf B_0\times\mathbf u`,
+  with the drift :math:`\mathbf u` in the existing representation (see
+  "Electric (dual) solve").
 
 **Steady state.** The steady problem :math:`Dy=s` does not involve
 :math:`H`. It reduces to the paper's electrostatic mapping on closed lines,
@@ -356,22 +364,36 @@ least-energy element of a set of the same kind, written for the impulse
 One dual code therefore checks :math:`H`, the boundary work terms and
 :math:`F`.
 
-**Discretization.**
+**Discretization.** The dual is a verification tool and needs no
+field-line coordinate system.
 
-* Ideal fields: :math:`\mathbf E=e_1\nabla q_1+e_2\nabla q_2`, with
-  field-line labels :math:`(q_1,q_2)` (apex coordinates; for a dipole
-  :math:`q_1=r/\sin^2\theta` and :math:`q_2=\varphi`). Then
-  :math:`\nabla\times\mathbf E=\nabla e_1\times\nabla q_1+\nabla e_2\times\nabla q_2`.
-  Variation along field lines gives the shear (current-carrying) part of
-  the rate; variation across them gives the compressional part.
-* At the separatrix, tangential continuity requires :math:`e_2` to be
-  continuous; :math:`e_1` may jump. A jump in :math:`e_1` carries a
-  separatrix sheet current, so the dual space contains the sheets without
-  extra functions.
-* The bounds need :math:`\mathbf d_h\in\mathcal D` exactly. Satisfy the
-  :math:`R_M` condition exactly: lift :math:`-\nabla_S\Phi_M` and each
-  rotational basis function :math:`\mathbf n\times\nabla_S\Psi_k` into the
-  gap along field lines, and add interior functions with zero traces.
+* **Ideal fields:** write :math:`\mathbf E=\mathbf B_0\times\mathbf u`,
+  with the drift :math:`\mathbf u` in the existing spherical-harmonic and
+  radial representation.
+
+  * :math:`\mathbf E\cdot\mathbf B_0=0` then holds exactly.
+  * For bounded :math:`\mathbf u`, :math:`\mathbf t\cdot\mathbf E_t=O(C)`
+    at grazing holds automatically, so every trial element is grazing
+    compatible.
+  * The curl is the ideal induction term,
+    :math:`-\nabla\times\mathbf E=\nabla\times(\mathbf u\times\mathbf B_0)`.
+
+* **Separatrix:** a separatrix sheet current corresponds to a jump of the
+  drift across the separatrix surface. Add jump functions that use the
+  existing classification of field lines as closed or upper-connected.
+* **Traces:** the bounds need :math:`\mathbf d_h\in\mathcal D` exactly.
+  Satisfy both trace conditions exactly: lift the data (:math:`\mathbf E_I`
+  on :math:`R_I`; :math:`-\nabla_S\Phi_M` and each rotational basis
+  function :math:`\mathbf n\times\nabla_S\Psi_k` on :math:`R_M`) into the
+  gap with radial cutoffs, and add interior functions with zero traces.
+* **Field-line components** (analysis only): the same field is
+  :math:`\mathbf E=e_1\nabla q_1+e_2\nabla q_2` with field-line labels
+  :math:`(q_1,q_2)`; for a dipole :math:`q_1=r/\sin^2\theta` and
+  :math:`q_2=\varphi`.
+
+  * Variation along field lines gives the shear (current-carrying) part
+    of the rate; variation across them gives the compressional part.
+  * At the separatrix :math:`e_2` is continuous and :math:`e_1` may jump.
 * **Grazing circle.** On :math:`R_M`, ideality gives
   :math:`\mathbf t\cdot\mathbf E_t=-cE_r`, for the total trace (gradient
   and rotational parts together).
@@ -394,7 +416,7 @@ One dual code therefore checks :math:`H`, the boundary work terms and
     by itself (minimal specification, Appendix B.1). The grazing observer
     tests this; it is never imposed.
 * For a dipole, the switch test separates into azimuthal modes in both
-  primal and dual: one two-dimensional problem in :math:`(q_1,s)` per
+  primal and dual: one two-dimensional problem in :math:`(r,\theta)` per
   :math:`m`.
 
 **Axisymmetric check: dipole,** :math:`m=0`. The switch rate is known in

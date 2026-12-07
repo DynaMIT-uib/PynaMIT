@@ -29,6 +29,12 @@ Gates
        ``docs/inductive_gap_minimal_specification_2026-12-07.md``, reviewed
        in ``docs/inductive_gap_review_2026-12-07.md``. Implementation of the
        adopted upper boundary is pending.
+   * - Upper-load representation
+     - Chosen (dipole comparison)
+     - Footprint pull-back for production; constrained harmonics with one
+       kink function per azimuthal order as the dipole cross-check. Plain
+       harmonics are inadmissible
+       (``experiments/gap/upper_load_dipole.py``; :doc:`upper_boundary`).
    * - Grazing checks
      - Unit and local checks passed
      - Observer unit tests in four harmonic bases and two radii (error
@@ -267,7 +273,7 @@ this environment.
    ``experiments/gap`` package:
 
    * the Gauss split and storage;
-   * the Alfvén load, assembled in field-line labels, and :math:`R_A`;
+   * the Alfvén load pulled back to the footprint caps, and :math:`R_A`;
    * linkage time integration with the incoming datum :math:`g_M`.
 
    Then pass verification checks 1–4, 7 and 9 of :doc:`upper_boundary`.

@@ -1,6 +1,6 @@
 # Inductive gap — minimal model and production IVP
 
-Proposed streamlined specification, 5 December 2026; grazing-admissibility addendum, 6 December 2026; explicit boundary and representation clarification, 7 December 2026; **revised after independent review, 7 December 2026** (`docs/inductive_gap_review_2026-12-07.md`, which lists every change). Based on the adopted gap specification (`docs/source/inductive_gap_model.rst`, `docs/source/upper_boundary.rst`) and the weak-IVP audit. No additional exterior physics is introduced. This is a specification, not a code change: the adopted upper boundary is not yet implemented.
+Proposed streamlined specification, 5 December 2026; grazing-admissibility addendum, 6 December 2026; explicit boundary and representation clarification, 7 December 2026; **revised after independent review, 7 December 2026** (`docs/inductive_gap_review_2026-12-07.md`, which lists every change), with a hybrid representation and a measured choice of upper-load basis. Based on the adopted gap specification (`docs/source/inductive_gap_model.rst`, `docs/source/upper_boundary.rst`) and the weak-IVP audit. No additional exterior physics is introduced. This is a specification, not a code change: the adopted upper boundary is not yet implemented.
 
 Notation: R_I and R_M are radii; R_ion is the projected ionospheric Pedersen/Hall resistance operator; p is magnetic linkage; r is the instantaneous magnetic rate.
 
@@ -89,6 +89,13 @@ Integrate magnetic linkage p = H y + F e:
 
 This is an ordinary IVP with the same dimension as y. It needs no differentiation of e, DAE solver, or additional dynamic state. At a jump of e, p is continuous, so H Delta y = -F Delta e. Do not separately apply another shielding jump. Split integration at input discontinuities. On a held-input interval use a Krylov exponential action for the affine constant-coefficient IVP; backward Euler is a simple energy-stable reference. Equivalently, integrate H y' = s - D y on each held interval with the existing exponential propagator and apply Delta y = -solve(H, F Delta e) at input jumps; the states are identical. Reconstruct the physical fields as needed. Steady state, when it exists, solves D y = s. Do not assume D invertible.
 
+**Representation (hybrid).** Different quantities need not share a basis or coordinates, and no general three-dimensional field-line coordinate system is introduced.
+
+- Magnetic fields, H and F: the existing spherical-harmonic operators.
+- FAC amplitudes: functions on the ionospheric footprints (closed band, northern and southern caps, separatrix sheets), mapped along field lines by the existing tracing. This field-line parametrization is unavoidable, because alpha is constant along each segment.
+- Upper load: Section 4.
+- Electric dual (verification only): Section 5.
+
 For fixed geometry, precompute H, F, the current-trace operators and boundary pairing matrices. Factor H if affordable; otherwise use a controlled linear solve. Update material coefficients when needed. The unforced energy U = y^T H y/2 obeys
 
     U' = -y^T (D_P + D_A) y <= 0.
@@ -110,12 +117,26 @@ Simpler implementation: extend each surface basis potential constantly along its
 
 Use the existing field-line labels for these basis gradients, or integrate after pullback to the upper-connected ionospheric footprints via |B_n,M| dS_M = |B_n,I| dS_I. The pulled-back weight is Sigma_A |B_n,I|/|B_M|, multiplying |grad P|^2 evaluated at the upper crossing. This avoids explicit division by c under a regular fold and nondegenerate footpoint map. It does not introduce new exterior geometry. The two upper branches must share their potential trace at the grazing curve; no separate branch gauges. Use ordinary charts where apex labels degenerate (e.g. poles). Include distributional j_M through weak pairings. This is an exact change of representation of the adopted load, not a different boundary condition.
 
-In flux (label) coordinates the whole upper boundary is regular. For Euler-type labels, |B_n| dS_M = dq1 dq2, so
+**Choice of load basis.** The load has its own basis; it need not share one with the fields. Plain surface spherical harmonics are inadmissible: any function with a·grad_S phi ≠ 0 on the grazing curve has a divergent stiffness entry.
 
-    a_A(phi,psi) = integral (Sigma_A/|B|) grad P_phi·grad P_psi dq1 dq2,
-    <j_M,psi>   = integral alpha P_psi dq1 dq2,
+- *Footprint pull-back (production).* For Euler-type labels, |B_n| dS_M = dq1 dq2, so
 
-on two label sheets (northern and southern branch) glued along the separatrix line. A potential basis that is continuous across the glue and piecewise smooth in the labels has finite stiffness entries and is automatically compatible. Incompatible data can then enter only through g_M, and show up as energy growth under refinement (Appendix A.5).
+      a_A(phi,psi) = integral (Sigma_A/|B|) grad P_phi·grad P_psi dq1 dq2,
+      <j_M,psi>   = integral alpha P_psi dq1 dq2.
+
+  Both are regular integrals over the upper-connected footprint caps, glued at the separatrix footprint. With FAC amplitudes on the same footprints, the current pairing needs no quadrature on R_M. A cap basis that is continuous across the glue and smooth on each cap has finite stiffness entries and is automatically compatible. Incompatible data can then enter only through g_M, and show up as energy growth under refinement (Appendix A.5).
+- *Constrained spherical harmonics (dipole).* Impose partial_theta phi = 0 on the grazing circle, one linear condition per azimuthal order. This is admissible and complete. When net current crosses the grazing circle, the load potential has a kink there (proportional to x|x|), and the energy error falls only as L^-2. One kink function x|x|(1-x^2)^(m/2) per order restores fast convergence. For IGRF this route would need the condition along a grazing curve that is not a coordinate line.
+
+Measured on a dipole (`experiments/gap/upper_load_dipole.py`, m = 0, 1, 2, exact reference for m = 0), 10^-6 in the load energy needs per azimuthal order:
+
+| Basis | Unknowns | Convergence | Condition number |
+|---|---|---|---|
+| Constrained harmonics | 15–16; over 128 with net grazing current | spectral; L^-2 with net grazing current | 1e2–1e3 |
+| Constrained harmonics and one kink function | 16–33 | about sixth order per doubling | 1e5–4e6 |
+| Footprint caps, polynomial per cap | 16–17 | spectral | 4e3–3e4 |
+| Footprint caps, piecewise linear | over 1000 (1e-4 at 127–511) | second order | up to 1e7 |
+
+Use the footprint pull-back in production. On a dipole, keep constrained harmonics with one kink function as an independent check: for sources symmetric about the grazing circle the two bases span the same solution space at matched size and agree to 1e-13.
 
 For example, in a dipole let x=cos(theta), q=R_M/(1-x^2), and use signed label lambda=sgn(x)(q/R_M-1). The axisymmetric dimensionless load stiffness in lambda is sqrt(1+3x^2)/(1-x^2), finite at grazing. This is the existing apex-height label with a branch sign, rather than a separate special coordinate.
 
@@ -124,6 +145,8 @@ Assemble the load stiffness L_A and current pairing J in the chosen potential ba
 ## 5. Verification, not extra equations
 
 Keep the electric variational problem as an independent frozen-data reference, for compatible data admitting square-integrable ideal electric fields with square-integrable curl (H(curl) in the bounded gap). Impose the required tangential traces and Maxwell interface conditions in their appropriate weak sense. A finite curl norm alone is insufficient locally: a singular electrostatic gradient can have zero curl but infinite electric L2 norm. This is an admissibility requirement for regular electric reconstruction, not an additional term in the magnetic energy, a new evolution equation, or a claim that every weak magnetic IVP state has such a reconstruction. A conforming magnetic rate r_h and electric-derived rate d_h give the hypercircle bound ||r-r_h||_H <= ||r_h-d_h||_H for the exact weak energy-space rate r. A general weak IVP derivative need only lie in the dual of the dissipation form domain. Do not assume the dual infimum equals the primal without a density/orthogonality result. The full ideal electric reconstruction is not yet established for general non-axisymmetric grazing geometry.
+
+For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the existing spherical-harmonic and radial representation. Then E·B0 = 0 holds exactly, and a bounded drift gives B0,t·E_t = O(B0,n) at grazing automatically. A separatrix sheet corresponds to a jump of the drift across the separatrix surface; add jump functions using the existing closed/upper classification of field lines. Field-line components (Appendix B.2) are an analysis device, not a discretization.
 
 **Global structure.** Unlike the local controls, the global problem prescribes the regular trace E_t = E_I on R_I, and every gap field line reaches R_I. An ideal curl-free gradient is constant along field lines, so a singular one would be singular at the footprints, which the R_I trace excludes. An incompatible total upper trace must then be carried by field-aligned variation of the electric field, which costs logarithmically divergent magnetic-rate energy (Appendix B.2). In the global problem the magnetic-rate energy therefore does detect grazing incompatibility, but only logarithmically, so it is easy to miss at moderate resolution. Monitor the electric L2 norm of the dual as a redundant check.
 

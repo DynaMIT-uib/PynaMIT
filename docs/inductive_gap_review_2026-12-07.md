@@ -71,3 +71,26 @@ The decisive tests, the operator-level observer and the m = 1, 2 primal–dual r
 - **V8 Physical validity,** reported separately. Per-line eps maps for day and night; all errors measured against the inductive correction.
 
 The model counts as verified when V1–V7 pass. V8 says where it is physically accurate. Passing the local controls is necessary evidence, not a proof of global well-posedness. Passivity is not accuracy.
+
+## Addendum: representation
+
+Feedback on this review asked to keep two things apart: parametrizing field-aligned currents by field-line labels, which is necessary, and adopting field-line coordinates as the general representation of the gap, which should not be assumed. The specification now states a hybrid. The governing physics and the magnetic IVP are unchanged.
+
+- **Magnetic fields** (H, F, sheets): the existing spherical-harmonic operators.
+- **FAC amplitudes:** functions on the ionospheric footprints, mapped by the existing tracing.
+- **Upper load:** its own basis, chosen by measurement (below).
+- **Electric dual:** E = B0 × u, with the drift in the existing representation. It is automatically ideal and, for bounded u, grazing compatible. This replaces the label components e1 grad q1 + e2 grad q2, which remain only an analysis device.
+- No general three-dimensional field-line coordinate system is introduced. Field-line operations are limited to the existing mapping: footprints, crossings, the mapping's Jacobian at R_M, and the closed/upper classification.
+
+**Upper load on a dipole** (`experiments/gap/upper_load_dipole.py`; m = 0, 1, 2; FAC sources with and without net current across the grazing circle; exact reference for m = 0):
+
+- **Plain spherical harmonics are inadmissible.** The l = 1, m = 0 stiffness entry grows by 21.70 per decade of a grazing cutoff. The Galerkin energy drifts as the quadrature is refined instead of converging.
+- **Constrained harmonics** (partial_theta phi = 0 on the grazing circle; one condition per order) are admissible and complete. Without net grazing current they converge spectrally. With it, the load potential has an x|x| kink at grazing, and the energy error falls as L^-2: 2.6e-4 at L = 128.
+- **Constrained harmonics plus one kink function** x|x|(1-x^2)^(m/2) per order reach 1e-7 to 1e-9 at 16–33 unknowns. A second kink function adds little and pushes the condition number past 1e9.
+- **Footprint polynomials per cap**, glued at the rim, converge spectrally for every source: 1e-6 at 16–17 unknowns per order, condition number 4e3–3e4.
+- **Cross-check.** For symmetric sources, constrained harmonics of degree 2N and footprint polynomials of degree N span the same solution space and agree to 1e-13.
+
+**Recommendation:**
+
+- Use the footprint pull-back in production. The FAC amplitudes already live on the footprints, so the current pairing needs no quadrature on R_M. It also carries over to IGRF unchanged. The constrained-harmonic route would need the grazing condition along a curve that is not a coordinate line.
+- On a dipole, keep constrained harmonics with one kink function as an independent check of the load assembly.

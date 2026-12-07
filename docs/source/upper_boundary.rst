@@ -10,10 +10,10 @@ Implementation and verification are pending; the required checks are
 listed at the end of this page.
 
 The 7 December revision adds linkage time integration, a single incoming
-datum, label-space assembly of the load, and the grazing admissibility
-conditions (``docs/inductive_gap_review_2026-12-07.md``). The explicit
-trace relations at :math:`R_M` (Gauss relation, Poynting identity) are in
-``docs/inductive_gap_minimal_specification_2026-12-07.md``.
+datum, the load pulled back to the ionospheric footprints, and the grazing
+admissibility conditions (``docs/inductive_gap_review_2026-12-07.md``). The
+explicit trace relations at :math:`R_M` (Gauss relation, Poynting
+identity) are in ``docs/inductive_gap_minimal_specification_2026-12-07.md``.
 
 The gap and ionosphere follow Laundal et al. (2025), with the field-line
 ribbon flux of their Eq. (27) retained (:doc:`inductive_gap_model`). This
@@ -301,23 +301,78 @@ is the external drive :math:`f^{\rm ext}`, and:
   * :math:`R_A` is well posed: a weighted Poincaré inequality holds, and
     Lax–Milgram applies in the weighted energy space on zero-mean
     currents.
-  * **Assemble it in field-line labels.** Extend each surface potential
-    constantly along its gap field-line segment (extension :math:`P`).
-    Then exactly
-    :math:`\nabla_S\Phi\cdot\Sigma_A\nabla_S\Psi=C\,\nabla P_\Phi\cdot\nabla P_\Psi/(\mu_0v_A)`.
-    Since :math:`C\,dS` is the magnetic flux element divided by
-    :math:`|\mathbf B_0|`, the load and the current pairing become regular
-    integrals over the label plane: two sheets (northern and southern
-    branch) glued along the separatrix line.
-  * A potential basis that is continuous across the glue and piecewise
-    smooth in the labels has finite stiffness entries and is automatically
-    compatible at grazing. For a dipole the label is the apex height with
-    a branch sign, and the axisymmetric stiffness is
-    :math:`\sqrt{1+3x^2}/(1-x^2)` with :math:`x=\cos\theta`, finite at
-    grazing.
-  * Do not shift or clip :math:`C`, and do not use surface bases that are
-    smooth across the grazing curve: their stiffness entries diverge
-    logarithmically.
+  * **The load has its own basis;** it need not share one with the fields.
+    Plain surface spherical harmonics are inadmissible: any function with
+    :math:`\mathbf t\cdot\nabla_S\Phi\ne0` on the grazing curve has a
+    divergent stiffness entry. On a dipole the :math:`\ell=1`,
+    :math:`m=0` entry grows by 21.7 per decade of a grazing cutoff. Do not
+    shift or clip :math:`C`.
+  * **Footprint pull-back (production).**
+
+    * Extend each potential constantly along its field-line segment
+      (extension :math:`P`). Then exactly
+      :math:`\nabla_S\Phi\cdot\Sigma_A\nabla_S\Psi=C\,\nabla P_\Phi\cdot\nabla P_\Psi/(\mu_0v_A)`,
+      and :math:`C\,dS` is the magnetic flux element divided by
+      :math:`|\mathbf B_0|`.
+    * The load becomes a regular integral over the upper-connected
+      footprint caps, glued at the separatrix footprint.
+    * The current pairing :math:`\int j_r\psi\,dS` on :math:`R_M` equals
+      the integral over the caps of the footprint FAC density times the
+      pulled-back potential, because a flux tube carries the same current
+      at both ends. It needs no quadrature on :math:`R_M`.
+    * Only the existing field-line mapping and its Jacobian at :math:`R_M`
+      are needed.
+
+  * **Constrained spherical harmonics (dipole).**
+
+    * Impose :math:`\partial_\theta\Phi=0` on the grazing circle: one
+      linear condition per azimuthal order. This is admissible and
+      complete.
+    * When net current crosses the grazing circle, the load potential has
+      a kink there, proportional to :math:`x|x|` with :math:`x=\cos\theta`,
+      and the energy error falls only as :math:`L^{-2}`.
+    * One kink function :math:`x|x|(1-x^2)^{m/2}` per order restores fast
+      convergence. More kink functions ruin the conditioning.
+    * For IGRF this route would need the condition along a grazing curve
+      that is not a coordinate line, and kink functions modulated along
+      it.
+
+  * **Comparison on a dipole** (``experiments/gap/upper_load_dipole.py``;
+    :math:`m=0,1,2`; FAC sources with and without net current across the
+    grazing circle; exact reference for :math:`m=0`):
+
+    .. list-table::
+       :header-rows: 1
+       :widths: 30 24 26 20
+
+       * - Basis
+         - Unknowns per order for :math:`10^{-6}` in the load energy
+         - Convergence
+         - Condition number at that size
+       * - Constrained harmonics
+         - 15–16; over 128 with net grazing current
+         - spectral; :math:`L^{-2}` with net grazing current
+         - :math:`10^2`–:math:`10^3`
+       * - Constrained harmonics and one kink function
+         - 16–33
+         - about sixth order per doubling
+         - :math:`10^5`–:math:`4\times10^6`
+       * - Footprint caps, polynomial per cap
+         - 16–17
+         - spectral
+         - :math:`4\times10^3`–:math:`3\times10^4`
+       * - Footprint caps, piecewise linear
+         - over 1000 (:math:`10^{-4}` at 127–511)
+         - second order
+         - up to :math:`10^7`
+
+    For sources symmetric about the grazing circle, constrained harmonics
+    of degree :math:`2N` and footprint polynomials of degree :math:`N`
+    span the same solution space and give the same energies to
+    :math:`10^{-13}`, which cross-checks both assemblies.
+    Recommended: the footprint pull-back for production, and constrained
+    harmonics with one kink function as the independent check on a
+    dipole.
 
 * :math:`s`. The current-channel drive :math:`-\int j_{r,v}g_M\,dS` and the
   wind drive.
