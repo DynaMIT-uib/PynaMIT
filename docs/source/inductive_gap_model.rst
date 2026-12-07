@@ -3,11 +3,13 @@
 Inductive gap model
 ===================
 
-**Status:** adopted specification, 4 December 2026. This page is the
-single statement of the model. The upper boundary is specified in
-:doc:`upper_boundary`, and progress is tracked in :doc:`inductive_gap_status`.
-The dated validation records are kept in the archive section of this
-documentation.
+**Status:** adopted specification, 4 December 2026, revised on
+7 December 2026. This page is the single statement of the model. The upper
+boundary is specified in :doc:`upper_boundary`, and progress is tracked in
+:doc:`inductive_gap_status`. A compact statement of the production
+equations is ``docs/inductive_gap_minimal_specification_2026-12-07.md``,
+reviewed in ``docs/inductive_gap_review_2026-12-07.md``. The dated
+validation records are kept in the archive section of this documentation.
 
 Purpose
 -------
@@ -113,9 +115,9 @@ near 34.5° magnetic latitude.
 
 * Across the separatrix, :math:`\mathbf n\cdot[\mathbf b]=0` and
   :math:`\mathbf n\times[\mathbf E]=0`.
-* A field-aligned sheet current is permitted.
-* With the adopted upper boundary it may be unnecessary. That is tested
-  first; see :doc:`inductive_gap_status`.
+* A field-aligned sheet current is permitted, and it is needed: the
+  instantaneous rate has a separatrix sheet whenever the drive is curved at
+  the grazing circle (axisymmetric check under "Electric (dual) solve").
 
 What the model adds, physically
 -------------------------------
@@ -173,20 +175,25 @@ Pairing Faraday's law with each test field makes the volume work vanish,
 because :math:`\mathbf E\perp\mathbf B_0` while the test current is
 parallel to :math:`\mathbf B_0`. What remains is boundary work at
 :math:`R_I` and :math:`R_M` (:doc:`upper_boundary`, "Weak form and state").
+Each test field is a circuit, and the weak equation is Faraday's law for
+it: the rate of change of its flux linkage is balanced by its boundary
+voltages.
 
-**Finite system.** With the pre-shielded external field
+**Finite system.** Integrate the magnetic linkage :math:`p=Hy+Fe`
 (:doc:`upper_boundary`, "Time handling"):
 
 .. math::
 
-   H\dot y=-D\,y-f(t).
+   \frac{d}{dt}\big(Hy+Fe\big)=s-D\,y .
 
 * **State** :math:`y`:
 
   * field-aligned current amplitudes on field-line segments, which
-    represent the field of these currents in the gap (labelled by apex
-    height and apex longitude);
-  * separatrix sheet amplitudes, if needed;
+    represent the field of these currents in the gap. The segments are
+    labelled by field-line labels: apex height and apex longitude, which
+    for a dipole are :math:`r/\sin^2\theta` and :math:`\varphi`;
+  * separatrix sheet amplitudes, which are required (see the axisymmetric
+    check below);
   * the ionospheric induced field.
 
   There are no independent upper normal-field coordinates.
@@ -195,28 +202,291 @@ parallel to :math:`\mathbf B_0`. What remains is boundary work at
   parts decay freely outward.
 * :math:`D` is the ionospheric Pedersen/Hall work plus the Alfvén load at
   :math:`R_M`.
-* :math:`f` is the drive: MAGE's two channels and the winds. All inputs are
-  held constant between samples.
+* :math:`F` couples the state to MAGE's external field :math:`e`;
+  :math:`s` is the drive from MAGE's incoming datum :math:`g_M` and the
+  winds. All inputs are held constant between samples, and :math:`p` is
+  continuous at every sample.
 
-**Steady state.** The steady problem :math:`Dy=-f` does not involve
+**Why field-line labels.** The current basis must be field-aligned with
+:math:`\alpha` constant along each segment, so it is a function of a
+field-line label. The labels also make the upper boundary regular: in
+them the Alfvén load has no :math:`1/C` factor, and a basis that is smooth
+in the labels is automatically compatible at grazing
+(:doc:`upper_boundary`, "Weak form and state").
+
+**Steady state.** The steady problem :math:`Dy=s` does not involve
 :math:`H`. It reduces to the paper's electrostatic mapping on closed lines,
 loaded by the Alfvén conductance on upper-connected lines.
+
+Electric (dual) solve
+---------------------
+
+The instantaneous rate has a second variational statement, in terms of the
+electric field. It is independent of the magnetic discretization, bounds
+its error, and supplies validation test 3.
+
+**Rate problem.** Write
+:math:`(\mathbf u,\mathbf v)_H=\mu_0^{-1}\int\mathbf u\cdot\mathbf v\,dV`
+over all space, and let :math:`\mathcal A` be the admissible fields of the
+weak form. With the state and the held inputs given, the rate
+:math:`\dot{\mathbf b}\in\mathcal A` satisfies
+
+.. math::
+
+   (\mathbf v,\dot{\mathbf b})_H=\ell(\mathbf v)\equiv
+   -\int_{R_I}\mathbf K_v\cdot\mathbf E_I\,dS
+   -\int_{R_M}j_{r,v}\,\Phi_M\,dS
+   \qquad\text{for all }\mathbf v\in\mathcal A,
+
+with :math:`\mathbf E_I=R\mathbf K+\mathbf E_{\rm wind}` and
+:math:`\Phi_M=\Phi_{\rm MAGE}+R_A(j_r-j_{r,\rm MAGE})`, both known from
+the state. In the switch test only :math:`\delta\Phi_{\rm MAGE}` is
+nonzero.
+
+**Dual set.** :math:`\mathcal D` contains every
+:math:`\mathbf d=-\nabla\times\mathbf E` for which the electric field
+:math:`\mathbf E` has continuous tangential components and
+
+* is ideal in the gap, :math:`\mathbf E\cdot\mathbf B_0=0`;
+* matches the sheet, :math:`\mathbf E_t=\mathbf E_I` on :math:`R_I`;
+* has the prescribed surface-gradient part on :math:`R_M`,
+  :math:`\nabla_S\cdot\mathbf E_t=-\nabla_S^2\Phi_M`, with its rotational
+  part free;
+* is otherwise free below :math:`R_I` and above :math:`R_M`.
+
+Every :math:`\mathbf d\in\mathcal D` satisfies
+:math:`(\mathbf v,\mathbf d)_H=\ell(\mathbf v)` for all
+:math:`\mathbf v\in\mathcal A`. Integrating by parts:
+
+* the gap volume work vanishes, because :math:`\mathbf E\perp\mathbf B_0`
+  and the test current is parallel to :math:`\mathbf B_0`;
+* the work on the ionospheric sheet is
+  :math:`-\int\mathbf K_v\cdot\mathbf E_I\,dS`;
+* on :math:`R_M` only the gradient part of :math:`\mathbf E_t` does work on
+  the curl-free closure sheet, which gives
+  :math:`-\int j_{r,v}\Phi_M\,dS`.
+
+Conversely, a field orthogonal to :math:`\mathcal A` is the curl of such an
+electric field with zero data. Write it as any curl, then fix the gauge by
+integrating along field lines from :math:`R_I`; the orthogonality
+conditions make the result consistent at the far ends. So
+:math:`\mathcal D` is a translate of :math:`\mathcal A^\perp`.
+
+**Bounds.** This is the hypercircle of Prager and Synge (1947), the
+magnetic counterpart of the dual energy bounds on inductance (Hammond and
+Penman, 1976). Norms are :math:`\|\mathbf u\|^2=(\mathbf u,\mathbf u)_H`.
+
+* The exact rate is the only field in both :math:`\mathcal A` and
+  :math:`\mathcal D`. It is the element of :math:`\mathcal D` with least
+  energy.
+* For any :math:`\mathbf b_h\in\mathcal A` and
+  :math:`\mathbf d_h\in\mathcal D`,
+
+  .. math::
+
+     \|\dot{\mathbf b}-\mathbf b_h\|^2+\|\dot{\mathbf b}-\mathbf d_h\|^2
+     =\|\mathbf b_h-\mathbf d_h\|^2 .
+
+* Take :math:`\mathbf b_h` as the Galerkin solution on a subspace
+  :math:`\mathcal A_h`, and :math:`\mathbf d_h` as the least-energy element
+  of an affine subset :math:`\mathcal D_h\subset\mathcal D`. Then
+  :math:`\|\mathbf b_h\|\le\|\dot{\mathbf b}\|\le\|\mathbf d_h\|` and
+  :math:`\|\mathbf b_h-\mathbf d_h\|^2=\|\mathbf d_h\|^2-\|\mathbf b_h\|^2`.
+  Under nested refinement the primal energy rises and the dual energy
+  falls.
+* In the switch test every dual element gives exactly zero voltage on every
+  loop of closed field lines and ionospheric arcs (Stokes' theorem).
+* **Loop bound.** Let :math:`\mathbf b_c` be the field of unit current
+  around such a loop, with a finite cross-section (a filament has infinite
+  self-energy). The loop's flux rate is
+  :math:`V_c(\mathbf u)=(\mathbf b_c,\mathbf u)_H`, and
+
+  .. math::
+
+     |V_c(\mathbf b_h)|\le\|(I-\Pi_h)\mathbf b_c\|\,\|\mathbf b_h-\mathbf d_h\|,
+
+  where :math:`\Pi_h` is the :math:`H`-projection onto
+  :math:`\mathcal A_h`. A loop that lies in :math:`\mathcal A_h` must give
+  exactly zero; any other value is an assembly error.
+
+**Reduced problem.** Below :math:`R_I` and above :math:`R_M` the
+least-energy continuation is a potential field (regular below, decaying
+above) whose normal component on the sphere is
+:math:`-\operatorname{curl}_S\mathbf E_t`. The dual solve is therefore to
+minimize
+
+.. math::
+
+   J(\mathbf E)=\frac{1}{2\mu_0}\int_{\rm gap}|\nabla\times\mathbf E|^2\,dV
+   +\frac{R_M^3}{2\mu_0}\sum_{\ell m}
+   \frac{|(\operatorname{curl}_S\mathbf E_t)_{\ell m}|^2\,\|Y_{\ell m}\|^2}{\ell+1}
+
+over ideal fields in the gap with the two boundary conditions above;
+:math:`J=\tfrac12\|\mathbf d\|^2`. The field below :math:`R_I` adds the
+fixed energy
+:math:`(R_I^3/2\mu_0)\sum|(\operatorname{curl}_S\mathbf E_I)_{\ell m}|^2\|Y_{\ell m}\|^2/\ell`,
+which is zero in the switch test.
+
+**Coherence.** The Euler–Lagrange equations of :math:`J` are the primal
+admissibility conditions:
+
+* the current of the dual rate is field-aligned in the gap;
+* on :math:`R_M` it closes through a curl-free sheet, whose potential is
+  the Lagrange multiplier of the gradient-part condition;
+* there is no current below :math:`R_I` or above :math:`R_M`.
+
+The least-energy dual element is therefore the rate itself, not merely a
+bound on it.
+
+**The jump has the same dual.** The pre-shielding response
+:math:`s(\Delta e)` (:doc:`upper_boundary`, "Time handling") is the
+least-energy element of a set of the same kind, written for the impulse
+:math:`\boldsymbol{\mathcal E}=\int\mathbf E\,dt` across the jump.
+
+* Finite fields do no work in zero time, so
+  :math:`\boldsymbol{\mathcal E}_t=0` on :math:`R_I`, and the gradient part
+  of :math:`\boldsymbol{\mathcal E}_t` on :math:`R_M` is zero.
+* Below :math:`R_M`, PynaMIT's field change is
+  :math:`-\nabla\times\boldsymbol{\mathcal E}` minus MAGE's external jump.
+  Above, it is the decaying field with normal component
+  :math:`-\operatorname{curl}_S\boldsymbol{\mathcal E}_t-\Delta b_{r,\rm ext}`.
+* Integrating by parts gives exactly :math:`-f^{\rm ext}_v(\Delta e)`,
+  including its factor :math:`(2\ell+1)/(\ell+1)`.
+
+One dual code therefore checks :math:`H`, the boundary work terms and
+:math:`F`.
+
+**Discretization.**
+
+* Ideal fields: :math:`\mathbf E=e_1\nabla q_1+e_2\nabla q_2`, with
+  field-line labels :math:`(q_1,q_2)` (apex coordinates; for a dipole
+  :math:`q_1=r/\sin^2\theta` and :math:`q_2=\varphi`). Then
+  :math:`\nabla\times\mathbf E=\nabla e_1\times\nabla q_1+\nabla e_2\times\nabla q_2`.
+  Variation along field lines gives the shear (current-carrying) part of
+  the rate; variation across them gives the compressional part.
+* At the separatrix, tangential continuity requires :math:`e_2` to be
+  continuous; :math:`e_1` may jump. A jump in :math:`e_1` carries a
+  separatrix sheet current, so the dual space contains the sheets without
+  extra functions.
+* The bounds need :math:`\mathbf d_h\in\mathcal D` exactly. Satisfy the
+  :math:`R_M` condition exactly: lift :math:`-\nabla_S\Phi_M` and each
+  rotational basis function :math:`\mathbf n\times\nabla_S\Psi_k` into the
+  gap along field lines, and add interior functions with zero traces.
+* **Grazing circle.** On :math:`R_M`, ideality gives
+  :math:`\mathbf t\cdot\mathbf E_t=-cE_r`, for the total trace (gradient
+  and rotational parts together).
+
+  * A trace with :math:`\mathbf t\cdot\mathbf E_t\ne0` at :math:`C=0`
+    makes :math:`e_1` diverge like :math:`1/C` at the crossings. Along each
+    line :math:`e_1` must reach its regular value on :math:`R_I`, so the
+    rate energy diverges logarithmically.
+  * Finite-energy dual elements, and the exact rate when its energy is
+    finite, therefore satisfy :math:`\mathbf t\cdot\mathbf E_t=0` at
+    :math:`C=0`. Build this into the rotational trial functions.
+  * Locally, a singular curl-free ideal gradient can match an incompatible
+    upper trace with zero rate (minimal specification, Appendix A). In the
+    global problem it cannot: it is constant along field lines and would
+    be singular at the footprints, where the trace is regular. Grazing
+    incompatibility therefore always shows up in the rate energy, though
+    only logarithmically. Monitor the dual's electric :math:`L^2` norm as
+    a redundant check.
+  * For compatible data the weak primal rate should satisfy the condition
+    by itself (minimal specification, Appendix B.1). The grazing observer
+    tests this; it is never imposed.
+* For a dipole, the switch test separates into azimuthal modes in both
+  primal and dual: one two-dimensional problem in :math:`(q_1,s)` per
+  :math:`m`.
+
+**Axisymmetric check: dipole,** :math:`m=0`. The switch rate is known in
+closed form (``experiments/gap/axisymmetric_switch.py``).
+
+* Each upper-connected flux shell is a coaxial line. Faraday's law on the
+  meridional loop between two neighbouring upper-connected field lines
+  gives the rate of the current the shell encloses: the legs carry no
+  voltage, the ionospheric arc is unchanged, and the arc on :math:`R_M`
+  carries the potential step.
+* The dual solve gives the same rate, line by line. Closed shells get no
+  rate.
+* Let :math:`\theta` be the colatitude where a line crosses :math:`R_M`
+  (northern hemisphere) and :math:`\theta_I` that of its footpoint. Then
+
+  .. math::
+
+     \rho\,\partial_tb_\varphi=\frac{e_M}{\cos\theta_I-\cos\theta},\qquad
+     e_M=\frac{\partial_\theta\delta\Phi_{\rm MAGE}\,\sin^3\theta}
+              {2R_M\cos\theta},
+
+  and the energy of the rate, :math:`(2\mu_0)^{-1}\int|\partial_t\mathbf b|^2dV`,
+  is
+
+  .. math::
+
+     U=\frac{\pi}{2\mu_0R_M}\int_0^{\pi/2}
+     \frac{(\partial_\theta\delta\Phi_{\rm MAGE})^2\sin^3\theta}
+          {\cos\theta\,(\cos\theta_I-\cos\theta)}\,d\theta .
+
+* This one-dimensional integral and a volume quadrature of the rate field
+  agree to :math:`10^{-11}`.
+* **Admissible drives.** If :math:`\partial_\theta\delta\Phi_{\rm MAGE}\ne0`
+  at the grazing circle, :math:`U` grows like :math:`\log(1/h)` with
+  resolution :math:`h`.
+
+  * For :math:`\delta\Phi_{\rm MAGE}=1\,{\rm kV}\cos\theta` it grows by
+    :math:`5.31\times10^5` J s\ :sup:`-2` per decade, as predicted.
+  * Such a drive takes different values at the two crossings of each
+    short exterior loop, which an ideal exterior forbids.
+  * For a dipole, the analysis indicates that the switch rate has finite
+    energy exactly when the azimuthal mean of
+    :math:`\partial_\theta\delta\Phi_{\rm MAGE}` vanishes on the grazing
+    circle: the rotational trace can cancel the rest. The :math:`m=1,2`
+    tests check this.
+  * The steady state has no rotational trace. It needs
+    :math:`\partial_\theta\delta\Phi_{\rm MAGE}=0` pointwise on the grazing
+    circle, which is the production requirement (:doc:`upper_boundary`,
+    "Weak form and state").
+  * For IGRF, use drives supported away from the grazing curve.
+
+* **Separatrix sheet.** Suppose
+  :math:`\partial_\theta\delta\Phi_{\rm MAGE}=0` but
+  :math:`\partial_\theta^2\delta\Phi_{\rm MAGE}\ne0` at the grazing circle
+  (:math:`1\,{\rm kV}\cos^2\theta`). The upper shells next to the
+  separatrix then carry a finite current rate, and the closed shells none.
+  The rate has a sheet current on the separatrix (923 A/s here), and the
+  primal space needs the separatrix sheet functions.
 
 Validity diagnostics
 --------------------
 
 These are reported with every application. They are not gates.
 
-* **Gap inertia.** :math:`\epsilon_{\rm gap}=W_E/W_B` is the ratio of the
-  polarization (E×B kinetic) energy to the magnetic energy of the
-  quasi-static solution. It needs a density model.
+* **Gap inertia.** The model keeps the inductance of the gap and neglects
+  the inertia of its plasma. On a field line of length :math:`\ell`, let
+  :math:`\Sigma_{A,\rm rms}` be the RMS of the Alfvén conductance
+  :math:`1/(\mu_0v_A)` along the line. Both effects enter at first order in
+  frequency, and their ratio decides whether the inductive correction is
+  reliable.
 
-  * The inductive correction to electrostatic mapping is reliable when
-    :math:`\epsilon_{\rm gap}\ll1`. It improves on electrostatic mapping
-    only if :math:`\epsilon_{\rm gap}<1/2`.
-  * On closed lines this means a Pedersen conductance well above the
-    Alfvén conductance. On upper-connected lines the inductive effect lasts
-    about one Alfvén transit time.
+  * **Current at the driven end** (for example a wind-driven ionosphere).
+    The inertia opposes the inductance. Let :math:`\Sigma_{\rm far}` be the
+    conductance at the other end: :math:`\Sigma_P` of the conjugate
+    ionosphere, or the Alfvén conductance at :math:`R_M`. With
+    :math:`\epsilon_{\rm drive}=(\Sigma_{A,\rm rms}/\Sigma_{\rm far})^2`,
+    the inductive gap improves on electrostatic mapping there only if
+    :math:`\epsilon_{\rm drive}<1/2`.
+  * **Current at the far end** (the conjugate ionosphere, or the
+    ionosphere when the wave comes from MAGE). The two effects add. With
+    :math:`\epsilon_{\rm far}=\Sigma_{A,\rm rms}^2/(\Sigma_{\rm near}\Sigma_{\rm far})`,
+    the inductive gap always improves on electrostatic mapping to first
+    order, and it is accurate when :math:`\epsilon_{\rm far}\ll1`.
+  * The correction matters when the period is not long compared with
+    :math:`\tau_L=\mu_0\ell/(\Sigma_{\rm near}^{-1}+\Sigma_{\rm far}^{-1})`.
+  * In three dimensions, :math:`\epsilon_{\rm drive}` is the ratio
+    :math:`W_E/W_B` of the polarization (E×B kinetic) energy to the
+    magnetic energy of the quasi-static solution.
+  * A one-dimensional study (:doc:`inductive_gap_status`) finds the
+    inductive gap a controlled improvement on closed lines by day and for
+    currents driven from MAGE, but not for ionospheric drives on
+    upper-connected lines.
 
 * **Exterior slowness.** :math:`p/(v_AK)\ll1` is required for the
   upper-boundary stand-ins.
@@ -232,27 +502,41 @@ Validation tests
 
    * Step MAGE's current-channel potential :math:`\Phi_{\rm MAGE}` at one
      instant, with everything else continuous.
-   * The rate then solves :math:`H\,\delta\dot y=-\delta f`, with
-     :math:`\delta f_v=\int_{R_M}j_{r,v}\,\delta\Phi_{\rm MAGE}\,dS`.
+   * The rate then solves :math:`H\,\delta\dot y=\delta s`, with
+     :math:`\delta s_v=-\int_{R_M}j_{r,v}\,\delta\Phi_{\rm MAGE}\,dS`.
    * Every loop made of two closed field lines and ionospheric arcs must
      carry zero voltage, because the ionospheric electric field cannot
      change at that instant.
    * The test isolates :math:`H` and needs no time integration.
+   * Start from the exact axisymmetric dipole references (above), then
+     :math:`m=1,2`.
 
-3. **Independent electric (dual) solve.** Compute the same instantaneous
-   rate as the curl of an ideal electric field of minimum energy. The
-   difference between the two energies bounds the error of both solutions
-   and of every closed-loop voltage. Write this test down with the adopted
-   boundary before use.
-4. **One trajectory.** On the same saved history, check independently:
+3. **Independent electric (dual) solve** (section above). The difference
+   between the primal and dual energies bounds the error of both rates
+   and of every closed-loop voltage. Monitor the dual's electric
+   :math:`L^2` norm alongside.
+4. **Grazing.**
+
+   * The observer unit tests and the local controls of the minimal
+     specification (Appendix A) passed on 7 December 2026
+     (``experiments/gap/grazing_checks.py``).
+   * On the actual operators, the total trace
+     :math:`\partial_\theta\Phi_M+\partial_\varphi\Psi_M` must tend to
+     zero on the dipole grazing circle under refinement, for
+     :math:`m=1,2` switches and external jumps (the integrated impulse at
+     jumps).
+
+5. **One trajectory.** On the same saved history, check independently:
 
    * ribbon induction;
    * both boundaries;
    * volume and sheet currents;
    * the full magnetic energy, including cross terms.
 
-5. **Convergence** under nested refinement, as defined in the acceptance
-   contract below.
+6. **Convergence** under nested refinement, as defined in the acceptance
+   contract below. Measure errors against the inductive correction (the
+   difference between the inductive and the electrostatic response), not
+   against the total response.
 
 Acceptance contract
 -------------------

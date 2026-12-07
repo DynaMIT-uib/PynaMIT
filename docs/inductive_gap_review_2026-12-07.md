@@ -1,0 +1,73 @@
+# Review of the inductive-gap minimal specification
+
+*7 December 2026.* Review of `inductive_gap_minimal_specification_2026-12-07_boundary.md` against the companion verification prompt. The revised specification is `docs/inductive_gap_minimal_specification_2026-12-07.md`. Scripts are in `experiments/gap/`, results in `experiments/gap/results/`.
+
+## Verdict
+
+The architecture holds, and I found no internal inconsistency. It consists of the magnetic weak IVP in circuit form, integrated in magnetic linkage, with the two-channel passive upper boundary and the load written in field-line labels. Every formula I re-derived is correct. The observer unit tests and both local grazing controls pass.
+
+Four points needed correction or sharpening:
+
+1. **The local counterexample does not carry over to the global problem as stated.** The global problem prescribes a regular trace on R_I, and every gap field line reaches R_I. A curl-free ideal gradient is constant along field lines, so a singular one would be singular at the footprints, which the R_I trace excludes. An incompatible upper trace must then be carried by field-aligned variation of the electric field. That costs logarithmically divergent magnetic-rate energy, as the exact axisymmetric switch shows. The magnetic-rate energy therefore does detect incompatibility globally, but only logarithmically. The electric L2 monitor stays useful as a redundant check on the dual.
+2. **There are two admissibility levels.** The instantaneous rate allows the rotational trace to cancel the gradient trace at grazing. The steady state has no rotational trace, so the gradient datum itself must be compatible. Production needs the second, stricter level.
+3. **Separatrix sheets are required,** not merely admissible. The exact axisymmetric switch has a sheet in its rate whenever the drive is curved at the grazing curve.
+4. **Prediction.** For compatible data the weak solution should satisfy the total-trace grazing condition by itself. The observer is then a test, never a constraint. A persistent residual would locate a defect.
+
+The decisive tests, the operator-level observer and the m = 1, 2 primal–dual runs, need the adopted boundary implemented. That is the next step; nothing in this review requires changing the physics.
+
+## What was verified
+
+| Item | Method | Result |
+|---|---|---|
+| Gauss relation for beta at R_M | derivation (decaying self-potential, regular external potential) | correct |
+| F modal weight R_M^3 (2l+1)/(mu0 l(l+1)) | derivation: inside 1/l, outside 1/(l+1) | correct; equals the adopted f^ext after e_radial = -l e_potential |
+| Poynting identity at R_M | derivation by surface Helmholtz split | correct |
+| Weak equation and discrete operators | comparison with the adopted weak form | identical, with g_M = Phi_ref - R_A j_ref |
+| Linkage IVP and jump rule | algebra | equivalent to the adopted pre-shielded state (y_pre = H^-1 p); energy identities correct |
+| Determinacy at R_M | count of traces and relations | exactly determined: interior fixes b_n and j_M; boundary relations fix beta, Phi_M, Psi_M |
+| Label form of the Alfvén load | derivation; dipole stiffness sqrt(1+3x^2)/(1-x^2) | correct; label-space energy of the positive control equals its surface energy (0.171573) |
+| Observer unit tests | 4 bases (orthonormal, Schmidt, complex, randomly rescaled) × radii 1 and R_M × 4 inputs; Gram-matrix projection; equatorial derivative from coefficients and, independently, spectrally | max error 1.3e-14; physical derivative × R 1.7e-9; reconstructed fields 4e-15; mean 4e-16 |
+| Appendix A.1 and A.2 | finite differences of the potentials | all claims reproduced (A.5 table of the revised specification) |
+| Exact strip reference A.3 | adaptive quadrature in Cartesian coordinates | bad 2.3e-7, good 1.4e-12 relative to the formulas |
+| Discrete label space | P1 in the signed label | negative trace: +0.490130 per halving (predicted 0.490129); positive trace: exact, mesh-independent |
+| Exact axisymmetric switch | 1-D integral against volume quadrature | 1e-11; incompatible drive grows 5.31333e5 J s^-2 per decade as predicted |
+
+## Changes made in the revised specification
+
+1. Section 5 and Appendix B.1–B.2: the global structure (point 1 above), with the derivation sketches.
+2. Section 5: the two admissibility levels, (a) rate and (b) steady/production.
+3. Section 5: the prediction of automatic total-trace compatibility, and how to read a persistent observer residual.
+4. Section 2 and Appendix B.3: separatrix sheets required; exact references with numbers.
+5. Section 4: in flux coordinates the whole upper boundary is regular (load, current pairing, branch gluing). A basis continuous across the glue and piecewise smooth in labels is automatically compatible.
+6. Section 1: why the rotational part of the reference electric field is not used.
+7. Section 1: per-line validity ratios for the omitted gap inertia, with the one-dimensional result.
+8. Acceptance: verification errors are measured against the inductive correction, not the total response.
+9. Notation: R_ion for the ionospheric resistance (R_I is a radius); r for the magnetic rate (p is linkage).
+10. Appendix A: the local field is oblique, unlike the dipole; the A.2 growth rate; A.5 verification record; a total-trace version of acceptance item 4.
+
+## Remaining holes, ranked
+
+1. **(High) The adopted boundary is not implemented.** The operator-level tests of the prompt (observer on q = N solve_H(s - D y), jump impulse, m = 1, 2) cannot run yet. Next: implement on a dipole, one azimuthal mode at a time, in `experiments/gap`.
+2. **(High) Completeness and conditioning of the current basis** near the separatrix and grazing curve. This means per-domain label bases (closed band, northern and southern caps), sheet functions and nesting. Untested; the m = 0 references test it first.
+3. **(High) Accuracy of H.** This is the dense all-space energy with the decaying continuation and all cross terms, and it is the main computational risk. Only the exact references and the dual check it independently.
+4. **(Medium-high) Grazing incompatibility of real reference data.** On the IGRF grazing curve the geometry is oblique, so reference potentials that vary along the curve are generically incompatible. Each drive entry stays finite, but under refinement the energy of the response grows like log(1/h). A policy is needed. Recommended: project only within a fixed band around the curve, of the width of the reference model's resolution there, and report the projection and the a_A diagnostic. The lasting fix is a common background field.
+5. **(Medium) Prediction B.1 and admissibility level (a) for m ≥ 1** rest on derivation sketches. The m = 1, 2 tests decide them.
+6. **(Medium) Physical validity.** Gap inertia matters for ionospheric drives on upper-connected lines (eps_drive = 0.3–37 in the one-dimensional study). The exterior poloidal feedback of outgoing FACs in oblique geometry is unquantified. Both are model limits, not numerical errors.
+7. **(Low-medium)** Coercivity of D near the dip equator (projected resistance), and with it the existence of steady states.
+8. **(Low)** Rigorous orthogonality/density (the dual set as a translate of the orthogonal complement of A) beyond the gauge sketch, and continuum well-posedness.
+
+## Acceptance criteria for declaring the model verified
+
+- **V1 Unit checks.** Observer tests at 1e-12 (passed). Gauss round trip for single internal and external harmonics. Poynting identity by independent surface quadrature at 1e-10 relative for smooth fields. F weight by independent quadrature.
+- **V2 Local controls.** Appendix A passed (A.5). The production label-space load reproduces the A.5 numbers.
+- **V3 Exact references.** Axisymmetric dipole switch, cap and cos^2 drives. Primal energies rise monotonically to U within 0.1 %, and the sheet rate is within 1 %.
+- **V4 Non-axisymmetric switch and external jumps** (dipole, m = 1, 2). Over at least three nested levels:
+  - the primal–dual gap shrinks geometrically to at most 0.1 % of the rate energy;
+  - the total-trace observer tends to zero at least as fast as the energy error;
+  - the dual's electric L2 norm stays bounded.
+- **V5 Loops.** Ribbon voltages lie within their computed bounds; represented loops are zero to 1e-10 relative.
+- **V6 Trajectories.** Time-step convergence; energy identity at 1e-8 relative per step; the jump identity for Delta U.
+- **V7 IGRF.** V4–V6 repeated with the oblique grazing curve, under the acceptance contract of `docs/source/inductive_gap_model.rst`.
+- **V8 Physical validity,** reported separately. Per-line eps maps for day and night; all errors measured against the inductive correction.
+
+The model counts as verified when V1–V7 pass. V8 says where it is physically accurate. Passing the local controls is necessary evidence, not a proof of global well-posedness. Passivity is not accuracy.

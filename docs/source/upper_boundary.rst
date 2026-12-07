@@ -4,9 +4,16 @@ Upper boundary and coupling to MAGE
 ===================================
 
 **Status:** specification adopted 4 December 2026 for the inductive-gap
-model. It replaces the full tangential impedance used in the validation
-experiments (:doc:`boundary_response`). Implementation and verification
-are pending; the required checks are listed at the end of this page.
+model, revised 7 December 2026. It replaces the full tangential impedance
+used in the validation experiments (:doc:`boundary_response`).
+Implementation and verification are pending; the required checks are
+listed at the end of this page.
+
+The 7 December revision adds linkage time integration, a single incoming
+datum, label-space assembly of the load, and the grazing admissibility
+conditions (``docs/inductive_gap_review_2026-12-07.md``). The explicit
+trace relations at :math:`R_M` (Gauss relation, Poynting identity) are in
+``docs/inductive_gap_minimal_specification_2026-12-07.md``.
 
 The gap and ionosphere follow Laundal et al. (2025), with the field-line
 ribbon flux of their Eq. (27) retained (:doc:`inductive_gap_model`). This
@@ -150,6 +157,9 @@ with the Alfvén conductance tensor
 * :math:`I_{\rm in}` is MAGE's incoming characteristic. An outgoing wave
   has :math:`j_r+\nabla_S\cdot(\Sigma_A\nabla_S\Phi)=0`, so PynaMIT's
   departure from MAGE is purely outgoing.
+* Equivalently, :math:`\Phi_M=g_M+R_Aj_r` with the single incoming datum
+  :math:`g_M=\Phi_{\rm MAGE}-R_Aj_{r,\rm MAGE}`, where :math:`R_A` is the
+  Alfvén resistance defined under "Weak form and state".
 * The law is imposed weakly; :math:`I_{\rm in}` is never formed explicitly
   (see the weak form below).
 * The tensor does not change sign when the field reverses, so the law is
@@ -166,14 +176,11 @@ with the Alfvén conductance tensor
     separatrix.
   * It does not model finite short exterior loops, which are lossless
     inductive connectors rather than radiators.
-  * Open question, to test first: does the separatrix still need explicit
-    sheet currents under this law? The resistance between the two
-    crossings of a near-separatrix field line vanishes as the loop shrinks,
-    and current cannot spread along the grazing circle. Field-aligned
-    current may therefore be continuous across the separatrix. If so, the
-    following can be removed: the separatrix sheets, the logarithmic and
-    grazing-trace current families, and the footprint compatibility
-    problem under conductance changes.
+  * The separatrix still needs sheet currents. The exact axisymmetric
+    switch (:doc:`inductive_gap_model`, "Electric (dual) solve") has a
+    sheet in its instantaneous rate whenever the drive is curved at the
+    grazing circle, because the upper shells next to the separatrix get a
+    finite current rate and the closed shells none.
 
 * Every admissible current pattern carries zero net current through
   :math:`R_M`, since it must close through the ionosphere. The
@@ -242,14 +249,22 @@ ionospheric equivalent-current field. Then:
    (\mathbf v,\dot{\mathbf b})_H
      =-\int_{R_I}\mathbf K_v\cdot\mathbf E_I\,dS
       -\int_{R_M}j_{r,v}\,R_A\,j_r\,dS
-      -\int_{R_M}j_{r,v}\big(\Phi_{\rm MAGE}-R_A\,j_{r,\rm MAGE}\big)dS
+      -\int_{R_M}j_{r,v}\,g_M\,dS
       -f^{\rm ext}_v(\dot e),
 
 where :math:`R_A=(-\nabla_S\cdot\Sigma_A\nabla_S)^{-1}` is the Alfvén
 resistance on :math:`R_M`, acting on zero-mean currents (:math:`\Phi` is
-defined up to a constant), and :math:`(\cdot,\cdot)_H` integrates over
-all space. The final term is the induction drive of MAGE's external field.
-It involves only the test field's normal component on :math:`R_M`:
+defined up to a constant), :math:`g_M=\Phi_{\rm MAGE}-R_Aj_{r,\rm MAGE}`,
+and :math:`(\cdot,\cdot)_H=\mu_0^{-1}\int\cdot\,dV` over all space.
+
+Each test field is a circuit: a field-aligned current tube closing
+through the ionosphere and the upper sheet. The equation is Faraday's law
+for that circuit, the rate of change of its flux linkage balanced by its
+boundary voltages. The field-aligned legs carry no voltage, so the
+electric field never appears in the gap.
+
+The final term is the induction drive of MAGE's external field. It
+involves only the test field's normal component on :math:`R_M`:
 
 .. math::
 
@@ -259,9 +274,14 @@ It involves only the test field's normal component on :math:`R_M`:
 
 It combines the external field's work inside :math:`R_M` with its exchange
 with the stored field above. A check: for a perfectly conducting sheet,
-it freezes the normal flux at :math:`R_I`.
+it freezes the normal flux at :math:`R_I`. The minimal specification
+(``docs/inductive_gap_minimal_specification_2026-12-07.md``) writes the
+external field by its radial component on :math:`R_M`, which is
+:math:`-\ell e_{\ell m}` here; its weight then reads
+:math:`R_M^3(2\ell+1)/(\mu_0\ell(\ell+1))`.
 
-In finite form, :math:`H\dot x=-Dx-f(t)`, with:
+In finite form, :math:`\tfrac{d}{dt}(Hx+Fe)=s-Dx`, where :math:`F\dot e`
+is the external drive :math:`f^{\rm ext}`, and:
 
 * **State.** Field-aligned current amplitudes on field-line segments,
   separatrix sheets, and the ionospheric induced field. The independent
@@ -281,19 +301,38 @@ In finite form, :math:`H\dot x=-Dx-f(t)`, with:
   * :math:`R_A` is well posed: a weighted Poincaré inequality holds, and
     Lax–Milgram applies in the weighted energy space on zero-mean
     currents.
-  * Numerically, any basis function with
-    :math:`\mathbf t\cdot\nabla_S\Phi\ne0` on the grazing curve gives
-    logarithmically divergent stiffness entries. Assemble :math:`R_A` in a
-    basis adapted to that curve, or in a mixed form; do not shift or clip
-    :math:`C`.
+  * **Assemble it in field-line labels.** Extend each surface potential
+    constantly along its gap field-line segment (extension :math:`P`).
+    Then exactly
+    :math:`\nabla_S\Phi\cdot\Sigma_A\nabla_S\Psi=C\,\nabla P_\Phi\cdot\nabla P_\Psi/(\mu_0v_A)`.
+    Since :math:`C\,dS` is the magnetic flux element divided by
+    :math:`|\mathbf B_0|`, the load and the current pairing become regular
+    integrals over the label plane: two sheets (northern and southern
+    branch) glued along the separatrix line.
+  * A potential basis that is continuous across the glue and piecewise
+    smooth in the labels has finite stiffness entries and is automatically
+    compatible at grazing. For a dipole the label is the apex height with
+    a branch sign, and the axisymmetric stiffness is
+    :math:`\sqrt{1+3x^2}/(1-x^2)` with :math:`x=\cos\theta`, finite at
+    grazing.
+  * Do not shift or clip :math:`C`, and do not use surface bases that are
+    smooth across the grazing curve: their stiffness entries diverge
+    logarithmically.
 
-* :math:`f`. The current-channel drive (from :math:`\Phi_{\rm MAGE}` and
-  :math:`j_{r,\rm MAGE}`), the external-field drive (from
-  :math:`\dot e`), and winds.
+* :math:`s`. The current-channel drive :math:`-\int j_{r,v}g_M\,dS` and the
+  wind drive.
 
-The drive never needs a derivative of MAGE's potential. It is bounded
-whenever :math:`\Phi_{\rm MAGE}` is square-integrable and
-:math:`j_{r,\rm MAGE}` has zero mean.
+The drive never needs a derivative of MAGE's potential, and each entry is
+finite for square-integrable data. The response, however, has finite
+energy only for **grazing-compatible** data; otherwise its energy grows
+like :math:`\log(1/h)` with resolution :math:`h`.
+
+* For the steady state and long-time evolution, :math:`g_M` must satisfy
+  :math:`\mathbf t\cdot\nabla_Sg_M=0` on the grazing curve, i.e. lie in
+  the energy space of the load. This is the production requirement.
+* For the instantaneous rate the rotational trace can cancel the gradient
+  trace at grazing; see "Electric (dual) solve" in
+  :doc:`inductive_gap_model`.
 
 Limits and what is neglected
 ----------------------------
@@ -365,14 +404,24 @@ MAGE data rules
 3. **Resolution.** Band-limit MAGE's data to the spherical-harmonic degree
    resolved by MAGE's inner-boundary grid. Set higher degrees to zero
    rather than inventing them, and report the truncated power.
-4. **No explicit modification at grazing.** MAGE's electric field is ideal
-   with respect to MAGE's own field, not IGRF.
+4. **Grazing compatibility.** MAGE's electric field is ideal with respect
+   to MAGE's own field, not IGRF, so :math:`g_M` is generically
+   incompatible on the IGRF grazing curve. The geometry there is oblique:
+   a potential that varies along the curve is incompatible unless its
+   derivative across the curve compensates.
 
-   * The weak form weights :math:`\Phi_{\rm MAGE}` by test currents
-     proportional to :math:`C` and needs no derivative of it, so no
-     projection, taper or clipping is applied.
-   * The mismatch is not removed: the reconstructed total electric field
-     still violates :math:`\mathbf t\cdot\mathbf E_t=0` at :math:`C=0`.
+   * Each drive entry stays finite: the weak form weights :math:`g_M` by
+     test currents proportional to :math:`C` and needs no derivative of
+     it.
+   * The response then contains a current concentration at the grazing
+     curve whose energy grows like :math:`\log(1/h)`. Convergence studies
+     must use compatible data.
+   * For production, make :math:`g_M` compatible only within a fixed band
+     around the grazing curve, as wide as MAGE's resolution there (MAGE
+     cannot resolve shorter exterior loops). For example, subtract the
+     part of :math:`g_M` linear along :math:`\mathbf t`, tapered to zero
+     at the band edge. Report the correction. Do not shift or clip
+     :math:`C`.
 
    Report these diagnostics per sample:
 
@@ -402,24 +451,23 @@ Time handling
   * **Channel 2.** A new sample changes only the forcing. The electric
     field and the magnetic rate may jump; the magnetic state stays
     continuous.
-  * **Channel 1 (pre-shielded external field).** A jump in the external
-    field is answered instantly by PynaMIT's currents (ionospheric sheet
-    and gap field-aligned currents), exactly as the 2025 paper's shielding
-    current answers a step in its imposed field (its Eqs. 31–32).
+  * **Channel 1 (magnetic linkage).** Integrate the linkage
+    :math:`p=Hx+Fe` instead of :math:`x`:
+    :math:`\dot p=s-Dx` with :math:`x=H^{-1}(p-Fe)`.
 
-    * Define this instantaneous response algebraically:
-      :math:`s(e)=-H^{-1}F\,e`, where :math:`F\dot e` is the external drive
-      :math:`f^{\rm ext}`. It is computed once.
-    * Treat MAGE's field together with :math:`s(e)` as the imposed
-      external field.
-    * The dynamic state :math:`y=x-s(e)` is then continuous at every
-      sample. It obeys :math:`H\dot y=-Dy-D\,s(e)-f_{\rm other}`, whose
-      forcing is held constant between samples.
+    * :math:`p` is continuous at every sample, so a jump in the external
+      field gives :math:`H\,\Delta x=-F\,\Delta e`. PynaMIT's currents
+      (ionospheric sheet and gap field-aligned currents) answer it
+      instantly, exactly as the 2025 paper's shielding current answers a
+      step in its imposed field (its Eqs. 31–32).
+    * Do not apply a separate shielding jump.
+    * Equivalently, integrate :math:`H\dot x=s-Dx` on each held interval
+      with the existing exponential propagator, and add
+      :math:`\Delta x=-H^{-1}F\Delta e` at each sample. The states are
+      identical.
     * Physically, the shielding currents decay through ionospheric
       dissipation and Alfvén radiation, letting the external field
       penetrate. This is the paper's picture of induction.
-    * The formulation is equivalent to adding the jump :math:`s(\Delta e)`
-      to the state at each sample.
 
   * **Accuracy.** Holding samples is first order in the sample interval;
     shorten the interval to refine. Holding the rate instead (linear
@@ -479,15 +527,24 @@ Verification required before use
    * a dipole comparison with the exact short-connector law of
      exterior_closure.rst.
 
-6. Bounded, resolution-independent drives for grazing-incompatible
-   :math:`\Phi_{\rm MAGE}`.
+6. Grazing data: drive entries are resolution-independent; the response
+   energy converges for compatible :math:`g_M` and grows like
+   :math:`\log(1/h)` for incompatible :math:`g_M`.
 7. Held inputs:
 
-   * the pre-shielded state is continuous at samples, and is equivalent
-     to applying the jump :math:`s(\Delta e)`;
+   * the linkage is continuous at samples, and integrating it equals
+     applying :math:`\Delta x=-H^{-1}F\Delta e` at each sample;
    * exact interval integration agrees with a fine-step reference;
    * halving the sample interval, or comparing with linear interpolation
      of :math:`e`, measures the time-discretization error of the forcing.
 
-8. The re-derived switch test and dual problem (plan, Phase 1) with this
-   boundary.
+8. The switch test and dual problem (:doc:`inductive_gap_model`) with this
+   boundary, starting from the exact axisymmetric references.
+9. The grazing observer unit tests and the local grazing controls
+   (``experiments/gap/grazing_checks.py``; minimal specification,
+   Appendix A). Passed 7 December 2026.
+10. The total-trace grazing observer on the actual operators. On the
+    dipole grazing circle,
+    :math:`\partial_\theta\Phi_M+\partial_\varphi\Psi_M\to0` under
+    refinement for :math:`m=1,2` switches and external jumps (the
+    integrated impulse at jumps), without being imposed.

@@ -1,0 +1,28 @@
+{
+ "phi0_V": 1000.0,
+ "drives": {
+  "cap": {
+   "sheet_current_rate_A_per_s": -1.8460574270655495e-13,
+   "line_energy_J_per_s2": 3747668.549712172,
+   "volume_energy_J_per_s2": 3747668.5496752486,
+   "relative_difference": 9.852315994177509e-12
+  },
+  "cos2": {
+   "sheet_current_rate_A_per_s": -923.0203615680056,
+   "line_energy_J_per_s2": 515654.8394288629,
+   "volume_energy_J_per_s2": 515656.24750591005,
+   "relative_difference": 2.7306580671439715e-06
+  },
+  "cos1": {
+   "sheet_current_rate_A_per_s": null,
+   "line_energy_vs_cutoff": {
+    "0.01": 1268589.8849574276,
+    "0.001": 1803587.5915935212,
+    "0.0001": 2335287.4877094384,
+    "1e-05": 2866657.304042311,
+    "1e-06": 3397994.1096904646
+   },
+   "predicted_growth_per_decade": 531333.137428535
+  }
+ }
+}

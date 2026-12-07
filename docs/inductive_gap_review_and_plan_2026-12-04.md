@@ -348,6 +348,7 @@ The gap stays inertia-free (D1). This phase quantifies where that assumption hol
 - Compute $\epsilon_{\rm gap}=W_E/W_B$ on the existing steady IGRF solution, using plausible day and night density models.
 - Tabulate the exterior slowness $p/(v_AK)$ for the time and length scales of intended applications.
 - **Optional:** the 1-D comparison of electrostatic mapping, the inertia-free gap and a cold-MHD gap along representative field lines.
+- *Status, 7 December 2026:* the 1-D comparison is done (`experiments/gap/transmission_line.py`; status page). The inductive gap improves on electrostatic mapping on closed lines by day and for currents driven from MAGE, not for ionospheric drives on upper-connected lines. The per-line ratios eps_drive and eps_far replace W_E/W_B as the primary diagnostic. The 3-D maps on IGRF remain.
 
 ### Phase 3 — Calibrate on a dipole using the IGRF code path (≈ 1 week)
 
@@ -371,6 +372,7 @@ The gap stays inertia-free (D1). This phase quantifies where that assumption hol
    - If the sheet amplitudes vanish, or the solution converges without them, remove that machinery from the model and the code.
    - Removing it would also remove the footprint compatibility problem under conductance changes.
    - This is the largest simplification still available, so run it first.
+   - *Status, 7 December 2026:* answered for the instantaneous rate. The exact axisymmetric switch (`experiments/gap/axisymmetric_switch.py`) has a separatrix sheet whenever the drive is curved at the grazing circle, so the sheet coordinates stay. The test now checks that the sheet amplitude converges to the exact rate (923 A/s per kV for a cos^2 drive).
 
 ### Phase 4 — Independent electric (dual) switch solve (≈ 1–2 weeks; design during Phase 3)
 

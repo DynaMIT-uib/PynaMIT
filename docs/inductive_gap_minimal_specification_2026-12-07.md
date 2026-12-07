@@ -1,0 +1,286 @@
+# Inductive gap — minimal model and production IVP
+
+Proposed streamlined specification, 5 December 2026; grazing-admissibility addendum, 6 December 2026; explicit boundary and representation clarification, 7 December 2026; **revised after independent review, 7 December 2026** (`docs/inductive_gap_review_2026-12-07.md`, which lists every change). Based on the adopted gap specification (`docs/source/inductive_gap_model.rst`, `docs/source/upper_boundary.rst`) and the weak-IVP audit. No additional exterior physics is introduced. This is a specification, not a code change: the adopted upper boundary is not yet implemented.
+
+Notation: R_I and R_M are radii; R_ion is the projected ionospheric Pedersen/Hall resistance operator; p is magnetic linkage; r is the instantaneous magnetic rate.
+
+## 1. Physics and inputs
+
+Fix the geometry and a smooth, nonvanishing, divergence-free, current-free background B0. In the gap, use linear magnetoquasistatics:
+
+- div b_total = 0;
+- curl b_total = mu0 alpha B0, with alpha constant along each connected field-line segment;
+- E · B0 = 0;
+- partial_t b_total = -curl E.
+
+Include field-aligned separatrix sheet currents and Maxwell interface conditions. The self-field is potential below the ionosphere and in its mathematical exterior continuation. This continuation is not a solution of exterior MHD.
+
+Write b_total = b + h(e), where b is the self-field and h(e) is a prescribed external potential field inside the upper sphere. For energy pairings, extend h by the decaying potential field matching its normal trace outside that sphere. The auxiliary closure of h is not part of the self-current state.
+
+At the ionosphere, E_I = R_ion K + E_wind, with K the sheet current from the magnetic jump. At the upper sphere, prescribe one incoming potential datum g_M and use Phi_M = g_M + R_A j_M, where Phi_M determines the surface-gradient part of E_t and j_M is the outward radial current. Leave the rotational part to Faraday's law. If a reference model supplies Phi_ref and j_ref, take g_M = Phi_ref - R_A j_ref with consistent signs and gauges. The magnetic channel supplies e. Neither MAGE nor any exterior field-line tracing is required by the solver.
+
+The rotational part of a reference model's tangential electric field is not used. By Faraday's law it carries the rate of change of the normal magnetic field. The external part of that rate is already supplied through e, and the self part is computed. Using the reference rotational field as well would prescribe the same rate twice, and would import the reference model's induction from currents that PynaMIT represents itself.
+
+### Explicit boundary traces (same boundary conditions, not additional constraints)
+
+Use the radially outward normal n on both spheres, the physical surface gradient grad_S and Laplacian Delta_S (including the radius factors), and define magnetic scalar potentials by b = -grad V.
+
+- At R_I: b_total,n is continuous, K = n × (b_total^+ - b_total^-)/mu0, div_S K = -j_I, and E_t is continuous with E_I = R_ion K + E_wind. The perturbation below R_I is potential and regular at the centre. At the separatrix, impose normal magnetic continuity and tangential electric continuity in the appropriate weak sense; a tangential magnetic jump represents the field-aligned sheet current.
+- At R_M: decompose the gap-side total tangential magnetic field as b_total,t = -grad_S beta + n × grad_S V_T, and the electric trace as E_t = -grad_S Phi_M + n × grad_S Psi_M. Let e_lm be the prescribed external radial magnetic field at R_M (not the scalar-potential coefficient). The magnetic channel is precisely
+
+      beta_lm = R_M/(l+1) b_total,n,lm
+                - R_M (2l+1)/(l(l+1)) e_lm,  l >= 1.
+
+  This follows from the decaying self-potential r^(-l-1) and regular external potential r^l, with b_total,n continuous into the auxiliary continuation. It does not prescribe b_total,n, nor does it set V_T to zero on the gap side. Ampere gives mu0 j_M = Delta_S V_T. The auxiliary upper closure K_M is the gradient sheet satisfying div_S K_M = j_M; it is a mathematical representation, not an assertion about physical current paths in the magnetosphere. The auxiliary external-field continuation is likewise not physical exterior MHD.
+- The electric channel is Phi_M = g_M + R_A j_M, with -Delta_S Psi_M = partial_t b_total,n on smooth intervals. The rotational trace is not independently imposed. At a magnetic jump apply the integrated Faraday law to the total field change instead of evaluating a finite rate at the jump. The reconstructed total trace must satisfy ideality, including at grazing (Section 5).
+
+For regular fields, integration over the upper sphere gives the exact perturbation Poynting-work identity
+
+    P_M = (1/mu0) integral_S (E × b_total)·n dS
+        = <Phi_M,j_M> + (1/mu0)<beta,partial_t b_total,n>.
+
+For singular traces use the appropriate weak pairings when defined. In the homogeneous exterior (e=g_M=0), the first term is the nonnegative Alfvén load power; the second is the time derivative of the decaying self-field's exterior magnetic energy, U_ext = <b_n,mathcal_M b_n>/(2 mu0), where mathcal_M has modal weights R_M/(l+1). This separates radiation from magnetic storage without asserting exact physical separation of exterior MHD modes. The two channels are coupled through the interior magnetic evolution. With forcing, use the weak-IVP self-field energy identity in Section 3, not the homogeneous power formula alone.
+
+On the full sphere, normal magnetic flux and net radial current vanish for the globally divergence-free magnetic and current systems, respectively. Surface scalar potentials have arbitrary additive constants; fix the mean-free gauge. No l=0 inverse-Laplacian or monopole degree of freedom is used.
+
+The two upper channels constitute a passive reduced boundary. They omit exterior return waves and the magnetic feedback of changes in exterior FACs, which need not vanish at low frequency for oblique fields. Test the influence of that omission separately, using the existing external-field input.
+
+Gap plasma inertia is also omitted. Its importance is measured per field line by two ratios, with Sigma_A,rms the RMS Alfvén conductance 1/(mu0 v_A) along the line:
+
+- eps_drive = (Sigma_A,rms/Sigma_far)^2, for the current at the end where a drive enters. The inductive correction improves on electrostatic mapping there only if eps_drive < 1/2.
+- eps_far = Sigma_A,rms^2/(Sigma_near Sigma_far), for the current at the far end. The inductive correction always improves on electrostatic mapping to first order there.
+
+A one-dimensional estimate (`experiments/gap/transmission_line.py`) finds the inductive gap a controlled improvement on closed lines by day and for currents driven from the upper boundary, but not for ionospheric drives on upper-connected lines.
+
+## 2. One governing weak equation
+
+Let A0 be the magnetic current core: gap FACs and separatrix sheets, their ionospheric closure plus equivalent currents, and a curl-free upper mathematical closure sheet. Use outward radial normals, div_S K_I = -j_I and div_S K_M = j_M. Build the associated globally divergence-free magnetic fields; include all magnetic cross terms. Let (v,b)_H = mu0^(-1) integral over all space of v·b dV.
+
+For every magnetic test field v in A0, impose
+
+    (v, partial_t [b+h(e)])_H
+      + <K_v, R_ion K + E_wind>_I
+      + <j_M,v, g_M + R_A j_M>_M = 0.
+
+Use weak pairings for singular currents. This equation is the production weak model. Each basis current is a circuit: the equation states that the rate of change of its flux linkage plus its boundary voltages vanishes. It is obtained from Faraday's law; the gap work vanishes by ideality, so the electric field never appears in the gap, and only the boundary work remains. Do not impose additional current-mapping, ribbon-voltage or surface-Faraday equations on the same unknowns. Exact equivalence to a strong ideal electric reconstruction still requires the compatibility/completeness checks below.
+
+The separatrix sheets are required, not optional. The exact axisymmetric dipole switch (Appendix B) has a sheet in its rate whenever the drive is curved at the grazing curve.
+
+## 3. Discrete IVP
+
+For a fixed independent magnetic basis b_i, write b = sum_i y_i b_i. Assemble, for a real basis (use adjoints for complex coefficients),
+
+    H_ij = (b_i,b_j)_H
+    F_ik = (b_i,h_k)_H
+    D_ij = <K_i,R_ion K_j> + <j_i,R_A j_j>
+    s_i  = -<K_i,E_wind> - <j_i,g_M>.
+
+Use the external radial-field SH coefficient convention if constructing F from the upper trace. For orthonormal unit-sphere harmonics its modal weight is R_M^3 (2l+1)/(mu0 l(l+1)), l>=1, multiplying conj(b_i,r,lm) e_lm. Other normalizations require conversion. For nonorthonormal harmonics use the actual harmonic inner-product Gram matrix in pairings (or transform to an orthonormal basis). The modal eigenvalues of -Delta_S are l(l+1)/R^2 in every normalization. Physical fields, power, and observer values must be invariant under consistent changes of basis; individual matrix entries and coefficients need not be.
+
+The complete semidiscrete equation is
+
+    d/dt(H y + F e) = s - D y.
+
+Integrate magnetic linkage p = H y + F e:
+
+    y = solve(H, p - F e)
+    p' = s - D y
+    p(t0) = H y0 + F e(t0).
+
+This is an ordinary IVP with the same dimension as y. It needs no differentiation of e, DAE solver, or additional dynamic state. At a jump of e, p is continuous, so H Delta y = -F Delta e. Do not separately apply another shielding jump. Split integration at input discontinuities. On a held-input interval use a Krylov exponential action for the affine constant-coefficient IVP; backward Euler is a simple energy-stable reference. Equivalently, integrate H y' = s - D y on each held interval with the existing exponential propagator and apply Delta y = -solve(H, F Delta e) at input jumps; the states are identical. Reconstruct the physical fields as needed. Steady state, when it exists, solves D y = s. Do not assume D invertible.
+
+For fixed geometry, precompute H, F, the current-trace operators and boundary pairing matrices. Factor H if affordable; otherwise use a controlled linear solve. Update material coefficients when needed. The unforced energy U = y^T H y/2 obeys
+
+    U' = -y^T (D_P + D_A) y <= 0.
+
+For continuous forcing add y^T s - y^T F e'. Across an external-field jump use Delta U = -(y_plus+y_minus)^T F Delta e/2. These are self-field energy identities, not the actual exterior MHD energy.
+
+## 4. Upper load without a grazing cutoff
+
+Keep the existing inclination-dependent tensor. With c = bhat·n and a = bhat - c n, the load is the variational inverse of
+
+    a_A(phi,psi) = integral_S Sigma_A [ |c| grad_S phi·grad_S psi
+                        + (a·grad_S phi)(a·grad_S psi)/|c| ] dS,
+
+on connected, mean-free finite-energy potentials. Solve a_A(phi,psi) = <j_M,psi>; R_A j_M = phi. Use compatible driving g_M in the same energy space (Section 5, admissibility level b). Document any projection of incompatible external data.
+
+Simpler implementation: extend each surface basis potential constantly along its gap field-line segment, denoting the local extension by P. Then exactly
+
+    a_A(phi,psi) = integral_S Sigma_A |c| grad P_phi·grad P_psi dS.
+
+Use the existing field-line labels for these basis gradients, or integrate after pullback to the upper-connected ionospheric footprints via |B_n,M| dS_M = |B_n,I| dS_I. The pulled-back weight is Sigma_A |B_n,I|/|B_M|, multiplying |grad P|^2 evaluated at the upper crossing. This avoids explicit division by c under a regular fold and nondegenerate footpoint map. It does not introduce new exterior geometry. The two upper branches must share their potential trace at the grazing curve; no separate branch gauges. Use ordinary charts where apex labels degenerate (e.g. poles). Include distributional j_M through weak pairings. This is an exact change of representation of the adopted load, not a different boundary condition.
+
+In flux (label) coordinates the whole upper boundary is regular. For Euler-type labels, |B_n| dS_M = dq1 dq2, so
+
+    a_A(phi,psi) = integral (Sigma_A/|B|) grad P_phi·grad P_psi dq1 dq2,
+    <j_M,psi>   = integral alpha P_psi dq1 dq2,
+
+on two label sheets (northern and southern branch) glued along the separatrix line. A potential basis that is continuous across the glue and piecewise smooth in the labels has finite stiffness entries and is automatically compatible. Incompatible data can then enter only through g_M, and show up as energy growth under refinement (Appendix A.5).
+
+For example, in a dipole let x=cos(theta), q=R_M/(1-x^2), and use signed label lambda=sgn(x)(q/R_M-1). The axisymmetric dimensionless load stiffness in lambda is sqrt(1+3x^2)/(1-x^2), finite at grazing. This is the existing apex-height label with a branch sign, rather than a separate special coordinate.
+
+Assemble the load stiffness L_A and current pairing J in the chosen potential basis. Then D_A = J^T solve(L_A,J), or apply this factorization matrix-free. Gauge-fix L_A. Check regularity of the actual geometry/bases before relying on this construction; it does not guarantee compatibility of arbitrary total electric traces.
+
+## 5. Verification, not extra equations
+
+Keep the electric variational problem as an independent frozen-data reference, for compatible data admitting square-integrable ideal electric fields with square-integrable curl (H(curl) in the bounded gap). Impose the required tangential traces and Maxwell interface conditions in their appropriate weak sense. A finite curl norm alone is insufficient locally: a singular electrostatic gradient can have zero curl but infinite electric L2 norm. This is an admissibility requirement for regular electric reconstruction, not an additional term in the magnetic energy, a new evolution equation, or a claim that every weak magnetic IVP state has such a reconstruction. A conforming magnetic rate r_h and electric-derived rate d_h give the hypercircle bound ||r-r_h||_H <= ||r_h-d_h||_H for the exact weak energy-space rate r. A general weak IVP derivative need only lie in the dual of the dissipation form domain. Do not assume the dual infimum equals the primal without a density/orthogonality result. The full ideal electric reconstruction is not yet established for general non-axisymmetric grazing geometry.
+
+**Global structure.** Unlike the local controls, the global problem prescribes the regular trace E_t = E_I on R_I, and every gap field line reaches R_I. An ideal curl-free gradient is constant along field lines, so a singular one would be singular at the footprints, which the R_I trace excludes. An incompatible total upper trace must then be carried by field-aligned variation of the electric field, which costs logarithmically divergent magnetic-rate energy (Appendix B.2). In the global problem the magnetic-rate energy therefore does detect grazing incompatibility, but only logarithmically, so it is easy to miss at moderate resolution. Monitor the electric L2 norm of the dual as a redundant check.
+
+**Admissibility levels.**
+
+- (a) Instantaneous rate. The total trace must satisfy B0,t·E_t = 0 on the grazing curve, and the rotational part may cancel the gradient part there. In a dipole this cancellation is possible exactly when the azimuthal mean of the along-field derivative of the gradient datum vanishes on the grazing circle (analysis in Appendix B.2; to be confirmed by the m = 1, 2 tests).
+- (b) Steady state and long-time evolution. There is no rotational part, so the gradient datum itself must be compatible: a·grad_S g_M = 0 on the grazing curve, i.e. g_M in the energy space of a_A. This is the production requirement.
+
+**Prediction to test.** For compatible data and regular states, the continuum weak rate satisfies the total-trace condition without imposing it (Appendix B.1). The grazing observer should therefore converge to zero under refinement. A persistent residual signals an assembly error, a nonconforming space or a closure defect.
+
+Acceptance checks:
+
+1. current closure, energy and shielding jumps;
+2. steady mapping and the exact axisymmetric switch references (Appendix B.3);
+3. non-axisymmetric switch and nested primal/dual/ribbon convergence;
+4. total upper tangential electric trace compatibility at grazing, including the rotational part reconstructed from Faraday, after the observer unit tests pass (`experiments/gap/grazing_checks.py`);
+5. independent time-step/trajectory convergence;
+6. the local negative/positive grazing controls in Appendix A and independent monitoring of the reconstructed electric L2 norm.
+
+Measure verification errors against the inductive correction itself (the difference between the inductive and the electrostatic response), not against the total response. Do not certify electric regularity from a small primal/dual magnetic-rate gap alone. Check for null or redundant magnetic modes, and if a dual gap plateaus distinguish assembly error, nonconforming spaces and incompleteness before changing the physics. Assess gap inertia and boundary-model sensitivity separately from numerical errors.
+
+Continuum well-posedness is conditional on the fixed geometry, closable dissipative traces and uniformly bounded/coercive material forms on the graph space described in the detailed IVP audit. Strong-form equivalence, arbitrary nonsmooth electric lifts and production-code verification are still open. Keep those analyses in the technical appendix rather than enlarge the production model.
+
+## Appendix A. Local grazing-admissibility benchmark (required verification)
+
+This test isolates the fold geometry. It is independent of the production magnetic basis and requires no exterior model. Use nondimensional local Cartesian coordinates, with the gap z < 0 and upper boundary z = 0. The test concerns electric admissibility, not a full solution of the global coupled IVP with arbitrary lower-boundary data.
+
+The local background is oblique: at the grazing line the field direction makes 45 degrees with the line. In a dipole the field is perpendicular to the grazing circle. In the oblique case, a potential that varies along the grazing curve is incompatible unless its normal derivative compensates; this is the generic situation for reference data on the IGRF grazing curve.
+
+### A.1 Elementary analytic controls
+
+Use the local divergence-free background B0 = (1, 1, -x), with invariants
+
+    eta = y - x,
+    q   = z + x^2/2.
+
+Indeed, B0·grad eta = B0·grad q = 0. The grazing line is x = z = 0; q = 0 is the separatrix. In the part of the gap with q > 0, the two branches have top crossings x = +/-sqrt(2q).
+
+**Negative control.** Prescribe the smooth upper potential phi_top = y. The field-line-constant extensions on the two branches are
+
+    phi_bad = eta +/- sqrt(2q).
+
+They agree at q = 0 (extend by eta on q <= 0 for this local test), and E_bad = -grad phi_bad satisfies E_bad·B0 = 0. But |E_bad,z| = 1/sqrt(2q), and the volume L2 norm squared diverges logarithmically as q -> 0 from the upper-connected side. The gradient is locally integrable and curl E_bad = 0 distributionally; it is not in H(curl) because E_bad is not in L2.
+
+**Positive control.** Prescribe phi_top = y - x + x^2/2. The extension phi_good = eta + q is smooth, matches the two traces, is ideal, and has bounded E_good = -grad phi_good and zero curl.
+
+The exact gradient fields in the positive-x branch are
+
+    E_bad  = (1 - x/sqrt(2q), -1, -1/sqrt(2q)),
+    E_good = (1 - x, -1, -1).
+
+Both controls have zero magnetic rate. A curl-only objective therefore cannot distinguish them locally. Do not add an electric-energy term to the governing magnetic IVP just to detect this: use the admissible function space and an independent regularity diagnostic. (Globally, the regular R_I trace excludes the curl-free singular gradient; see Section 5 and Appendix B.)
+
+The singular part of the Alfvén surface form at z = 0 is proportional near x = 0 to
+
+    integral |(partial_x + partial_y) phi_top|^2 / |x| dx dy.
+
+The negative control has numerator 1 and logarithmically divergent load energy; the positive control has numerator x^2 and finite load energy. Matching branch traces alone does not enforce this condition.
+
+### A.2 Current-free version (primary test for the PynaMIT assumptions)
+
+The elementary field has nonzero curl and is only a kinematic control. For a locally potential, divergence-free, nonvanishing background use instead
+
+    B0  = (1 - z, 1, -x),
+    q   = z - z^2/2 + x^2/2,
+    eta = y - artanh(x/(1-z)).
+
+Restrict to a compact local chart with |x/(1-z)| < 1 and sufficiently small |x| and |z|. Direct differentiation gives div B0 = curl B0 = 0 and B0·grad eta = B0·grad q = 0. At the upper surface q = x^2/2. The negative and positive controls are now
+
+    phi_bad,top  = y,
+    phi_bad      = eta +/- artanh(sqrt(2q))   (q > 0),
+    phi_good,top = y - artanh(x) + x^2/2,
+    phi_good     = eta + q.
+
+Use eta for the negative control on q <= 0 locally. The two negative branches again agree at q = 0 but have a q^(-1/2) normal-field singularity. The volume Jacobian dz/dq = 1/(1-z) is bounded and nonzero in the chart, so the squared L2 norm has the same logarithmic divergence. The positive control is bounded on compact subcharts. On the top surface the field B0 is identical to that in A.1, and the directional derivative for the positive trace is x - x^2/(1-x^2) = O(x); its weighted load energy is finite. Use this version to test admissibility without violating the current-free background assumption.
+
+### A.3 An exact refinement reference
+
+For A.1 on the positive-x branch, integrate over a fixed observation strip 1/4 <= x <= 1/2, 0 <= eta <= 1, delta <= q <= Q = 0.01. This strip lies below z = 0 and approaches the separatrix as delta decreases; dx dy dz = dx d eta dq. Define
+
+    A = integral_(1/4)^(1/2) dx,
+    B = integral_(1/4)^(1/2) x dx,
+    C = integral_(1/4)^(1/2) (1+x^2) dx,
+    G = integral_(1/4)^(1/2) ((x-1)^2+2) dx.
+
+Then the exact squared norms on the strip are
+
+    N_bad(delta)  = 2 A (Q-delta) - 2 B [sqrt(2Q)-sqrt(2delta)]
+                    + (C/2) log(Q/delta),
+    N_good(delta) = G (Q-delta).
+
+The bad norm squared increases by C log(10)/2 per decade asymptotically; the good norm squared tends to G Q. These are nondimensional electric norms, not magnetic-rate energy or physical MHD energy. For an actual numerical implementation use resolved quadrature and distinguish the geometric cutoff delta from the discretization length h; the same logarithmic scaling in h is not guaranteed for every mesh parametrization.
+
+For A.2 on the same strip (with the Jacobian), the bad norm squared grows asymptotically by (log(10)/2) integral_(1/4)^(1/2) (1+2x^2)/sqrt(1+x^2) dx per decade.
+
+### A.4 Acceptance criteria
+
+1. Reproduce the two local analytic controls, including the current-free version. Verify branch matching, ideality and zero distributional curl; demonstrate the contrasting volume L2 behavior under refinement and the contrasting weighted surface energies.
+2. Demonstrate that the incompatible negative trace is not silently treated as finite-energy admissible by the numerical Alfvén/dual spaces. If it is projected onto an admissible finite-dimensional space, record the projection, residual and energy growth; do not claim convergence to the incompatible prescribed trace in the energy space. The regular control must converge without an arbitrary |c| cutoff.
+3. In inductive tests, enforce/check the *total* electric trace, not only the gradient part. For smooth compatible traces require B0,t·E_t = O(B0,n) near grazing, hence B0,t·E_t = 0 on the curve. In weak/nonsmooth cases assess finite-energy liftability rather than rely on a pointwise condition. A regular trace at the curve alone is not a proof of H(curl) admissibility throughout the gap.
+4. For non-axisymmetric dipole m=1 and m=2, include characteristic switches and non-axisymmetric external magnetic jumps. Reconstruct the rotational trace from Faraday's law. For a smooth admissible gradient trace, the dipole condition is partial_phi Psi_M = 0 on the grazing circle, with -Delta_S Psi_M = partial_t b_total,n. For a gradient datum with nonzero along-field derivative but zero azimuthal mean on the grazing circle, test the total trace, partial_theta Phi_M + partial_phi Psi_M = 0. At magnetic input jumps test the integrated electric impulse separately; the finite-rate check applies on the held-input intervals.
+5. Monitor the volume electric L2 norm in the gap (with controlled integration and fixed physical normalization), alongside the magnetic-rate hypercircle gap, ribbon residuals, grazing trace and observable convergence. A small magnetic-rate error is not evidence of electric L2 regularity. Check convergence to a regular solution, or explicitly identify a nonunique curl-free component, an incompatible trace, a nonconforming discretization or a failure of strong reconstruction. Do not confuse a gauge choice for scalar potentials with a change of the physical E field.
+
+Passing these controls is necessary evidence for a regular reconstruction, not a global existence or density theorem. The weak magnetic IVP remains the production formulation. The local counterexample does not by itself establish that the global weak IVP is inconsistent; it demonstrates why its equivalence to regular ideal electrodynamics must be verified independently.
+
+### A.5 Verification record (7 December 2026)
+
+`experiments/gap/grazing_checks.py`, results in `experiments/gap/results/grazing_checks_2026-12-07.json`. Gradients are finite differences of the potentials, not the closed-form fields.
+
+| Check | A.1 | A.2 |
+|---|---|---|
+| B0·grad q, B0·grad eta (max) | 2e-12, 1e-11 | 2e-12, 6e-11 |
+| div B0; curl B0 | 0; (0, 1, 0) | 0; 0 |
+| Ideality, max \|E·B0\|/(\|E\|\|B0\|), bad / good | 2e-8 / 3e-10 | 4e-9 / 8e-10 |
+| Top traces reproduced (max error) | 6e-17 | 6e-17 |
+| Branch difference at q = 1e-8 | 2.8e-4 | 2.8e-4 |
+| Strip norm, bad, against the exact formula | 2.3e-7 relative | — |
+| Strip norm, good, against the exact formula | 1.4e-12 relative | — |
+| Bad growth per decade, last decade (predicted) | 0.3296 (0.3298) | 0.3465 (0.3469) |
+| Good strip norm, delta = 1e-7 | 0.0059895 (G Q = 0.0059896) | 0.0046269, converged |
+| Weighted surface energy, bad, growth per decade | 3.256 = 2 log(10)/sqrt(2) | 3.256 |
+| Weighted surface energy, good | 0.171573, converged | 0.202538, converged |
+
+Discrete label space: piecewise-linear functions in the signed label lambda = sgn(x) x^2/2. The interpolant (which is the energy projection for cellwise-constant weights) of the negative trace has energy growing by 0.490130 per halving of h (predicted log(2)/sqrt(2) = 0.490129). The positive trace is represented with energy 0.171573, equal to the weighted surface energy above, which checks the change of representation of Section 4.
+
+## Appendix B. Global grazing structure and an exact reference
+
+### B.1 Compatible data give a compatible total trace (derivation sketch)
+
+Let r be the weak rate, with finite energy. Write r = -curl E' with any regular E', then fix the gauge by integrating along field lines from R_I: E = E' + grad phi, with phi = phi_I at the footprint and B0·grad phi = -E'·B0. The weak equation tested with thin upper-connected circuits gives the upper gradient trace pointwise on every non-grazing crossing.
+
+Near the grazing curve, a field line just outside the separatrix crosses R_M at distance x_c = sqrt(2q) from the curve. Evaluate phi at the crossing in two ways:
+
+- by integration from the footprint: a regular function of q, plus a term linear in x_c that comes from the moving end point of the integral and is proportional to E'·bhat at the grazing point;
+- from the prescribed upper trace: phi_M(x_c) = phi_M(0) + x_c times the derivative of phi_M across the curve, plus higher order.
+
+Matching the coefficients of x_c = sqrt(2q) gives B0,t·E_t = 0 at grazing, for the total trace E_t = E'_t + grad_S phi. This uses regular data, a locally continuous E' and a regular footprint map; it is a sketch, not a theorem.
+
+### B.2 Cost of an incompatible trace
+
+Write the ideal field as E = e1 grad q1 + e2 grad q2 with field-line labels (q1, q2). Ideality on R_M gives B0,t·E_t = -c E_r, so a trace with B0,t·E_t = gamma ≠ 0 at grazing makes e1 ~ gamma/|c| at the crossings. Along each upper-connected line e1 must reach its regular R_I value. The resulting field-aligned derivative contributes |partial_s e1|^2 ~ gamma^2/q to the magnetic-rate energy density, and the integral over q diverges logarithmically.
+
+A rotational part with B0,t·E_t = 0 removes this divergence. It leaves e2 with a sqrt(q) dependence on the labels near the crossings. A lift of that part that decays over a distance proportional to q^beta along the line, with 0 < beta < 2, has finite energy. Hence admissibility level (a) of Section 5.
+
+### B.3 Exact axisymmetric dipole switch
+
+For a dipole and an axisymmetric step in the gradient datum, every upper-connected flux shell is a coaxial line. Faraday's law on the meridional loop between neighbouring upper-connected lines gives the rate of the current the shell encloses; closed shells get no rate, and the minimum-energy electric field gives the same rate line by line. With theta the colatitude of a line's crossing of R_M (northern hemisphere) and theta_I that of its footprint,
+
+    rho partial_t b_phi = e_M/(cos theta_I - cos theta),
+    e_M = partial_theta delta g sin^3(theta)/(2 R_M cos theta),
+    U = (pi/(2 mu0 R_M)) integral_0^(pi/2) (partial_theta delta g)^2 sin^3(theta)
+        / (cos theta (cos theta_I - cos theta)) d theta,
+
+where U = (2 mu0)^(-1) integral |partial_t b|^2 dV. Reference values, northern hemisphere, `experiments/gap/axisymmetric_switch.py`:
+
+- Gaussian cap of 1 kV at 30 degrees colatitude, width 8 degrees: U = 3.74767e6 J s^-2. The one-dimensional integral and a volume quadrature agree to 1e-11. No sheet.
+- delta g = 1 kV cos^2(theta) (compatible, curved at grazing): U = 5.15655e5 J s^-2, with a separatrix sheet whose current grows at 923 A/s.
+- delta g = 1 kV cos(theta) (incompatible): U grows by 5.31333e5 J s^-2 per decade of the grazing cutoff, exactly as predicted from the integrand.
+
+Primal energies must rise monotonically to the first two values under nested refinement, and the separatrix sheet amplitude must converge to the stated rate.
