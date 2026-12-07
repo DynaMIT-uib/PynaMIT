@@ -413,7 +413,10 @@ like :math:`\log(1/h)` with resolution :math:`h`.
   the energy space of the load. This is the production requirement.
 * For the instantaneous rate the rotational trace can cancel the gradient
   trace at grazing; see "Electric (dual) solve" in
-  :doc:`inductive_gap_model`.
+  :doc:`inductive_gap_model`. Even then a magnetic discretization
+  converges only logarithmically in the separatrix resolution, and its
+  energy creeps up much as a divergent one would. Decide finiteness with
+  the dual bound.
 
 Limits and what is neglected
 ----------------------------
@@ -497,6 +500,10 @@ MAGE data rules
    * The response then contains a current concentration at the grazing
      curve whose energy grows like :math:`\log(1/h)`. Convergence studies
      must use compatible data.
+   * Compatible data are also far better resolved. On the dipole reference
+     (:math:`m=1`), the magnetic energy deficit at the grazing circle is
+     about 1000 times smaller for a compatible drive than for an
+     incompatible one of the same size.
    * For production, make :math:`g_M` compatible only within a fixed band
      around the grazing curve, as wide as MAGE's resolution there (MAGE
      cannot resolve shorter exterior loops). For example, subtract the
@@ -610,7 +617,11 @@ Verification required before use
 
 6. Grazing data: drive entries are resolution-independent; the response
    energy converges for compatible :math:`g_M` and grows like
-   :math:`\log(1/h)` for incompatible :math:`g_M`.
+   :math:`\log(1/h)` for incompatible :math:`g_M`. For the instantaneous
+   rate, confirm finiteness or divergence with the dual bound: a
+   magnetic energy that converges like
+   :math:`1/(\log(1/h)+c_0)` looks like log growth at practical
+   resolution.
 7. Held inputs:
 
    * the linkage is continuous at samples, and integrating it equals

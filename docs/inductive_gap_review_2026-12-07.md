@@ -123,3 +123,18 @@ Both energy parts were checked independently: the toroidal part against harmonic
 - Next: a geometrically graded cap basis and a dual with separatrix-jump functions.
 
 **Decision, 7 December 2026: the physics, the linkage IVP and the representation are frozen.** Reopen them only on concrete mathematical or numerical evidence. The work now moves to implementation and the verification sequence V1–V7, which asks whether the actual magnetic basis, energy matrix and boundary operators together reproduce the intended evolution.
+
+**Stage A, third round: graded primal and jump-capable dual** (`experiments/gap/dipole_reference_hp.py`, `experiments/gap/electric_dual.py`; minimal specification, Appendix B.5). Both were built as the reviewer asked: nested local spaces, one quadrature rule per ladder, H(curl)-conforming jumps, the electric L2 norm monitored, and the grazing trace kept apart from the energy.
+
+- **Compatible curved drive: 6.3350e5 <= U <= 6.3425e5 J s^-2** (0.12 %; guaranteed rate-norm error at most 3.4 %). This meets the 1 % intermediate target.
+- **Incompatible drives: brackets of 22–27 %** (rate-norm bounds 47–52 %). The dual is sharp within the fit; the magnetic primal is slow.
+- **Logarithmic law.** For every drive, the primal energy and the total trace at the grazing circle both decay like 1/(log(1/tau_min) + c0), with c0 ≈ 10.5. The same constant D/C^2 = 0.235 J s^-2 V^-2 ties the energy deficit to the residual trace for every drive. Geometric grading therefore cannot close the incompatible bracket: 1 % would need log(1/tau_min) ≈ 400–470.
+- **Trace.** The primal's residual is a nearly uniform offset near grazing, not a boundary layer. Extrapolated point by point, the primal trace matches the dual's ideal trace to 1.8–2.4 V rms (incompatible) and 0.06–0.08 V (compatible) over |x| <= 0.05–0.3. Prediction B.1 and level (a) hold for these drives.
+- **No change to the frozen model is indicated.** The slow side is the magnetic approximation at grazing, not the formulation, and the dual is consistent with it everywhere.
+
+**Proposed amendment of V4** (for decision). As written, V4 requires the primal–dual gap to shrink geometrically to 0.1 % and the observer to fall at least as fast as the energy error. On the dipole reference the first part is unattainable for any polynomial magnetic basis, and the second holds only in the sense that both decay at the same logarithmic rate. Proposed instead:
+
+- compatible drives: a guaranteed bracket of 0.2 % (met here at 0.12 %), with monotone primal and dual sequences;
+- every drive: the energy and the grazing trace follow one law in log(1/tau_min) with a common c0, and the extrapolated trace matches the dual's ideal trace over neighbourhoods of grazing (here to 0.01 % and 0.25 % of the drive amplitude);
+- incompatible zero-mean drives: finite, stable dual bounds and the same law; the bracket is reported, not required to close;
+- the dual's electric L2 norm stays bounded.

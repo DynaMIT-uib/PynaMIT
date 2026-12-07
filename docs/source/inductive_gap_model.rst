@@ -415,6 +415,14 @@ field-line coordinate system.
   * Variation along field lines gives the shear (current-carrying) part
     of the rate; variation across them gives the compressional part.
   * At the separatrix :math:`e_2` is continuous and :math:`e_1` may jump.
+  * On a dipole this form has no nullspace, and :math:`\mathbf E` is in
+    :math:`H(\mathrm{curl})` exactly when :math:`e_1` is continuous along
+    field lines and :math:`e_2` is continuous in the meridional plane. The
+    dipole verification dual (``experiments/gap/electric_dual.py``) uses it
+    for its jump functions :math:`h\nabla q_1`, with :math:`h=0` on both
+    spheres and independent on the two sides of the separatrix. They change
+    no trace. This is a verification device, not the production
+    representation.
 * **Grazing circle.** On :math:`R_M`, ideality gives
   :math:`\mathbf t\cdot\mathbf E_t=-cE_r`, for the total trace (gradient
   and rotational parts together).
@@ -433,9 +441,18 @@ field-line coordinate system.
     incompatibility therefore always shows up in the rate energy, though
     only logarithmically. Monitor the dual's electric :math:`L^2` norm as
     a redundant check.
+  * The converse fails: a magnetic primal energy that creeps up
+    logarithmically does not show incompatibility. On a dipole
+    (:math:`m=1`) the primal energy approaches its finite limit only like
+    :math:`U^\ast-D/(\log(1/\tau_{\min})+c_0)`, :math:`c_0\approx10.5`,
+    which is almost linear in :math:`\log(1/h)` over any practical range.
+    Decide finiteness with the dual bound.
   * For compatible data the weak primal rate should satisfy the condition
     by itself (minimal specification, Appendix B.1). The grazing observer
-    tests this; it is never imposed.
+    tests this; it is never imposed. On the dipole reference it holds in
+    the limit, but the primal's residual trace decays at the same
+    logarithmic rate as its energy deficit (minimal specification,
+    Appendix B.5).
 * For a dipole, the switch test separates into azimuthal modes in both
   primal and dual: one two-dimensional problem in :math:`(r,\theta)` per
   :math:`m`.
@@ -481,8 +498,10 @@ closed form (``experiments/gap/axisymmetric_switch.py``).
   * For a dipole, the analysis indicates that the switch rate has finite
     energy exactly when the azimuthal mean of
     :math:`\partial_\theta\delta\Phi_{\rm MAGE}` vanishes on the grazing
-    circle: the rotational trace can cancel the rest. The :math:`m=1,2`
-    tests check this.
+    circle: the rotational trace can cancel the rest. For smooth
+    :math:`m=1` drives this is confirmed: the dual bounds are finite and
+    sharp, and the extrapolated total trace vanishes at the grazing
+    circle (status page, stage A).
   * The steady state has no rotational trace. It needs
     :math:`\partial_\theta\delta\Phi_{\rm MAGE}=0` pointwise on the grazing
     circle, which is the production requirement (:doc:`upper_boundary`,

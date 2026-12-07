@@ -38,48 +38,82 @@ Gates
        :doc:`upper_boundary`). On IGRF, conditioning and convergence must
        be re-established.
    * - Dipole reference, stage A (switch rate)
-     - V3 passed; level (a) shown for :math:`m=1`; B.1 open
-     - ``experiments/gap/dipole_reference.py``, an independent numpy
-       implementation of the frozen model, one azimuthal order at a time.
+     - V3 passed; :math:`m=1` compatible drive bracketed to 0.12 %;
+       magnetic primal converges only logarithmically at grazing
+     - Independent numpy implementations of the frozen model on a dipole,
+       one azimuthal order at a time: ``experiments/gap/dipole_reference.py``
+       (first version), ``dipole_reference_hp.py`` (graded caps),
+       ``electric_dual.py`` (dual with separatrix jumps) and
+       ``explicit_lift.py``. Details in the minimal specification,
+       Appendix B.5.
 
-       * :math:`m=0` exact references: the :math:`\cos^2\theta` drive
-         to :math:`8\times10^{-10}` in energy, with sheet rate 922.96 A/s
-         against 923.02; the cap drive to :math:`6\times10^{-7}`.
-       * :math:`m=1,2`, compatible drives: energies converge (cap away
-         from grazing to :math:`10^{-6}`). The total trace at the grazing
-         circle falls only slowly with refinement: from 0.19 to 0.16 of
-         its scale for :math:`m=1` and from 0.06 to 0.03 for :math:`m=2`.
-       * :math:`m=1,2`, zero-mean incompatible drive: the energy still
-         grows by about 5 % per e-fold of resolution.
-       * **Explicit electric lift** (``experiments/gap/explicit_lift.py``).
-         The construction proposed in review is admissible: ideal to
-         :math:`10^{-16}`, with the required traces, and regular at the
-         equator and the poles. It gives rigorous upper bounds, so
-         zero-mean incompatible :math:`m=1` drives have finite
-         instantaneous energy (admissibility level (a), for these drives).
-       * **Bracket** (real-field energies, J s\ :sup:`-2`; primal at cap
-         degree 64, optimized separable dual):
+       * **Graded primal.** Cap amplitudes are piecewise polynomials in
+         the crossing cosine :math:`\tau` on geometric meshes down to
+         :math:`\tau_{\min}=0.35^{K-1}`. Every coarser space is a
+         restriction of the finest, so all are integrated by one rule and
+         the energies rise exactly monotonically. A finer rule changes
+         :math:`U` by :math:`3\times10^{-7}`. Thin bands next to the
+         separatrix carry almost the half-sheet's field, so the smallest
+         scaled eigenvalue falls like :math:`\tau_{\min}^2`; roundoff
+         probes stay at or below :math:`2\times10^{-6}` up to
+         :math:`K=10`.
+       * **V3** (:math:`m=0`): :math:`\cos^2\theta` to
+         :math:`8\times10^{-10}`, sheet rate 923.02 A/s. Without the
+         half-sheets, the graded caps recover the sheet as a limit
+         (:math:`8\times10^{-5}` at one level, :math:`9\times10^{-10}` at
+         eight). Cap drive :math:`8\times10^{-10}`.
+       * **Dual.** On a dipole every ideal field is
+         :math:`\mathbf E=A\nabla L+B\nabla\varphi`. It is in
+         :math:`H(\mathrm{curl})` when :math:`A` is continuous along
+         field lines and :math:`B` is continuous; :math:`A` may jump across
+         the separatrix. Jump functions :math:`h\nabla L`, with :math:`h`
+         zero on both spheres, are added to the separable family. The
+         bounds fall monotonically, and the electric :math:`L^2` norm
+         changes by less than 3 % (no ill-conditioned enrichment).
+       * **Brackets** (real-field energies, J s\ :sup:`-2`; primal
+         :math:`K=12`, degree 6; best dual):
 
-         * compatible, curved: :math:`6.334\times10^5\le U\le6.434\times10^5` (1.6 %);
-         * incompatible, symmetric: :math:`1.444\times10^6\le U\le2.135\times10^6`;
-         * incompatible, asymmetric: :math:`1.828\times10^6\le U\le2.528\times10^6`.
+         * compatible, curved: :math:`6.3350\times10^5\le U\le6.3425\times10^5`
+           (0.12 %; rate-norm error at most 3.4 %);
+         * incompatible, symmetric: :math:`1.679\times10^6\le U\le2.1345\times10^6`
+           (27 %; 52 %);
+         * incompatible, asymmetric: :math:`2.063\times10^6\le U\le2.5186\times10^6`
+           (22 %; 47 %).
 
-         No primal energy exceeds a dual bound.
-       * **The primal is the weak side next to the rim** for
-         :math:`m\ge1`. Adding singular cap functions
-         (:math:`\log\tau/\tau`, :math:`\tau^{\pm1/2}`) raises the
-         incompatible primal energy by about 40 % towards the bound, at
-         the cost of conditioning.
-       * **Trace near grazing.** For the incompatible drives the residual
-         is a broad offset that shrinks slowly, so the global poloidal
-         response is under-resolved. For the compatible drive the profile
-         has converged, but about 2 % of its scale remains on the equator
-         and decreases slowly. The pointwise trace converges much more
-         slowly than the energy.
-       * The prediction that compatible data meet the grazing condition by
-         themselves stays open. Next: a cap basis graded geometrically
-         towards the rim (local, well conditioned), and a dual with
-         separatrix-jump functions, aiming at a bracket below 1 %.
+       * **Logarithmic law.** For every drive, the primal energy and the
+         total trace at the grazing circle follow
+         :math:`U^\ast-D/(\ell+c_0)` and :math:`C/(\ell+c_0)`, with
+         :math:`\ell=\log(1/\tau_{\min})` and :math:`c_0\approx10.5`. Fit
+         residuals are :math:`10^{-4}` of :math:`U` and 0.1 V; a power law
+         fits six times worse.
+
+         * :math:`D/C^2=0.235` J s\ :sup:`-2` V\ :sup:`-2` for every
+           drive, so the primal's own trace residual estimates its energy
+           deficit.
+         * The compatible extrapolation, :math:`6.3396\times10^5`, lies
+           inside the bracket.
+         * For the incompatible drives a fit with :math:`U^\ast` held at the
+           dual bound is as good as the free fit, so the dual bounds are
+           sharp within the fit.
+         * A 1 % guaranteed bracket from this primal would need
+           :math:`\ell\approx400`–470, i.e. :math:`\tau_{\min}` below
+           :math:`10^{-170}`.
+
+       * **Trace near grazing** (kept apart from the energy). At any
+         resolution the primal's residual is a nearly uniform offset over
+         :math:`|x|\le0.3` that decays like :math:`C/(\ell+c_0)`: 300 V
+         (incompatible) and 9.4 V (compatible) at :math:`K=12`, for 1 kV
+         drives. Extrapolated point by point, the primal trace vanishes at
+         the grazing circle (+3.1 V and −0.10 V) and matches the dual's
+         ideal trace to 1.8–2.4 V and 0.06–0.08 V rms over
+         :math:`|x|\le0.05`–0.3. Prediction B.1 and admissibility level (a)
+         hold for these drives.
+       * **Consequences.** The dual is the sharp reference at grazing. The
+         magnetic energy creeps up almost linearly in :math:`\log(1/h)`
+         while bounded, so growth tests cannot decide finiteness; the dual
+         bound does. Compatible data shrink the primal's grazing error by
+         a factor of about 1000 in energy (data rule 4 in
+         :doc:`upper_boundary`).
    * - Grazing checks
      - Unit and local checks passed
      - Observer unit tests in four harmonic bases and two radii (error
@@ -111,11 +145,14 @@ Gates
        curved at the grazing circle, so the sheet amplitudes stay in the
        state.
    * - Electric (dual) solve
-     - Specified; exact in one case
+     - Numerical dual on the dipole for :math:`m=1`
      - Written for the adopted boundary (:doc:`inductive_gap_model`,
        "Electric (dual) solve"). Exact closed form for an axisymmetric
-       drive on a dipole, checked two ways to 1e-11. Next: the numerical
-       dual on the dipole, one azimuthal mode at a time.
+       drive on a dipole, checked two ways to 1e-11. The :math:`m=1` dual
+       with separatrix jumps (``experiments/gap/electric_dual.py``) is sharp
+       for incompatible drives and 0.05 % above the extrapolated energy for
+       the compatible one (stage A above). Next: :math:`m=2`, and the
+       external-jump dual.
    * - IGRF nested native ladder
      - Not started
      - Rebuild :math:`H` in the full native space with the corrected
@@ -339,7 +376,11 @@ this environment.
      required). Primal energies must rise monotonically to the reference;
    * V4 :math:`m=1,2` switches and external jumps, with the total-trace
      grazing observer and the dual. Establish the dual's completeness on
-     the V3 references first;
+     the V3 references first. On the dipole reference the magnetic primal
+     converges only like :math:`1/(\log(1/\tau_{\min})+c_0)` at the
+     grazing circle, so V4's geometric primal–dual criterion cannot be met
+     as written; an amendment is proposed in
+     ``docs/inductive_gap_review_2026-12-07.md``;
    * V5 loop voltages within their bounds;
    * V6 trajectories;
    * V7 IGRF, re-establishing the footprint load's conditioning and
