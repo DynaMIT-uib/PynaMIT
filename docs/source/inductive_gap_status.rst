@@ -38,7 +38,7 @@ Gates
        :doc:`upper_boundary`). On IGRF, conditioning and convergence must
        be re-established.
    * - Dipole reference, stage A (switch rate)
-     - V3 passed; grazing open for :math:`m\ge1`
+     - V3 passed; level (a) shown for :math:`m=1`; B.1 open
      - ``experiments/gap/dipole_reference.py``, an independent numpy
        implementation of the frozen model, one azimuthal order at a time.
 
@@ -51,10 +51,35 @@ Gates
          its scale for :math:`m=1` and from 0.06 to 0.03 for :math:`m=2`.
        * :math:`m=1,2`, zero-mean incompatible drive: the energy still
          grows by about 5 % per e-fold of resolution.
+       * **Explicit electric lift** (``experiments/gap/explicit_lift.py``).
+         The construction proposed in review is admissible: ideal to
+         :math:`10^{-16}`, with the required traces, and regular at the
+         equator and the poles. It gives rigorous upper bounds, so
+         zero-mean incompatible :math:`m=1` drives have finite
+         instantaneous energy (admissibility level (a), for these drives).
+       * **Bracket** (real-field energies, J s\ :sup:`-2`; primal at cap
+         degree 64, optimized separable dual):
+
+         * compatible, curved: :math:`6.334\times10^5\le U\le6.434\times10^5` (1.6 %);
+         * incompatible, symmetric: :math:`1.444\times10^6\le U\le2.135\times10^6`;
+         * incompatible, asymmetric: :math:`1.828\times10^6\le U\le2.528\times10^6`.
+
+         No primal energy exceeds a dual bound.
+       * **The primal is the weak side next to the rim** for
+         :math:`m\ge1`. Adding singular cap functions
+         (:math:`\log\tau/\tau`, :math:`\tau^{\pm1/2}`) raises the
+         incompatible primal energy by about 40 % towards the bound, at
+         the cost of conditioning.
+       * **Trace near grazing.** For the incompatible drives the residual
+         is a broad offset that shrinks slowly, so the global poloidal
+         response is under-resolved. For the compatible drive the profile
+         has converged, but about 2 % of its scale remains on the equator
+         and decreases slowly. The pointwise trace converges much more
+         slowly than the energy.
        * The prediction that compatible data meet the grazing condition by
-         themselves, and the admissibility of zero-mean incompatible data,
-         are therefore not confirmed at the reachable resolution. Next: a
-         cap basis graded geometrically towards the rim, and the dual.
+         themselves stays open. Next: a cap basis graded geometrically
+         towards the rim (local, well conditioned), and a dual with
+         separatrix-jump functions, aiming at a bracket below 1 %.
    * - Grazing checks
      - Unit and local checks passed
      - Observer unit tests in four harmonic bases and two radii (error

@@ -167,12 +167,13 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
 
 **Prediction to test.** For compatible data and regular states, the continuum weak rate satisfies the total-trace condition without imposing it (Appendix B.1). The grazing observer should therefore converge to zero under refinement. A persistent residual signals an assembly error, a nonconforming space or a closure defect.
 
-*Status (stage A dipole reference, `experiments/gap/dipole_reference.py`):*
+*Status (stage A dipole reference, `experiments/gap/dipole_reference.py`, `experiments/gap/explicit_lift.py`):*
 
-- For m = 1, 2 the energies of compatible drives converge, but the total trace at the grazing circle falls only slowly with refinement. For a drive away from grazing it goes from 0.19 to 0.16 of its scale for m = 1, and from 0.06 to 0.03 for m = 2, over cap degrees 24–64.
-- For the zero-mean incompatible drive of level (a), the energy still grows by about 5 % per e-fold of resolution.
-- Neither the prediction nor level (a) is confirmed at the reachable resolution. Polynomial cap bases lose definiteness beyond degree about 64.
-- Next: a cap basis graded geometrically towards the rim, and the dual, to bracket the energy.
+- **Level (a) is established for smooth zero-mean incompatible m = 1 drives on a dipole** by an explicit finite-energy electric lift (Appendix B.4). The exact switch energy is bounded above, whatever the magnetic discretization.
+- **No primal energy exceeds a dual bound.** Compatible curved drive: bracketed to 1.6 %. Incompatible drives: primal and dual still 30 % apart.
+- **The weak side is the primal approximation next to the rim.** Singular cap functions such as log(tau)/tau raise the incompatible primal energy by about 40 % towards the bound, at the cost of conditioning.
+- **The prediction is still open.** The total trace at the grazing circle converges much more slowly than the energy. For the compatible curved drive about 2 % of the profile's scale remains on the equator at cap degree 64, decreasing slowly.
+- **Next:** a cap basis graded geometrically towards the rim (local, well conditioned), and a dual with separatrix-jump functions, aiming at a bracket below 1 %.
 
 Acceptance checks:
 
@@ -332,3 +333,28 @@ Next to the separatrix, the exact rate's FAC amplitude on the upper side behaves
   - cos^2 drive: U to 8e-10 and the sheet rate to 0.006 % (922.96 A/s against 923.02);
   - cap drive: U to 6e-7.
 - Primal energies rise monotonically in both cases.
+
+### B.4 Explicit electric lift for zero-mean incompatible drives (dipole)
+
+For a pure characteristic switch at fixed magnetic state, take a smooth gradient increment Phi whose theta-derivative on the grazing circle has zero azimuthal mean. Then:
+
+1. Choose a smooth periodic Psi with d_phi Psi = -d_theta Phi on the equator. The total trace E_t = -grad_S Phi + n × grad_S Psi is then grazing compatible.
+2. Recover E_r = -(sin theta/(2 cos theta)) E_theta from ideality. It is regular, because E_theta vanishes on the equator.
+3. Extend into the gap componentwise by a radial factor f(r) with f(R_I) = 0 and f(R_M) = 1. This stays ideal at every radius, because the dipole field direction does not depend on r.
+
+The result is an admissible dual field: E_t = 0 on R_I, the prescribed gradient part on R_M, and finite L2 and curl norms. Its energy, including the decaying exterior field, bounds the exact switch energy from above.
+
+Verification (`experiments/gap/explicit_lift.py`; Phi = V0 F(theta) cos(phi), V0 = 1 kV):
+
+- **Admissibility.** Ideality holds to 1e-16. The trace's gradient and rotational parts match grad Phi and n × grad Psi to finite-difference accuracy (1e-5). E_theta vanishes on the equator, and the field is single-valued at the poles.
+- **Closed form.** For the review's example, F = cos(theta) sin(theta) and Psi = V0 sin(theta) sin(phi), the hand-derived gap energy agrees with quadrature to 6e-12.
+
+Real-field switch energies in J/s²: upper bounds from the lift with an optimized radial profile, and from an optimized separable dual (degrees up to 24), against the stage A primal (tau cap basis, degree 64):
+
+| Drive F(theta) | Primal | Separable dual | Lift |
+|---|---|---|---|
+| cos sin (incompatible) | 1.444e6 | 2.135e6 | 2.437e6 |
+| cos (1+cos) sin (incompatible) | 1.828e6 | 2.528e6 | 2.932e6 |
+| cos^2 (1+cos) sin (compatible) | 6.334e5 | 6.434e5 | 7.834e5 |
+
+Every primal energy lies below every bound. The lift establishes an instantaneous admissible response, not a compatible steady state, for an individually incompatible gradient datum.

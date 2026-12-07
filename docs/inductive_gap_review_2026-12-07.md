@@ -114,4 +114,12 @@ Both energy parts were checked independently: the toroidal part against harmonic
 - **The upper load should use polynomials in tau on each branch, not in the label t.** The currents above are finite at grazing, and for them t-polynomials converge only as N^-3, while tau-polynomials with a rim condition converge spectrally. This refines, not reverses, the footprint choice.
 - **Grazing for m = 1, 2 is still open.** For compatible drives the total trace at the grazing circle falls only slowly with refinement. For zero-mean incompatible drives the energy keeps growing slowly. Prediction B.1 and admissibility level (a) are not confirmed at the reachable resolution. The next steps are a rim-graded cap basis and the dual. Neither result is yet evidence against the architecture, but this is where concrete evidence could arise.
 
+**Stage A, second round: explicit electric lift and a primal–dual bracket** (`experiments/gap/explicit_lift.py`). The lift proposed in review is admissible. It establishes finite instantaneous energy for smooth zero-mean incompatible m = 1 drives on a dipole, so admissibility level (a) holds for them.
+
+- With an optimized separable dual, every primal energy stays below every bound, so the comparison shows no conformity defect.
+- The compatible curved drive is bracketed to 1.6 %. The incompatible drives are still 30 % apart.
+- Singular cap functions raise the incompatible primal energy by about 40 % towards the bound. The primal approximation next to the rim is therefore the weak side, not the formulation.
+- The pointwise grazing trace converges much more slowly than the energy, as expected without a trace estimate.
+- Next: a geometrically graded cap basis and a dual with separatrix-jump functions.
+
 **Decision, 7 December 2026: the physics, the linkage IVP and the representation are frozen.** Reopen them only on concrete mathematical or numerical evidence. The work now moves to implementation and the verification sequence V1–V7, which asks whether the actual magnetic basis, energy matrix and boundary operators together reproduce the intended evolution.
