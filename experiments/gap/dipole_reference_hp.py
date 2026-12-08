@@ -23,7 +23,7 @@ independent, since alpha may jump between flux shells.
   the half-sheet, so the smallest Jacobi-scaled eigenvalue falls like
   tau_min^2. Each ladder row carries a roundoff probe.
 
-``study_m1`` also fits the convergence laws in ell = log(1/tau_min): the
+``study_m`` also fits the convergence laws in ell = log(1/tau_min): the
 energy U* - D/(ell + c0) and the total grazing trace C/(ell + c0), against a
 power law.
 
@@ -217,17 +217,30 @@ def shell_poloidal_source(basis, r, s, parts, l_max):
     return proj * pref[None, :]
 
 
-def radial_rule(tau_nodes, n_per):
+def radial_rule(tau_nodes, n_per, l_max=0, c_split=3.0):
     """Composite radial rule in sigma = sqrt(1 - r/R_M) on [0, SIG_I], broken at the tau nodes.
 
     A shell's cap integrands have complex singularities at sigma = +-i tau_k/sqrt(1 - tau_k^2),
     so the pieces follow the tau mesh. The innermost piece uses sigma = b z^2 (clustered at
-    R_M). Returns r, sigma, the weights W in d sigma, |dr/d sigma|, and the left-cumulative
-    matrix in sigma (from R_M downwards)."""
+    R_M). For the poloidal kernel r_<^l / r_>^(l+1), each piece is further split until
+    l_max (Delta r)/r <= c_split, so that rho^l varies by at most exp(c_split) across a
+    piece. Returns r, sigma, the weights W in d sigma, |dr/d sigma|, and the left- and
+    right-cumulative matrices in sigma (from R_M downwards, and from R_I upwards).
+
+    The right-cumulative matrix carries the inner integral of rho^l f over r' < r. Forming it
+    as the total minus the left-cumulative integral loses all precision for large l, because
+    the total is dominated by rho' near 1 while the wanted integral is of order rho^l."""
     br = [0.0] + sorted(t for t in tau_nodes if 0.0 < t < SIG_I * (1 - 1e-12)) + [SIG_I]
+    fine = [0.0]
+    for a, b in zip(br[:-1], br[1:]):
+        ra, rb = R_M * (1 - a**2), R_M * (1 - b**2)
+        n_sub = max(1, int(np.ceil(l_max * (ra - rb) / (c_split * rb))))
+        rs = np.linspace(ra, rb, n_sub + 1)[1:]
+        fine += list(np.sqrt(np.maximum(1 - rs / R_M, 0.0)))
+    fine[-1] = SIG_I
     rule = D.Rule(n_per)
     sig, W, Cs = [], [], []
-    for j, (a, b) in enumerate(zip(br[:-1], br[1:])):
+    for j, (a, b) in enumerate(zip(fine[:-1], fine[1:])):
         if j == 0:
             x, w, C = D.part(rule, lambda z: b * z**2, lambda z: 2 * b * z, 0.0, 1.0)
         else:
@@ -236,40 +249,51 @@ def radial_rule(tau_nodes, n_per):
         W.append(w)
         Cs.append(C)
     Wall = np.concatenate(W)
-    Cg = np.zeros((Wall.size, Wall.size))
+    N = Wall.size
+    Cg = np.zeros((N, N))  # int from sigma = 0 (R_M) to sigma_k
+    Cr = np.zeros((N, N))  # int from sigma_k to SIG_I (R_I), built without a global subtraction
     off = 0
-    for x, C in zip(sig, Cs):
+    for x, w, C in zip(sig, W, Cs):
         n = x.size
         Cg[off:off + n, :off] = Wall[None, :off]
         Cg[off:off + n, off:off + n] = C
+        Cr[off:off + n, off:off + n] = w[None, :] - C
+        Cr[off:off + n, off + n:] = Wall[None, off + n:]
         off += n
     sig = np.concatenate(sig)
-    return R_M * (1 - sig**2), sig, Wall, 2 * R_M * sig, Cg
+    return R_M * (1 - sig**2), sig, Wall, 2 * R_M * sig, Cg, Cr
 
 
-def assemble(basis, n_per=16, n_w=40, n_c=48, l_max=80):
+def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
     """Energy matrix H and the poloidal scalar on R_M of every basis function.
 
-    The quadrature follows the basis mesh: shells are split at the crossings of every tau
-    node, and the radial rule is broken at the same nodes. Coarser nested spaces are
-    obtained by restriction (``restriction``), so that every member of a ladder is
-    integrated with the same rule and the energies are exactly monotone."""
+    The quadrature follows ``quad_nodes`` (default: the basis mesh; it must contain it):
+    shells are split at the crossings of every node, and the radial rule is broken at the
+    same nodes and refined for the poloidal kernel up to l_max. The node counts per shell
+    part grow with l_max so that the projections onto degree l_max are resolved. Coarser
+    nested spaces are obtained by restriction (``restriction``), so that every member of a
+    ladder is integrated with the same rule and the energies are exactly monotone."""
     m, nb = basis.m, len(basis)
-    r, sig, W, drds, Cg = radial_rule(basis.tau_nodes, n_per)
+    nodes = basis.tau_nodes if quad_nodes is None else np.asarray(quad_nodes, dtype=float)
+    n_w = n_w or max(40, int(np.ceil(0.6 * l_max)) + 8)
+    n_c = n_c or max(48, int(np.ceil(0.3 * l_max)) + 16)
+    r, sig, W, drds, Cg, Cr = radial_rule(nodes, n_per, l_max if m >= 1 else 0)
     H = np.zeros((nb, nb), dtype=complex)
     fac = basis.fac
-    Q = []
+    ifac = np.flatnonzero(fac)
+    Q = []  # poloidal sources of the current functions only (zero for equivalent currents)
     for k in range(r.size):
-        parts = shell_parts(r[k], sig[k], basis.tau_nodes, n_w, n_c)
+        parts = shell_parts(r[k], sig[k], nodes, n_w, n_c)
         E = shell_toroidal(basis, r[k], sig[k], parts)
         H[np.ix_(fac, fac)] += MU0 * W[k] * drds[k] * r[k] ** 4 * E[np.ix_(fac, fac)]
         if m >= 1:
-            Q.append(shell_poloidal_source(basis, r[k], sig[k], parts, l_max))
+            Q.append(shell_poloidal_source(basis, r[k], sig[k], parts, l_max)[fac])
     P_RM = None
     if m >= 1:
         Q = np.array(Q)
         ell = np.arange(m, l_max + 1)
         qt = Q * (r**2 * drds)[:, None, None]
+        del Q
         rho, rho_I = r / R_M, R_I / R_M
         P_RM = np.zeros((nb, ell.size), dtype=complex)
         eq_index = {l: i for i, (kind, l) in enumerate(basis.items) if kind == "eq"}
@@ -277,17 +301,16 @@ def assemble(basis, n_per=16, n_w=40, n_c=48, l_max=80):
             c = l * (l + 1) * MU0 / (2 * l + 1)
             f = qt[:, :, il].T
             fl, fh = f * rho**l, f * rho ** (-l - 1.0)
-            inner_lo = (fl @ W)[:, None] - fl @ Cg.T
-            inner_hi = fh @ Cg.T
+            inner_lo = fl @ Cr.T  # r' < r
+            inner_hi = fh @ Cg.T  # r' > r
             Kl = (np.conj(f) * W) @ (rho ** (-l - 1.0) * inner_lo + rho**l * inner_hi).T
-            H += c / R_M * 0.5 * (Kl + Kl.conj().T)
-            P_RM[:, il] = MU0 / (2 * l + 1) / R_M * (fl @ W)
+            H[np.ix_(ifac, ifac)] += c / R_M * 0.5 * (Kl + Kl.conj().T)
+            P_RM[ifac, il] = MU0 / (2 * l + 1) / R_M * (fl @ W)
             if l in eq_index:
                 j = eq_index[l]
                 col = c / R_M * R_I**2 * rho_I**l * ((np.conj(f) * rho ** (-l - 1.0)) @ W)
-                col[j] = 0.0
-                H[:, j] += col
-                H[j, :] += np.conj(col)
+                H[ifac, j] += col
+                H[j, ifac] += np.conj(col)
                 H[j, j] += c * R_I**3
                 P_RM[j, il] = MU0 / (2 * l + 1) / R_M * R_I**2 * rho_I**l
     return H, P_RM
@@ -393,16 +416,36 @@ RATIO = 0.35
 TRACE_X = np.array([-0.3, -0.2, -0.1, -0.05, -0.02, 0.0, 0.02, 0.05, 0.1, 0.2, 0.3])
 
 
-def drives_m1():
-    """m = 1 drives of explicit_lift.py: Phi = V0 F(theta) cos(phi), as (dPhi(x), dPhi/dtheta(x))."""
-    from experiments.gap.explicit_lift import DRIVES, _dF
+# Drives Phi = V0 F(theta) cos(m phi). For m = 1 they are those of explicit_lift.py; for
+# m = 2 the same polynomials in cos(theta) times sin^2(theta). "symmetric" and "asymmetric"
+# have dF/dtheta = -1 on the equator (zero-mean incompatible); "compatible_curved" has
+# dF/dtheta = 0 there and is curved.
+DRIVES_BY_M = {
+    1: {"symmetric": lambda th: np.cos(th) * np.sin(th),
+        "asymmetric": lambda th: np.cos(th) * (1 + np.cos(th)) * np.sin(th),
+        "compatible_curved": lambda th: np.cos(th) ** 2 * (1 + np.cos(th)) * np.sin(th)},
+    2: {"symmetric": lambda th: np.cos(th) * np.sin(th) ** 2,
+        "asymmetric": lambda th: np.cos(th) * (1 + np.cos(th)) * np.sin(th) ** 2,
+        "compatible_curved": lambda th: np.cos(th) ** 2 * (1 + np.cos(th)) * np.sin(th) ** 2},
+}
 
+
+def dF_dtheta(m, name, th, h=1e-6):
+    F = DRIVES_BY_M[m][name]
+    return (F(th + h) - F(th - h)) / (2 * h)
+
+
+def drives(m):
+    """{name: (dPhi(x), dPhi/dtheta(x))} for the drives of order m (complex amplitude, real)."""
     out = {}
-    for name in ("symmetric", "asymmetric", "compatible_curved"):
-        F = DRIVES[name]
+    for name, F in DRIVES_BY_M[m].items():
         out[name] = (lambda x, F=F: V0 * F(np.arccos(np.clip(x, -1, 1))),
-                     lambda x, name=name: V0 * _dF(name, np.arccos(np.clip(x, -1, 1))))
+                     lambda x, name=name: V0 * dF_dtheta(m, name, np.arccos(np.clip(x, -1, 1))))
     return out
+
+
+def drives_m1():
+    return drives(1)
 
 
 def ell_of(K, ratio=RATIO):
@@ -499,30 +542,68 @@ def study_m0():
     return {"rows": rows, "U_ref": ref, "sheet_rate_ref_A_per_s": float(sheet_ref), "cap_outer_degree": bulk}
 
 
-def study_m1(K_max=12, p_max=6, fit_K=(3, 10)):
-    """m = 1 ladders for the three drives, with fits of the convergence laws."""
-    drives = drives_m1()
-    rows = ladder(1, drives, K_max=K_max, p_max=p_max, ps=(4, p_max), trace_x=TRACE_X)
+def study_m(m, K_max=12, p_max=6, fit_K=(3, 10), l_max=160):
+    """Ladders of order m for the three drives, with fits of the convergence laws.
+
+    The fits use K = 3..10. At K = 11-12 the smallest scaled eigenvalue (1e-12 to 1e-13)
+    makes the incompatible energies sensitive at the 5e-4 level to quadrature-level changes
+    of H; ``truncation_study`` shows it."""
+    drv = drives(m)
+    rows = ladder(m, drv, K_max=K_max, p_max=p_max, ps=(4, p_max), trace_x=TRACE_X, l_max=l_max,
+                  sheet_options=(True, False) if m == 1 else (True,))
     fits = {}
     i0 = int(np.flatnonzero(TRACE_X == 0.0)[0])
-    for name in drives:
+    for name in drv:
         for p in (4, p_max):
             sel = [r for r in rows if r["drive"] == name and r["sheets"] and r["p"] == p
                    and fit_K[0] <= r["K"] <= fit_K[1]]
             ell = np.array([r["ell"] for r in sel])
             fits[f"{name}/p={p}"] = fit_laws(ell, np.array([r["U_real"] for r in sel]),
                                              np.array([r["total_trace"][i0] for r in sel]))
-    # Quadrature control: the K = 8, p = 8 space with the default and a finer rule.
-    quad = {}
-    for label, q in (("default", {}), ("fine", dict(n_per=28, n_w=64, n_c=64))):
-        b = HPBasis(1, 6, geometric_nodes(8), 8, l_eq=80)
+    return {"rows": rows, "fits": fits, "trace_x": TRACE_X.tolist(), "l_max": l_max}
+
+
+def quadrature_check(m=1):
+    """The K = 8, p = 8 space with the default and a finer rule (l_max = 80)."""
+    drv = drives(m)
+    out = {}
+    for label, q in (("default", {}), ("fine", dict(n_per=28, n_w=96, n_c=72))):
+        b = HPBasis(m, 6, geometric_nodes(8), 8, l_eq=80)
         H, _ = assemble(b, **q)
-        quad[label] = {name: float(solve(H, drive(b, f))["U"] / 2) for name, (f, _) in drives.items()}
-    return {"rows": rows, "fits": fits, "quadrature": quad, "trace_x": TRACE_X.tolist()}
+        out[label] = {name: float(solve(H, drive(b, f))["U"] / 2) for name, (f, _) in drv.items()}
+    return out
+
+
+def truncation_study(m=1, Ks=(4, 8, 10, 12), l_maxs=(80, 120, 160, 200)):
+    """Energies and grazing traces against the harmonic truncation l_max (equivalent currents
+    and poloidal energy both to l_max), on the K = 12, p = 6 space and its restrictions."""
+    drv = drives(m)
+    out = {}
+    for lm in l_maxs:
+        fine = HPBasis(m, 6, geometric_nodes(12), 6, l_eq=lm)
+        H, P_RM = assemble(fine, l_max=lm)
+        s_f = {name: drive(fine, f) for name, (f, _) in drv.items()}
+        rows = []
+        for K in Ks:
+            c = HPBasis(m, 6, geometric_nodes(K), 6, l_eq=lm)
+            T = restriction(fine, c)
+            Hc = T.T @ H @ T
+            for name, (_, dF) in drv.items():
+                res = solve(Hc, T.T @ s_f[name])
+                _, dpsi = observer(T @ res["rate"], P_RM, m, np.array([0.0]))
+                rows.append({"K": K, "drive": name, "U_real": float(res["U"] / 2),
+                             "t0": float(dF(np.array([0.0]))[0] + dpsi.real[0])})
+        out[str(lm)] = rows
+        del H, P_RM
+    return out
 
 
 def main():
-    out = {"m0": study_m0(), "m1": study_m1()}
+    out = {"m0": study_m0()}
+    for m in (1, 2):
+        out[f"m{m}"] = study_m(m)
+    out["m1"]["quadrature"] = quadrature_check(1)
+    out["m1"]["truncation"] = truncation_study(1)
     path = Path("experiments/gap/results/dipole_reference_hp_2026-12-07.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=1))
@@ -532,13 +613,16 @@ def main():
                   f"sheet={r.get('sheet_rate', 0.0):8.2f} min_eig={r['min_eig']:.1e}")
     print("m=0 cap, outer degree:", out["m0"]["cap_outer_degree"])
     i0 = int(np.flatnonzero(TRACE_X == 0.0)[0])
-    for r in out["m1"]["rows"]:
-        if r["sheets"] and r["p"] == 6:
-            print(f"m=1 {r['drive']:17s} K={r['K']:2d} U={r['U_real']:.6e} trace0={r['total_trace'][i0]:8.2f} "
-                  f"min_eig={r['min_eig']:.1e} probe={r['roundoff_probe']:.1e}")
-    for k, f in out["m1"]["fits"].items():
-        print(k, json.dumps(f))
+    for m in (1, 2):
+        for r in out[f"m{m}"]["rows"]:
+            if r["sheets"] and r["p"] == 6:
+                print(f"m={m} {r['drive']:17s} K={r['K']:2d} U={r['U_real']:.6e} "
+                      f"trace0={r['total_trace'][i0]:8.2f} min_eig={r['min_eig']:.1e} probe={r['roundoff_probe']:.1e}")
+        for k, f in out[f"m{m}"]["fits"].items():
+            print(f"m={m}", k, json.dumps(f))
     print("quadrature", out["m1"]["quadrature"])
+    for lm, rows in out["m1"]["truncation"].items():
+        print("l_max", lm, [(r["K"], r["drive"][:4], round(r["U_real"], 1), round(r["t0"], 3)) for r in rows])
 
 
 if __name__ == "__main__":

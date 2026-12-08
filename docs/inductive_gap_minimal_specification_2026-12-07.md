@@ -167,12 +167,13 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
 
 **Prediction to test.** For compatible data and regular states, the continuum weak rate satisfies the total-trace condition without imposing it (Appendix B.1). The grazing observer should therefore converge to zero under refinement. A persistent residual signals an assembly error, a nonconforming space or a closure defect.
 
-*Status (dipole reference, m = 1; `experiments/gap/dipole_reference_hp.py`, `experiments/gap/electric_dual.py`, `experiments/gap/explicit_lift.py`; Appendix B.5):*
+*Status (dipole reference, m = 1, 2; `experiments/gap/dipole_reference_hp.py`, `electric_dual.py`, `grazing_observer_bound.py`; Appendix B.5–B.6). Certified means: conforming primal and dual spaces, with every numerical control (quadrature, harmonic truncation, roundoff) at least ten times below the quoted figure.*
 
-- **Level (a) holds for smooth zero-mean incompatible m = 1 drives on a dipole.** The explicit lift (Appendix B.4) and the sharper dual of B.5 bound the exact switch energy above, whatever the magnetic discretization.
-- **Compatible curved drive: bracketed to 0.12 %,** so the guaranteed rate-norm error is at most 3.4 %.
-- **Incompatible drives: the dual is sharp, the magnetic primal is slow.** The guaranteed brackets are 22–27 %. The primal energy approaches the dual bound only like 1/(log(1/tau_min) + c0), with c0 ≈ 10.5.
-- **The prediction holds in the limit.** Extrapolated, the primal's total trace vanishes at the grazing circle and matches the dual's ideal trace over finite neighbourhoods of it. At any finite resolution a nearly uniform offset remains, decaying at the same logarithmic rate.
+- **Level (a) holds for smooth zero-mean incompatible m = 1, 2 drives on a dipole.** The explicit lift (Appendix B.4) and the duals of B.5 bound the exact switch energy above, whatever the magnetic discretization.
+- **Compatible curved drives: certified energy brackets of 0.079 % (m = 1) and 0.050 % (m = 2).** The guaranteed rate-norm errors are at most 2.8 % and 2.2 %.
+- **Incompatible drives: certified brackets of 18–31 %.** The duals appear sharp. The tested magnetic primal spaces converge slowly: energy and grazing trace both follow 1/(log(1/tau_min) + c0), and this is an observed law for these spaces, not a theorem.
+- **The slow convergence is carried by one mode.** Its amplitude is a linear functional C(f) of the drive, and the energy deficit is 0.235 C(f)^2/(log(1/tau_min) + c0) for every drive and mixture tested. The mixture with C = 0 converges to 2e-9 at the third mesh level.
+- **Grazing observer.** For a fixed azimuthal order the observer is bounded in the all-space energy norm (B.6). The exact total trace at the grazing circle is certified to lie in [-17.9, 28.4] V (m = 1) and [-10.7, 18.1] V (m = 2) for the 1 kV compatible drives. For the incompatible drives the certified intervals (about ±800 V) carry no information. Extrapolation, reported separately, puts the trace within a few volts of zero for every drive, as prediction B.1 and level (a) require.
 - **A growth test cannot decide finiteness.** Over any practical range the magnetic energy creeps up almost linearly in log(1/h), even when it is bounded. Decide with the dual bound.
 
 Acceptance checks:
@@ -359,14 +360,20 @@ Real-field switch energies in J/s²: upper bounds from the lift with an optimize
 
 Every primal energy lies below every bound. The lift establishes an instantaneous admissible response, not a compatible steady state, for an individually incompatible gradient datum. B.5 sharpens both columns.
 
-### B.5 Graded primal, jump-capable dual and the logarithmic law (dipole, m = 1)
+### B.5 Graded primal, jump-capable dual and the logarithmic law (dipole, m = 1, 2)
 
-`experiments/gap/dipole_reference_hp.py` and `experiments/gap/electric_dual.py`; results in `experiments/gap/results/dipole_reference_hp_2026-12-07.json` and `electric_dual_2026-12-07.json`. Same drives and units as B.4.
+`experiments/gap/dipole_reference_hp.py`, `electric_dual.py` and `grazing_observer_bound.py`. Results are in `experiments/gap/results/dipole_reference_hp_2026-12-07.json`, `electric_dual_2026-12-07.json` and `grazing_observer_bound_2026-12-08.json`. The m = 1 drives are those of B.4. The m = 2 drives are the same polynomials in cos(theta) times sin^2(theta).
 
 **Primal.** Same model and operators as stage A, with one change: the cap amplitudes. On each cap the current per unit tau is a polynomial of degree p on every interval of the geometric mesh 0 < 0.35^(K-1) < ... < 0.35 < 1, so the innermost interval carries the 1/tau family of B.3.
 
-- *Nested, one rule.* Every coarser space is obtained by exact restriction from the finest (K = 12, p = 6). All spaces are therefore integrated by the same rule, and the energies rise exactly monotonically. Shells are split at every mesh crossing, and the radial rule is broken at the same crossing cosines. A finer rule changes U by 3e-7.
-- *Conditioning.* The smallest Jacobi-scaled eigenvalue falls like tau_min^2, because thin bands next to the separatrix carry almost the half-sheet's field. A roundoff probe (relative perturbation 1e-15 of the scaled matrix) changes U by at most 2e-6 up to K = 10 and by 1.5e-4 at K = 12. Both are below the increments per level, which are at least 1 %.
+- *Nested, one rule.* Every coarser space is obtained by exact restriction from the finest (K = 12, p = 6). All spaces are therefore integrated by the same rule, and the energies rise exactly monotonically. Shells are split at every mesh crossing. The radial rule is broken at the same crossing cosines and further split so that rho^l varies by at most e^3 across a piece for l <= l_max.
+- *Quadrature.* A finer rule changes U by 2e-7.
+- *Harmonic truncation* (equivalent currents and poloidal energy to l_max). Checking it found one defect and one limit:
+  - *Defect, fixed.* The inner radial integral of rho^l f over r' < r had been formed as the total minus a cumulative integral. That loses all precision for large l and made the energy matrix indefinite for l_max >= 120. At l_max = 80 it had changed the energies by at most 5e-7.
+  - *Limit.* At K = 12 the incompatible energies move by up to 5e-4 between l_max = 80, 120, 160 and 200, and not monotonically. This is the conditioning limit below, not truncation.
+  
+  At K <= 10, U changes between l_max = 160 and 200 by at most 2e-6 (incompatible) and 1e-8 (compatible), and the grazing trace by at most 0.01 V. From l_max = 120 to 160 the largest change is 2e-5.
+- *Conditioning.* The smallest Jacobi-scaled eigenvalue falls like tau_min^2, because thin bands next to the separatrix carry almost the half-sheet's field. These near-null directions are the separatrix structure itself: dropping them removes 3 % of the incompatible energy. At K = 11–12 their energies are not resolved to better than 5e-4 of U. Certified values therefore use K = 10, where roundoff probes give at most 3e-6.
 - *V3 (m = 0).* cos^2 drive to 8e-10, sheet rate 923.02 A/s. Without the half-sheets the graded caps recover the sheet as a limit: 8e-5 at one level, 9e-10 at eight. Cap drive to 8e-10 once the outer interval has degree 28.
 
 **Dual.** On a dipole every ideal field is
@@ -381,36 +388,91 @@ because grad L and grad phi span the plane normal to B0. The form has no paralle
 
 This was checked against finite differences to 1e-9.
 
-- *H(curl) conformity.* E is in H(curl) when A is continuous along field lines and B is continuous in the meridional plane. A may jump across any surface L = const, in particular across the separatrix. The jump of E is then normal to the separatrix, tangential E stays continuous, and curl E has no sheet. B must not jump.
-- *Dual space.* The separable family of B.4 (degrees up to 24), which carries all boundary data, plus jump functions h grad L. Here h vanishes on R_I and R_M. It is a Legendre polynomial in the label on geometric meshes, independent on each cap and in the closed region, times a polynomial along the line. These functions change no trace, so every combination is admissible. The label form is used for verification only, as in Section 5.
-- *Behaviour.* The bounds fall monotonically under every enrichment. The electric L2 norm changes by less than 3 % across all spaces (3.49e6, 4.02e6 and 2.50e6 V m^(1/2) for the three drives at the largest), so the enrichment is genuine and does not exploit near-null directions. The jump functions lower the compatible bound from 6.431e5 to 6.343e5. Refining the label mesh beyond two elements per region changes the bounds by less than 1e-6: the dual needs the jump, not grading towards the separatrix. A finer rule changes the bounds by 2e-6.
+- *H(curl) conformity.* E is in H(curl) when A is continuous along field lines and B is continuous in the meridional plane. A may jump across any surface L = const, in particular across the separatrix. The jump of E is then normal to the separatrix, tangential E stays continuous, and curl E has no sheet. B must not jump, but it may kink.
+- *Dual space.* Three families:
+  - The separable family of B.4 (degrees up to 24, radial degree 16), which carries all boundary data.
+  - Jump functions h grad L, with h zero on R_I and R_M. h is a Legendre polynomial in the label, on geometric meshes, independent on each cap and in the closed region, times a polynomial along the line. On the caps h ~ sin^4 at the pole. An earlier sin^3 factor gave the outermost cap functions a logarithmically divergent energy at the pole that the quadrature had hidden; at the quoted digits it changed no bound.
+  - Bubbles b grad phi, with b zero on R_I, R_M and the separatrix: polynomials in tau^2 (caps) or kappa^2 = 1 - L/R_M (closed region) times a polynomial along the line. Being zero on the separatrix, they are continuous across it and let b kink there.
+  
+  None of these functions changes a trace, so every combination is admissible. The label form is used for verification only, as in Section 5.
+- *Behaviour.* The bounds fall monotonically under every enrichment, and the electric L2 norm changes by less than 3 %, so the enrichment does not exploit near-null directions.
+  - For the compatible drives the jump functions lower the m = 1 bound from 6.4337e5 to 6.3428e5, and the bubbles lower it further to 6.33955e5. Label refinement beyond two elements per region changes the bounds by less than 1e-6: the dual needs the jump and the kink, not grading towards the separatrix.
+  - Quadrature needs 14 nodes per piece for the degree-24 separable family. At 10 nodes its energy was 7e-5 low, so the bounds of the previous revision of this appendix were up to 2e-4 low. With 14 or more nodes the bounds change by less than 1e-9.
 
-**Brackets** (J s^-2; primal K = 12, p = 6; dual at degree 24 with jumps):
+**Certified brackets** (real-field J s^-2; primal at K = 10, p = 6, l_max = 160; best dual):
 
-| Drive F(theta) | Primal | Dual | (U_D - U_P)/U_P | Rate-norm bound sqrt((U_D - U_P)/U_P) |
-|---|---|---|---|---|
-| cos^2 (1+cos) sin (compatible) | 6.3350e5 | 6.3425e5 | 0.12 % | 3.4 % |
-| cos sin (incompatible) | 1.6790e6 | 2.1345e6 | 27 % | 52 % |
-| cos (1+cos) sin (incompatible) | 2.0627e6 | 2.5186e6 | 22 % | 47 % |
+| m | Drive | Primal | Dual | (U_D - U_P)/U_P | Rate-norm bound |
+|---|---|---|---|---|---|
+| 1 | compatible, curved | 6.33453e5 | 6.33955e5 | 0.079 % | 2.8 % |
+| 1 | incompatible, symmetric | 1.63046e6 | 2.13495e6 | 31 % | 56 % |
+| 1 | incompatible, asymmetric | 2.01423e6 | 2.51872e6 | 25 % | 50 % |
+| 2 | compatible, curved | 4.65963e5 | 4.66194e5 | 0.050 % | 2.2 % |
+| 2 | incompatible, symmetric | 1.51779e6 | 1.84625e6 | 22 % | 47 % |
+| 2 | incompatible, asymmetric | 1.82474e6 | 2.15320e6 | 18 % | 42 % |
 
-**Logarithmic law.** With ell = log(1/tau_min), the primal energy and the total trace at the grazing circle obey
+The K = 12 primal energies are higher (6.33500e5 for m = 1, compatible) but conditioning-limited for the incompatible drives, so they are not used.
 
-    U_P(ell) = U* - D/(ell + c0),    t0(ell) = C/(ell + c0),    c0 ≈ 10.5,
+**Observed law** (extrapolation; not certified). With ell = log(1/tau_min), over K = 3–10, the primal energy and the total trace at the grazing circle follow
 
-for all three drives and at degrees 4 and 6. The fits over K = 3–10 have residuals of 1e-4 of U and 0.12 V in t0. A power law fits six times worse.
+    U_P(ell) = U* - D/(ell + c0),    t0(ell) = C/(ell + c0),
 
-- D/C^2 = 0.235 J s^-2 V^-2 for every drive. Hence U* - U_P ≈ 0.235 (ell + c0) t0^2: the primal's own trace residual estimates its energy deficit.
-- Free fits give U* = 6.3396e5 for the compatible drive, inside the bracket. For the incompatible drives they give 2.140e6 and 2.524e6, 0.2 % above the dual bounds. A fit with U* held at the dual bound (plus a second-order term) is as good: residual 74 against 98 J s^-2. The dual bounds are therefore sharp within the fit.
-- A guaranteed 1 % bracket from this primal would need ell + c0 >= 100 D/U*, i.e. ell ≈ 400–470 (tau_min below 1e-170). It is out of reach for any polynomial magnetic basis.
-- Interpretation: the magnetic space supplies the rotational trace at grazing only through current concentrated at the separatrix, and each e-fold of separatrix resolution adds a fixed amount of it. The electric dual imposes the trace directly. This is a reading of the numbers, not a proof.
+with c0 = 10.55 and 10.39 (m = 1, energy and trace) and 8.75 and 8.62 (m = 2). The residuals are 1e-4 of U and 0.14 V. A power law fits six to seven times worse.
 
-**Trace near grazing** (kept separate from the energy; t = d_theta Phi + d_phi Psi_M / sin theta at phi = 0, on 1 kV drives):
+- *Extrapolated energies.* For the compatible drives the fits give U* within 1e-5 of the dual bound. For the incompatible drives they give U* 0.2 % above the bound for m = 1 (impossible, so the law overshoots at that level) and 0.03 % below it for m = 2.
+- *Reach of these spaces.* Extrapolating the law, a guaranteed 1 % bracket for the incompatible drives would need ell + c0 >= 100 D/U*, i.e. ell ≈ 270–470 with these spaces. This is an extrapolation for this family of spaces, not a statement about every polynomial magnetic representation.
 
-- *Pointwise observer.* At K = 12, t0 = -299.6 V for the incompatible drives and 9.45 V for the compatible one, following C/(ell + c0) with C = -6580 V and 207 V. Extrapolated per point: +3.1 V and -0.10 V. The dual's trace vanishes there by construction.
-- *Neighbourhoods |x| <= 0.05, 0.1, 0.3.* At K = 12, the rms difference from the dual's ideal trace is 299, 298 and 288 V (incompatible) and 9.4, 9.4 and 9.1 V (compatible). It is a nearly uniform offset, not a boundary layer. After per-point extrapolation it falls to 2.4, 1.9 and 1.8 V, and to 0.08, 0.06 and 0.06 V.
+**One slow mode.** Energy deficits are quadratic in the drive and trace residuals linear, so a fixed relation must read D = kappa C^2.
+
+- It holds with kappa = 0.2352 J s^-2 V^-2 (m = 1) and 0.2348 (m = 2) for every drive. It also holds for every mixture compatible + lambda × symmetric tested (lambda = -1, -0.1, 0, 0.1, 1), to five digits.
+- For lambda = 0.0315, where C = 0, D falls to 3e-5 of the compatible drive's value, and U changes by 2e-9 between K = 3 and K = 10.
+- So the logarithmic convergence lives in a single mode of the magnetic space, excited in proportion to C(f). Scaling the amplitude changes nothing, since D/C^2 is scale-free.
+- An enrichment carrying this one mode would remove the law for all drives. Its shape is not known in closed form, and it is not needed for production (Section 5, level (b)).
+
+**Trace near grazing** (t = d_theta Phi + d_phi Psi_M / sin theta at phi = 0, on 1 kV drives). The certified bounds are in B.6.
+
+- *Pointwise observer.* At K = 10, t0 = -331.5 V (m = 1) and -278.9 V (m = 2) for the incompatible drives, and 10.45 V and 7.37 V for the compatible ones. The dual's trace vanishes there by construction.
+- *Neighbourhoods |x| <= 0.05, 0.1, 0.3.* The primal residual is a nearly uniform offset, not a boundary layer: at K = 10 its rms difference from the dual's ideal trace is 319–331 V and 251–279 V (incompatible), and 10.1–10.5 V and 6.6–7.4 V (compatible).
+- *Extrapolated.* Per-point extrapolation reduces the difference to 6.5–7.2 V and 3.3–5.1 V (incompatible) and 0.21–0.23 V and 0.10–0.14 V (compatible). At the grazing circle it gives -5.7 V and -0.3 V (incompatible) and +0.18 V and +0.01 V (compatible). These figures move by several volts when the data change slightly (l_max = 80 instead of 160 gave +3.1 V for m = 1), so they are indicative.
 
 **Consequences.**
 
-1. Prediction B.1 holds in the limit for the compatible drive, and level (a) for the zero-mean incompatible drives.
+1. Prediction B.1 holds for the compatible drives within the certified intervals of B.6 and, by extrapolation, to a fraction of a volt. Level (a) holds for the zero-mean incompatible drives.
 2. At the grazing circle the dual is the sharp reference. A magnetic energy that creeps up almost linearly in log(1/h) is not evidence of infinite energy; the dual bound decides.
-3. In production, a magnetic discretization resolves the instantaneous response to incompatible data poorly near grazing: tens of per cent in energy at practical separatrix resolution. For compatible data the deficit is about 1000 times smaller (D = 1.0e4 against 1.0e7 J s^-2 here). This adds an accuracy reason to data rule 4 of `docs/source/upper_boundary.rst`.
+3. In production, a magnetic discretization of these kinds resolves the instantaneous response to incompatible data poorly near grazing: tens of per cent in energy at practical separatrix resolution. For compatible data the deficit is about 1000 times smaller (D = 1.0e4 against 1.0e7 J s^-2, m = 1). This adds an accuracy reason to data rule 4 of `docs/source/upper_boundary.rst`.
+
+### B.6 Mode-wise bound on the grazing observer (dipole)
+
+For a fixed azimuthal order m, write the radial magnetic rate on R_M as q = sum_l q_l Y_lm, with orthonormal complex harmonics. The grazing observer is
+
+    G q = d_phi (-Delta_S)^(-1) q |_(theta = pi/2) = i m R_M^2 sum_l q_l Y_lm(pi/2, phi) / (l (l+1)),
+
+the rotational part of the total trace. The decaying continuation contributes ||r||^2_H,ext = (R_M^3/mu0) sum_l |q_l|^2/(l+1) to the squared all-space norm. Cauchy–Schwarz gives
+
+    |G q| <= C_m ||r||_H,ext <= C_m ||r||_H,    C_m^2 = mu0 R_M m^2 sum_l |Y_lm(pi/2, phi)|^2 / (l^2 (l+1)).
+
+This derivation is from the review of 8 December 2026 and was checked here.
+
+- *The constant.* C_m is the norm of the Riesz representer g of G: zero below R_M and a decaying potential field above it. Only l - m even contributes, and |Y_lm(pi/2)|^2 tends to 1/pi^2, so the series converges like sum l^-3.
+- *Values.* C_1 = 0.8764 and C_2 = 0.8415 V s J^-1/2, for complex amplitudes of exp(i m phi). C_m decreases slowly towards about 0.80 (C_8 = 0.7987); the addition-theorem bound grows like sqrt(m). Because C_m does not decay, the mode-wise bound does not sum to a bound for general three-dimensional fields, consistent with the earlier caution.
+- *Normalization.* A complex amplitude carries twice the energy of its real field Re(v exp(i m phi)), and the real observer at phi = 0 is Re(G v). With real-field energies, as used throughout, the constant is C_real = sqrt(2) C_m: 1.2394 (m = 1) and 1.1901 (m = 2).
+
+**Certified observer bounds.** Let r_h be the Galerkin primal, d an admissible dual and dU = U_D - U_P (real-field energies).
+
+- *The review's bound:* |t* - t_h| <= C_real sqrt(2 dU), and the same for t* - t_d, because ||r - r_h|| and ||r - d|| are both at most ||d - r_h|| = sqrt(2 dU).
+- *Sharpened.* With g_h the projection of g onto the primal space (one extra Galerkin solve, with the observer as the load):
+  - |G(r - r_h)| <= delta_h ||r - r_h||, with delta_h = ||g - g_h||, by Galerkin orthogonality;
+  - |G(r - d)| <= delta_h ||r - d||, because r - d is orthogonal to the closure of the primal space.
+  
+  The hypercircle identity ||r - r_h||^2 + ||r - d||^2 = 2 dU then gives (t* - t_h)^2 + (t* - t_d)^2 <= 2 delta^2 dU. This is an interval about the midpoint of half-width sqrt(delta^2 dU - (t_h - t_d)^2/4), and it requires the check |t_h - t_d| <= 2 delta sqrt(dU).
+- *The sharpening is modest.* delta_h/C_real is 0.86 (m = 1) and 0.82 (m = 2) at K = 10, and it decreases only slowly with K. The representer's source is a sheet on R_M, and by the normal-trace theorem a field with vanishing gap energy cannot carry a nonzero normal trace there. So g keeps a finite distance from the closure of the magnetic space.
+
+**Results** (K = 10, best dual, 1 kV drives; t* is the exact total trace at the grazing circle):
+
+| m | Drive | t_h | t_d | Review's bound, t* in | Sharpened, t* in |
+|---|---|---|---|---|---|
+| 1 | compatible | 10.45 V | 0 | [-22.0, 32.5] V | [-17.9, 28.4] V |
+| 2 | compatible | 7.37 V | 0 | [-14.0, 21.4] V | [-10.7, 18.1] V |
+| 1 | incompatible | -331.5 V | 0 | [-1030, 699] V | [-900, 568] V |
+| 2 | incompatible | -278.9 V | 0 | [-807, 528] V | [-683, 404] V |
+
+The consistency check holds in every case. For the compatible drives the exact grazing residual is certified to within 2–3 % of the drive amplitude. Tighter certification needs a tighter energy bracket, because the bound scales with sqrt(dU). It does not establish compatibility while the gap is open, and it applies to one azimuthal order at a time.

@@ -419,10 +419,14 @@ field-line coordinate system.
     :math:`H(\mathrm{curl})` exactly when :math:`e_1` is continuous along
     field lines and :math:`e_2` is continuous in the meridional plane. The
     dipole verification dual (``experiments/gap/electric_dual.py``) uses it
-    for its jump functions :math:`h\nabla q_1`, with :math:`h=0` on both
-    spheres and independent on the two sides of the separatrix. They change
-    no trace. This is a verification device, not the production
-    representation.
+    for two families that change no trace:
+
+    * jump functions :math:`h\nabla q_1`, with :math:`h=0` on both spheres
+      and independent on the two sides of the separatrix;
+    * bubbles :math:`b\nabla q_2`, with :math:`b=0` on both spheres and on
+      the separatrix, so that :math:`e_2` stays continuous but may kink.
+
+    This is a verification device, not the production representation.
 * **Grazing circle.** On :math:`R_M`, ideality gives
   :math:`\mathbf t\cdot\mathbf E_t=-cE_r`, for the total trace (gradient
   and rotational parts together).
@@ -449,10 +453,19 @@ field-line coordinate system.
     Decide finiteness with the dual bound.
   * For compatible data the weak primal rate should satisfy the condition
     by itself (minimal specification, Appendix B.1). The grazing observer
-    tests this; it is never imposed. On the dipole reference it holds in
-    the limit, but the primal's residual trace decays at the same
-    logarithmic rate as its energy deficit (minimal specification,
-    Appendix B.5).
+    tests this; it is never imposed. On the dipole reference the tested
+    primal spaces satisfy it only in the limit: the residual trace decays
+    at the same logarithmic rate as the energy deficit (minimal
+    specification, Appendix B.5).
+  * **Mode-wise observer bound.** For one azimuthal order the observer
+    :math:`G q=\partial_\varphi(-\Delta_S)^{-1}q` at the grazing circle is
+    bounded in the all-space energy norm. The decaying continuation alone
+    gives :math:`|Gq|\le C_m\|\mathbf r\|_H`, with
+    :math:`C_m^2=\mu_0R_Mm^2\sum_\ell|Y_{\ell m}(\pi/2)|^2/(\ell^2(\ell+1))`.
+    With the hypercircle this certifies the exact grazing residual from any
+    primal–dual pair (minimal specification, Appendix B.6). :math:`C_m`
+    does not decay with :math:`m`, so there is no such bound for general
+    three-dimensional fields.
 * For a dipole, the switch test separates into azimuthal modes in both
   primal and dual: one two-dimensional problem in :math:`(r,\theta)` per
   :math:`m`.

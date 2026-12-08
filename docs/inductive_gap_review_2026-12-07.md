@@ -61,10 +61,14 @@ The decisive tests, the operator-level observer and the m = 1, 2 primal–dual r
 - **V1 Unit checks.** Observer tests at 1e-12 (passed). Gauss round trip for single internal and external harmonics. Poynting identity by independent surface quadrature at 1e-10 relative for smooth fields. F weight by independent quadrature.
 - **V2 Local controls.** Appendix A passed (A.5). The production label-space load reproduces the A.5 numbers.
 - **V3 Exact references.** Axisymmetric dipole switch, cap and cos^2 drives. Primal energies rise monotonically to U within 0.1 %, and the sheet rate is within 1 %.
-- **V4 Non-axisymmetric switch and external jumps** (dipole, m = 1, 2). Over at least three nested levels:
-  - the primal–dual gap shrinks geometrically to at most 0.1 % of the rate energy;
-  - the total-trace observer tends to zero at least as fast as the energy error;
-  - the dual's electric L2 norm stays bounded.
+- **V4 Non-axisymmetric switch and external jumps** (dipole, m = 1, 2; revised and approved 8 December, see the end of this review):
+  - a certified energy bracket of at most 0.2 % for compatible analytical drives, with the rate-norm bound;
+  - finite dual bounds and reported gaps for incompatible stress tests;
+  - nested primal and dual convergence, with no prescribed law;
+  - mode-wise certified grazing-observer bounds and near-grazing trace comparisons;
+  - bounded electric L2 norms and H(curl)-conforming duals;
+  - external jumps verified independently, including the integrated impulse;
+  - separate controls for quadrature, conditioning and harmonic truncation, and extrapolation reported apart from certified figures.
 - **V5 Loops.** Ribbon voltages lie within their computed bounds; represented loops are zero to 1e-10 relative.
 - **V6 Trajectories.** Time-step convergence; energy identity at 1e-8 relative per step; the jump identity for Delta U.
 - **V7 IGRF.** V4–V6 repeated with the oblique grazing curve, under the acceptance contract of `docs/source/inductive_gap_model.rst`.
@@ -132,9 +136,52 @@ Both energy parts were checked independently: the toroidal part against harmonic
 - **Trace.** The primal's residual is a nearly uniform offset near grazing, not a boundary layer. Extrapolated point by point, the primal trace matches the dual's ideal trace to 1.8–2.4 V rms (incompatible) and 0.06–0.08 V (compatible) over |x| <= 0.05–0.3. Prediction B.1 and level (a) hold for these drives.
 - **No change to the frozen model is indicated.** The slow side is the magnetic approximation at grazing, not the formulation, and the dual is consistent with it everywhere.
 
-**Proposed amendment of V4** (for decision). As written, V4 requires the primal–dual gap to shrink geometrically to 0.1 % and the observer to fall at least as fast as the energy error. On the dipole reference the first part is unattainable for any polynomial magnetic basis, and the second holds only in the sense that both decay at the same logarithmic rate. Proposed instead:
+**Proposed amendment of V4** (for decision; superseded by the approved revision below). As written, V4 requires the primal–dual gap to shrink geometrically to 0.1 % and the observer to fall at least as fast as the energy error. On the dipole reference the first part is unattainable for any polynomial magnetic basis, and the second holds only in the sense that both decay at the same logarithmic rate. Proposed instead:
 
 - compatible drives: a guaranteed bracket of 0.2 % (met here at 0.12 %), with monotone primal and dual sequences;
 - every drive: the energy and the grazing trace follow one law in log(1/tau_min) with a common c0, and the extrapolated trace matches the dual's ideal trace over neighbourhoods of grazing (here to 0.01 % and 0.25 % of the drive amplitude);
 - incompatible zero-mean drives: finite, stable dual bounds and the same law; the bracket is reported, not required to close;
 - the dual's electric L2 norm stays bounded.
+
+**Stage A, fourth round (8 December 2026): the observer bound, the approved V4 and corrected figures** (`experiments/gap/grazing_observer_bound.py`; minimal specification, Appendices B.5–B.6).
+
+- **The review's observer estimate is correct.** For a fixed azimuthal order m, |G q| <= C_m ||r||_H with C_m^2 = mu0 R_M m^2 sum_l |Y_lm(pi/2)|^2/(l^2 (l+1)). C_m is the norm of the observer's Riesz representer, an exterior potential field.
+  - Values: C_1 = 0.8764 and C_2 = 0.8415 V s J^-1/2 for complex amplitudes.
+  - With real-field energies, as reported here, the constant is sqrt(2) C_m: 1.2394 and 1.1901.
+  - C_m decreases only slowly with m, towards about 0.80, so the mode-wise bounds do not sum to a three-dimensional bound.
+- **A sharper constant.** The distance delta_h of the representer from the primal space replaces C_m on both sides, by Galerkin orthogonality and by the orthogonality of r - d to the primal closure. With the hypercircle identity this confines the exact trace t* to (t* - t_h)^2 + (t* - t_d)^2 <= 2 delta^2 (U_D - U_P), plus a consistency check. delta_h/C is 0.82–0.86: the representer stays a finite distance from the magnetic closure (normal-trace theorem), so the gain is modest.
+- **Certified results** (K = 10; all numerical controls at least ten times below the figures):
+
+  | m | Drive | Energy bracket | Rate-norm bound | t* certified in |
+  |---|---|---|---|---|
+  | 1 | compatible | 0.079 % | 2.8 % | [-17.9, 28.4] V |
+  | 2 | compatible | 0.050 % | 2.2 % | [-10.7, 18.1] V |
+  | 1 | incompatible (sym., asym.) | 31 %, 25 % | 56 %, 50 % | [-900, 568] V |
+  | 2 | incompatible (sym., asym.) | 22 %, 18 % | 47 %, 42 % | [-683, 404] V |
+
+  The compatible brackets meet the 0.2 % milestone with room to spare. The new dual family that made this possible is bubbles b grad phi that vanish on the separatrix and let b kink there; they bring the compatible duals to within 1e-5 of the primal extrapolation.
+- **Extrapolated, reported separately.** The total trace at the grazing circle extrapolates to -5.7 V and -0.3 V (incompatible, m = 1, 2) and to +0.18 V and +0.01 V (compatible). The extrapolated incompatible m = 1 energy exceeds the dual bound by 0.2 %, which is impossible, so the law overshoots at that level. These figures are indicative only.
+- **Deficit against residual, normalized.** The energy deficit is quadratic and the trace linear, so a fixed relation must read D = kappa C^2.
+  - It holds with kappa = 0.2352 (m = 1) and 0.2348 J s^-2 V^-2 (m = 2) for every drive and for every mixture compatible + lambda × symmetric tested, to five digits. Amplitude scaling leaves D/C^2 unchanged.
+  - The mixture with C = 0 converges to 2e-9 at the third mesh level.
+  - The logarithmic convergence therefore lives in one mode of the magnetic space, excited in proportion to the grazing-trace amplitude.
+  - The statement that no polynomial magnetic basis can close the incompatible brackets is withdrawn. What is supported is that these graded spaces converge in this way.
+- **Numerical controls, as the review asked.**
+  - *Harmonic truncation.* Checking it found a cancellation in the high-degree radial integral (fixed; it had made l_max >= 120 indefinite and moved l_max = 80 results by at most 5e-7). It also exposed the conditioning limit at K = 11–12, where incompatible energies move by up to 5e-4. Certified values therefore use K = 10, where l_max = 160 against 200 changes U by at most 2e-6.
+  - *Dual quadrature.* At 10 nodes per piece the degree-24 separable family was 7e-5 low, so the previous dual bounds were up to 2e-4 low. 14 nodes converge to 1e-9.
+  - *Regularity.* The outermost cap jump functions had a hidden logarithmically divergent energy at the pole. They now vanish like sin^4 there; no quoted bound changed.
+- **Corrected figures** (previous → now): m = 1 dual bounds 6.3425e5 → 6.33955e5 (compatible) and 2.1345e6 → 2.13495e6 (symmetric). The certified primal moves to K = 10: 6.3350e5 → 6.33453e5 and 1.6790e6 → 1.63046e6. The extrapolated grazing traces had been quoted to 2 V. They are only good to several volts.
+
+**V4, as revised and approved (8 December 2026).** Non-axisymmetric switches and external jumps on the dipole, m = 1, 2:
+
+- compatible analytical drives: a certified energy bracket of at most 0.2 % as the initial milestone, with the rate-norm bound reported. Final production accuracy is set by the rate norm and the observables that matter;
+- incompatible stress tests: finite admissible dual bounds and conforming primal approximations, with the remaining gap reported but not required to close;
+- convergence under nested refinement for primal and dual, without prescribing a convergence law;
+- rigorous mode-wise grazing-observer bounds, with the actual residual and near-grazing trace comparisons reported;
+- bounded electric L2 norms and H(curl)-conforming dual fields;
+- independent verification of non-axisymmetric external magnetic jumps, including the integrated electric impulse;
+- separate controls for quadrature, conditioning and harmonic truncation;
+- extrapolated quantities reported apart from certified ones.
+
+Status against V4: the switch items are met for m = 1, 2 on the dipole reference. External jumps are next.
+

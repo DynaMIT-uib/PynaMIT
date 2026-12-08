@@ -48,6 +48,12 @@ The switch drive is delta_s_i = -int_{R_M} conj(j_r,i) delta_Phi dS,
 evaluated by footprint pull-back. The grazing observer is dPsi_M/dphi at
 the equator, with Psi_M = R_M dP/dt on R_M.
 
+Superseded for m >= 1 by ``dipole_reference_hp.py``. There the inner radial
+integral of rho^l f over r' < r is a right-cumulative integral on pieces
+where rho^l varies by at most e^3. Here it is the total minus a
+cumulative integral, which loses precision for large l. Up to l_max = 80
+the two agree to 3e-9 on this module's bases.
+
 Run from the repository root::
 
     python -m experiments.gap.dipole_reference
