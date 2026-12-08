@@ -568,6 +568,13 @@ Time handling
     data.
   * With constant :math:`H`, :math:`D` and held forcing, each interval is
     integrated exactly by the existing exponential propagator.
+  * Solve and propagate in energy-orthonormal coordinates
+    (:math:`z=L^{\mathsf H}y`, :math:`H=LL^{\mathsf H}` with Jacobi
+    scaling). On the dipole reference, integrating :math:`y` or :math:`p`
+    in the raw basis stalls at :math:`10^{-3}` because thin bands next to
+    the separatrix make :math:`H` badly conditioned; in :math:`z` the
+    linkage and explicit-jump forms agree to :math:`10^{-12}` (minimal
+    specification, Appendix B.8).
 
 * **Other PynaMIT inputs** (conductance, winds) keep the existing
   held-input convention.

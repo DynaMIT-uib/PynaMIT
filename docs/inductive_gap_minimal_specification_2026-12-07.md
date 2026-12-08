@@ -179,6 +179,11 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
   - Frozen flux at R_I holds to 3e-11.
   - Harmonics with l - m odd give certified shielded energies to 1e-6 or better.
   - Harmonics that load the grazing observer excite the same slow mode as the switches, with the same constant 0.235 and the same c0, so their brackets are 19–24 %.
+- **Trajectories (V6, B.8, `experiments/gap/trajectory.py`).** With the full operators (ionospheric Pedersen and Hall closure, tensor Alfvén load, characteristic, wind and external driving):
+  - the semidiscrete energy identities hold to 4e-13, linkage is continuous at jumps, and linkage integration equals direct integration with explicit shielding jumps to 1e-12;
+  - time integration converges at the method's order, and held inputs are first order in the sample interval;
+  - the trajectory's accuracy is set by space, not time. Forcing that loads the grazing observer carries the slow mode (level differences of 3–13 %); observer-free forcing agrees across levels to 1e-13.
+  - Integration must use energy-orthonormal coordinates: in the raw coordinates the near-separatrix conditioning of H (Jacobi-scaled condition number 3e8) limits accuracy to 1e-3.
 - **A growth test cannot decide finiteness.** Over any practical range the magnetic energy creeps up almost linearly in log(1/h), even when it is bounded. Decide with the dual bound.
 
 Acceptance checks:
@@ -543,4 +548,43 @@ For scale, the external field's own observer is 2e5–3e5 V s for l = m. The fie
 - G(h) = 0 by cancellation (the mixtures above) reduces the mode's amplitude only 2.4–4 times. The bulk shielding response still loads the observer at finite resolution, so those brackets stay at 1.7–2.1 %.
 
 **Scope.** The instantaneous jump is the perfect-conductor limit of the linkage update. It is applied at every held-input sample (`docs/source/upper_boundary.rst`, "Time handling"). It verifies F, H and the shielding jump. It does not assert that arbitrarily rapid magnetospheric forcing is physical: below the Alfvén transit time the inertia-free gap fails (validity diagnostics).
+
+### B.8 Trajectories on the dipole reference (V6)
+
+`experiments/gap/trajectory.py`; results in `experiments/gap/results/trajectory_2026-12-08.json`. One azimuthal order (m = 1), K = 6, p = 6, l_max = 80, with complex amplitudes.
+
+**Operators of the finite system** d/dt(H y + F e) = s - D y:
+
+- *H and F:* as in B.5 and B.7.
+- *Ionosphere.* D_ion,ij = int_{R_I} conj(K_i) . R K_j dS. Here K_i is the sheet current of each state function: the curl-free closure grad_S chi with -Delta_S chi = j_r(R_I) for a field-aligned function (the same inverse Laplacian as the toroidal energy), or the divergence-free sheet of an equivalent current. R is PynaMIT's resistance, eta_P (I - b b^T) + eta_H (. x b) (`ionospheric_closure.perpendicular_resistance_tensor`), with Sigma_P = 5 S and Sigma_H = 8 S. Its Pedersen part is Hermitian positive definite and its Hall part anti-Hermitian.
+- *Alfven load.* D_A = J^H a_A^-1 J. a_A is the tensor load on R_M in the footprint basis (tau polynomials per branch, glued, rim condition), with v_A = 1000 km/s. J pairs the upper currents (caps and half-sheets) with it.
+- *Drives:* the characteristic drive (1 kV pattern, held part plus a 60 s oscillation); potential (300 V) and rotational winds on R_I; a smooth external field (80 s) in degrees 1 and 2 of 10 nT; three external jumps at 10, 25 and 40 s; and a nonzero initial state.
+- *Spectrum:* time constants from 0.84 s to 377 s, with oscillatory parts from Hall.
+
+**Integration.**
+
+- *Exact:* z = L^H y with H = L L^H (Jacobi-scaled Cholesky), matrix exponential for the homogeneous part, and closed-form responses to the exponential input terms. Jumps are applied explicitly.
+- *Generic:* the 3-stage Radau IIA method (order 5, L-stable). The linkage form integrates L^-1 p with p = H y + F e and needs no derivative of e. The direct form integrates H y' = s - D y - F e' with explicit jumps H dy = -F de.
+
+**Results** (all on the same trajectory):
+
+| Check | Result |
+|---|---|
+| Energy identity dU/dt = Re(y^H s) - y^H D_sym y - Re(y^H F e') on each smooth interval, with and without Hall | 4.3e-13 |
+| Jump identity Delta U = -Re((1/2)(y+ + y-)^H F Delta e), three jumps | 8e-16 |
+| Linkage p continuous at every jump | 1e-16 |
+| Work of the Hall term, relative to dissipation | 9e-12 |
+| Radau, h = 2.5, 1.25, 0.625, 0.3125 s, against the exact solution | 4.3e-8, 1.4e-9, 4.6e-11, 3e-12 (order 5) |
+| Linkage form against direct form with explicit jumps (continuous inputs) | 8e-13 at h = 0.3125 s |
+| The same with held inputs (0.5 s samples) | 3e-13 |
+| Held against continuous inputs, dt = 4 ... 0.25 s | 0.117, 0.059, 0.029, 0.014, 0.0071 (first order) |
+
+**Coordinates matter.** Integrating y (or p) directly in the raw basis stalls at 4.9e-4 (direct) and 2.5e-3 (linkage) for every step size. The diagonal of H spans 14 orders of magnitude, and the Jacobi-scaled condition number is 3e8, because thin bands next to the separatrix nearly duplicate the half-sheet. The same equations in energy-orthonormal coordinates z = L^H y converge to 3e-12. Production should solve and propagate in such coordinates (at least Jacobi-scaled Cholesky); this does not change the formulation.
+
+**Space against time.** The same exact trajectory was computed on nested spaces K = 4, 6, 8 (restrictions of one assembly):
+
+- *General forcing* (degrees 1 and 2, winds): the energies differ from K = 8 by 2.5–13 % at K = 6 and 6–33 % at K = 4 at the observation times. The differences persist through the run.
+- *Observer-free forcing:* a characteristic pattern even in cos(theta) and the external degree 2 only, neither of which loads the grazing observer. The levels agree to 1e-13 throughout.
+
+The error of an accurately integrated trajectory is therefore the slow grazing mode of B.5 and B.7, carried by every forcing component that loads the observer. Time integration contributes 1e-12 and the held-input approximation a separately controllable first-order term. This is why resolving the slow mode is now a production milestone (review, sixth round).
 

@@ -197,5 +197,26 @@ Status against V4: the switch items are met for m = 1, 2 on the dipole reference
 - **Observer of the total jump** (volt-seconds): certified intervals contain zero. They are ±10.5 V s and ±113 V s for the symmetric harmonics, and about ±1e5 V s otherwise, against an external observer of 2e5–3e5 V s.
 - **Scope.** The instantaneous jump is the perfect-conductor limit of the linkage update applied at each held-input sample. It is a benchmark of F, H and the shielding jump, not a claim that arbitrarily rapid forcing is physical.
 
-Status against V4: the switch and external-jump items are met for m = 1, 2 on the dipole reference. Next: trajectories (V6), then IGRF (V7).
+Status against V4: the switch and external-jump items are met for m = 1, 2 on the dipole reference as structural verification. High-accuracy general magnetic shielding remains a production milestone (sixth round).
+
+**Stage A, sixth round (8 December 2026): trajectories (V6)** (`experiments/gap/trajectory.py`; minimal specification, Appendix B.8). The jump results were accepted as verification of the projection formulation, the forcing operator and the shielding mechanism. Because ordinary external harmonics excite the slow mode, resolving it is now treated as a production milestone, to be investigated after V6.
+
+- **Operators.** The dipole reference now has the full finite system:
+  - ionospheric closure with PynaMIT's Pedersen–Hall resistance (curl-free closure of the field-aligned functions, divergence-free equivalent currents);
+  - the tensor Alfvén load in the footprint basis;
+  - characteristic, wind (potential and rotational) and external driving.
+  
+  The Pedersen part and the load are Hermitian positive definite, and the Hall part anti-Hermitian.
+- **Identities on one trajectory.** Mixed forcing, a nonzero initial state, Hall conductance and three external jumps. The energy identity holds to 4e-13 on every smooth interval, with and without Hall. The jump identity holds to 8e-16, linkage continuity to 1e-16, and the Hall term's work is 9e-12 of the dissipation.
+- **Linkage against direct integration.** Integrating p = H y + F e and integrating H y' = s - D y - F e' with explicit shielding jumps converge to the same trajectory: 8e-13 with continuous inputs, 3e-13 with held inputs. Radau IIA converges at order 5 to the exact solution.
+- **Held inputs** are first order in the sample interval (0.117 at 4 s down to 0.0071 at 0.25 s), as specified.
+- **A production lesson.** In the raw coordinates both forms stall at 5e-4 to 3e-3 for every step size. H's diagonal spans 14 orders of magnitude, and its Jacobi-scaled condition number is 3e8 (thin bands next to the separatrix). In energy-orthonormal coordinates z = L^H y they reach 3e-12. Solve and propagate in such coordinates; the formulation is unchanged.
+- **Space against time.** On nested spaces the general trajectory's energies differ by 2.5–13 % between K = 6 and 8, throughout the run. With observer-free forcing (characteristic pattern even in cos(theta), external degree m+1, no winds) the levels agree to 1e-13. Time integration contributes 1e-12. An accurately integrated trajectory is therefore exactly as accurate as the slow mode allows, which supports resolving it before IGRF.
+
+**Status and open items.**
+
+- *Passed on the dipole reference:* V3; V4 structural (switches and jumps, m = 1, 2); V6.
+- *Production milestones:* resolve the slow grazing mode, and then certify shielding and trajectories to the accuracy required. The plan is the minimal conforming enrichment, preceded by the Gram-matrix test the review proposed: the spectrum of (rho_i, rho_j)_H over primal–dual residuals of independent forcings, including compatible ionospheric driving where feasible.
+- *Outstanding verification:* the direct numerical check of the dual's orthogonality to the field-aligned basis fields. It needs the primal fields at arbitrary points and is not yet done.
+- *Next stages:* V5 loops and V7 IGRF, the latter in the native environment.
 

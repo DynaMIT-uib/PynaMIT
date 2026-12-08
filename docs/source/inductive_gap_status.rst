@@ -37,9 +37,9 @@ Gates
        inadmissible (``experiments/gap/upper_load_dipole.py``;
        :doc:`upper_boundary`). On IGRF, conditioning and convergence must
        be re-established.
-   * - Dipole reference, stage A (switches and jumps)
-     - V3 passed; V4 switch and external-jump items met for :math:`m=1,2`
-       (compatible switch brackets 0.079 % and 0.050 %)
+   * - Dipole reference, stage A (switches, jumps, trajectories)
+     - V3, V4 (structural, :math:`m=1,2`) and V6 passed; general shielding
+       accuracy limited by the slow grazing mode (production milestone)
      - Independent numpy implementations of the frozen model on a dipole,
        one azimuthal order at a time: ``experiments/gap/dipole_reference.py``
        (first version), ``dipole_reference_hp.py`` (graded caps),
@@ -126,6 +126,26 @@ Gates
            grazing observer have brackets of 19–24 %, because they excite
            the same slow mode as the switches, with the same constant 0.235
            and the same :math:`c_0`.
+
+       * **Trajectories (V6)** (``experiments/gap/trajectory.py``; minimal
+         specification, B.8). Full finite system: Pedersen–Hall
+         ionospheric closure, tensor Alfvén load, characteristic, wind and
+         external driving.
+
+         * The energy identity holds to :math:`4\times10^{-13}` and the
+           jump identity to :math:`10^{-15}`; linkage is continuous; the
+           Hall term does no work.
+         * Linkage integration equals direct integration with explicit
+           shielding jumps to :math:`10^{-12}`, and the integrator
+           converges at order 5. Held inputs are first order in the sample
+           interval.
+         * This needs energy-orthonormal coordinates: in the raw basis the
+           conditioning of :math:`H` (Jacobi-scaled :math:`3\times10^8`)
+           stalls both forms at :math:`10^{-3}`.
+         * On nested spaces, general forcing differs by 2.5–13 % between
+           :math:`K=6` and 8; observer-free forcing agrees to
+           :math:`10^{-13}`. The slow mode, not time integration, sets
+           trajectory accuracy.
 
        * **Consequences.** The dual is the sharp reference at grazing. A
          magnetic energy that creeps up almost linearly in
@@ -411,10 +431,13 @@ this environment.
      * separate quadrature, conditioning and truncation controls, with
        extrapolation reported apart.
 
-     The switch and external-jump items are met on the dipole reference;
-     trajectories (V6) are next;
+     The switch and external-jump items are met structurally on the dipole
+     reference. High-accuracy general shielding is a production milestone:
+     the slow grazing mode is to be resolved by a minimal conforming
+     enrichment, after a Gram-matrix test of its rank;
    * V5 loop voltages within their bounds;
-   * V6 trajectories;
+   * V6 trajectories (passed on the dipole reference; integrate in
+     energy-orthonormal coordinates);
    * V7 IGRF, re-establishing the footprint load's conditioning and
      convergence there, under the acceptance contract in
      :doc:`inductive_gap_model`.
