@@ -26,8 +26,9 @@ Energy U = (1/2) y^H H y (complex; the real field has half). Then, exactly,
 and the Hall part of D does no work.
 
 Time integration, in energy-orthonormal coordinates z = L^H y (H = L L^H, Jacobi-scaled
-Cholesky). In the raw coordinates the near-separatrix conditioning of H limits any
-integrator to about 1e-3; ``integrators`` shows both.
+Cholesky). The raw-coordinate variants in ``integrators`` form H^-1 and the stage inverse
+explicitly, which limits them to about 1e-3 here; in mass-matrix form the raw coordinates
+are as accurate as z at production resolution (``production_checks.py``).
 
 * Exact: matrix exponential for the homogeneous part; inputs are sums of sinusoids and
   steps, whose responses are in closed form; shielding jumps are applied explicitly.

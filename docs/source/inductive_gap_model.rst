@@ -133,6 +133,16 @@ voltages. This is the paper's Eq. (27):
 * In steady state the flux is constant, and the paper's mapping, Eq. (29),
   is recovered.
 * In general, conjugate potentials differ by the inductive voltage.
+* The paper's mapping of the full electric field is therefore exact only
+  if the flux through every closed-field-line ribbon is constant. On a
+  dipole this holds automatically for the induced field under
+  hemispherically symmetric conditions and for :math:`m=0`, but not in
+  general. ``experiments/gap/published_mapping_faraday.py`` gives an exact
+  solution of the paper's equations (no field-aligned current, winds that
+  make :math:`\mathbf E` vanish in the coupled band, an :math:`m=1` induced
+  change in one polar cap) in which closed ribbons change their flux at up
+  to 52 V for a 10 nT/min change, while the mapped field has zero EMF
+  around them (review, seventh round).
 
 **Magnetic inertia.** The field of the field-aligned currents in the gap
 stores energy, and changing it requires a voltage around the circuit.

@@ -531,10 +531,12 @@ Time handling
   intervals are the sample intervals merged with PynaMIT's other input
   knots. MAGE's output cadence sets the time resolution of the forcing;
   faster variations are not reconstructed.
-* **Held inputs.** All MAGE boundary data (:math:`e_{\ell m}`,
-  :math:`\Phi_{\rm MAGE}`, :math:`j_{r,\rm MAGE}`) are held at their sample
-  values until the next sample, as for PynaMIT's other inputs. No rate of
-  change is needed.
+* **Inputs between samples.** All MAGE boundary data (:math:`e_{\ell m}`,
+  :math:`\Phi_{\rm MAGE}`, :math:`j_{r,\rm MAGE}`) are either held at their
+  sample values until the next sample, as for PynaMIT's other inputs, or
+  interpolated linearly between samples (preferred; see *Accuracy*).
+  Neither needs a rate of change from MAGE. With held data every sample is
+  a jump, treated as follows.
 
   * **Channel 2.** A new sample changes only the forcing. The electric
     field and the magnetic rate may jump; the magnetic state stays
@@ -562,19 +564,20 @@ Time handling
       dissipation and Alfvén radiation, letting the external field
       penetrate. This is the paper's picture of induction.
 
-  * **Accuracy.** Holding samples is first order in the sample interval;
-    shorten the interval to refine. Holding the rate instead (linear
-    interpolation of :math:`e`) would be second order and uses the same
-    data.
-  * With constant :math:`H`, :math:`D` and held forcing, each interval is
-    integrated exactly by the existing exponential propagator.
-  * Solve and propagate in energy-orthonormal coordinates
-    (:math:`z=L^{\mathsf H}y`, :math:`H=LL^{\mathsf H}` with Jacobi
-    scaling). On the dipole reference, integrating :math:`y` or :math:`p`
-    in the raw basis stalls at :math:`10^{-3}` because thin bands next to
-    the separatrix make :math:`H` badly conditioned; in :math:`z` the
-    linkage and explicit-jump forms agree to :math:`10^{-12}` (minimal
-    specification, Appendix B.8).
+  * **Accuracy.** Holding samples is first order in the sample interval.
+    Linear interpolation of the samples is second order and uses the same
+    data: on the dipole reference 0.5 % against 12 % at 4 s sampling, and
+    0.03 % against 2.8 % at 1 s (minimal specification, B.9). Prefer it
+    for MAGE data, which sample a continuous process; keep a jump only
+    where the data jump.
+  * With constant :math:`H` and :math:`D`, each interval can be integrated
+    exactly by the exponential propagator, including the linear input
+    terms, or by an L-stable implicit method of order at least two.
+  * Use linear solves with :math:`H` and :math:`H+h\,a\,D`, never explicit
+    inverses. Forming :math:`H^{-1}` explicitly stalls the dipole reference
+    at :math:`10^{-3}`; in mass-matrix form the raw coordinates are as
+    accurate as energy-orthonormal ones at production resolution, so no
+    orthonormalization is needed (minimal specification, B.8–B.9).
 
 * **Other PynaMIT inputs** (conductance, winds) keep the existing
   held-input convention.
@@ -639,8 +642,9 @@ Verification required before use
    * the linkage is continuous at samples, and integrating it equals
      applying :math:`\Delta x=-H^{-1}F\Delta e` at each sample;
    * exact interval integration agrees with a fine-step reference;
-   * halving the sample interval, or comparing with linear interpolation
-     of :math:`e`, measures the time-discretization error of the forcing.
+   * halving the sample interval, or comparing held with linearly
+     interpolated inputs, measures the time-discretization error of the
+     forcing.
 
 8. The switch test and dual problem (:doc:`inductive_gap_model`) with this
    boundary, starting from the exact axisymmetric references.

@@ -1,0 +1,95 @@
+{
+ "closed_volume_relative_residual": {
+  "0": 1.5302591616140065e-14,
+  "1": 9.428717654959077e-08,
+  "2": 3.734286700293907e-07
+ },
+ "antisymmetric_relative_flux": {
+  "1": {
+   "meridional": 9.09399901715601e-17,
+   "lshell": 8.904747454548046e-17
+  },
+  "2": {
+   "meridional": 8.836035805660154e-18,
+   "lshell": 6.857365458174072e-18
+  },
+  "3": {
+   "meridional": 1.2213788270595392e-16,
+   "lshell": 1.3611074720850835e-16
+  }
+ },
+ "counterexample": {
+  "rate_T_per_s": 1.6666666666666666e-10,
+  "coupling_latitude_deg": 50.0,
+  "half_cap_emf_V": 630.6087818126696,
+  "meridional_ribbons_phi_90": [
+   {
+    "footprints_deg": [
+     0.5,
+     20.0
+    ],
+    "dPhi_dt_V": 0.9858830823845118,
+    "symmetric_part_V": 0.9858830823845117,
+    "antisymmetric_part_V": 1.0682016031652649e-16,
+    "relative_change_l120_to_240": 6.255228404514846e-09,
+    "equivalent_E_mV_per_m": 0.0004469490432602776
+   },
+   {
+    "footprints_deg": [
+     20.0,
+     40.0
+    ],
+    "dPhi_dt_V": 10.395915206937778,
+    "symmetric_part_V": 10.395915206937776,
+    "antisymmetric_part_V": 1.363687803448358e-15,
+    "relative_change_l120_to_240": 6.1202037654965116e-09,
+    "equivalent_E_mV_per_m": 0.0045951526378865525
+   },
+   {
+    "footprints_deg": [
+     30.0,
+     49.0
+    ],
+    "dPhi_dt_V": 22.106518711761847,
+    "symmetric_part_V": 22.106518711761844,
+    "antisymmetric_part_V": 3.717864661746468e-15,
+    "relative_change_l120_to_240": 2.514519966383346e-08,
+    "equivalent_E_mV_per_m": 0.010285702630693273
+   },
+   {
+    "footprints_deg": [
+     40.0,
+     49.0
+    ],
+    "dPhi_dt_V": 14.623247609958716,
+    "symmetric_part_V": 14.623247609958716,
+    "antisymmetric_part_V": 2.4370306656811163e-15,
+    "relative_change_l120_to_240": 3.131005540205505e-08,
+    "equivalent_E_mV_per_m": 0.014363773012292006
+   }
+  ],
+  "lshell_segments_phi_-90_90": [
+   {
+    "footprint_deg": 20.0,
+    "dPhi_dt_V": -1.9717532184098552,
+    "patch_V": 3.99360158208672e-05
+   },
+   {
+    "footprint_deg": 35.0,
+    "dPhi_dt_V": -13.66792428383786,
+    "patch_V": 2.9444259628291947e-05
+   },
+   {
+    "footprint_deg": 49.0,
+    "dPhi_dt_V": -52.010474247973285,
+    "patch_V": -0.0003554597442595847
+   }
+  ],
+  "band_rate_max_T_per_s": 3.8326602062656526e-15
+ },
+ "m0_cap_change": {
+  "lshell_dPhi_dt_V": 0.00016312521760042387,
+  "band_dPhi_dt_V": 0.0001631252197760607,
+  "meridional_dPhi_dt_V": 0.0
+ }
+}

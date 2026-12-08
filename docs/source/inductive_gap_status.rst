@@ -138,14 +138,36 @@ Gates
          * Linkage integration equals direct integration with explicit
            shielding jumps to :math:`10^{-12}`, and the integrator
            converges at order 5. Held inputs are first order in the sample
-           interval.
-         * This needs energy-orthonormal coordinates: in the raw basis the
-           conditioning of :math:`H` (Jacobi-scaled :math:`3\times10^8`)
-           stalls both forms at :math:`10^{-3}`.
+           interval; linear interpolation of the inputs is second order
+           (0.5 % at 4 s sampling, against 12 %).
+         * Forming :math:`H^{-1}` explicitly stalls the raw-coordinate
+           forms at :math:`10^{-3}`. In mass-matrix form (linear solves
+           only) the raw coordinates are as accurate as energy-orthonormal
+           ones at production-like resolution, so orthonormalization is not
+           a production requirement (minimal specification, B.9).
          * On nested spaces, general forcing differs by 2.5–13 % between
            :math:`K=6` and 8; observer-free forcing agrees to
            :math:`10^{-13}`. The slow mode, not time integration, sets
            trajectory accuracy.
+
+       * **What transfers to production** (``experiments/gap/production_checks.py``;
+         minimal specification, B.9; review, seventh round).
+
+         * Conditioning does not: the Jacobi-scaled condition number is
+           :math:`3\times10^3`–:math:`3\times10^4` with one or two
+           polynomial intervals per cap, against :math:`2\times10^{12}` at
+           :math:`K=10`.
+         * The slow mode does. Production-like spaces err by 2–7 % for
+           compatible switches and observer-loading winds and by 41–53 %
+           for external harmonics with :math:`\ell-m` even and incompatible
+           switches; observer-free forcing is converged. Near the
+           separatrix footprint the ionospheric current is not converged at
+           any level reached.
+         * Gram test: the increments of 13 independent forcings per order
+           are rank one along the observer representer. Trajectories add one
+           near-separatrix decay mode whose rate falls with every level.
+           Enrichment with these two functions reproduces a fine level at
+           production cost but cannot exceed it; not adopted.
 
        * **Consequences.** The dual is the sharp reference at grazing. A
          magnetic energy that creeps up almost linearly in
@@ -432,12 +454,17 @@ this environment.
        extrapolation reported apart.
 
      The switch and external-jump items are met structurally on the dipole
-     reference. High-accuracy general shielding is a production milestone:
-     the slow grazing mode is to be resolved by a minimal conforming
-     enrichment, after a Gram-matrix test of its rank;
+     reference. High-accuracy general shielding remains a production
+     milestone. The Gram test and one enrichment experiment are done
+     (B.9): the slow mode is rank one per order, but enrichment only
+     transfers the accuracy of a fine level. The next step is the
+     scientific question of whether the separatrix current layer is
+     physical, given the sharp interface tangent to the separatrix field
+     lines; until then, run at a stated resolution and report the
+     two-level difference near the separatrix footprint;
    * V5 loop voltages within their bounds;
-   * V6 trajectories (passed on the dipole reference; integrate in
-     energy-orthonormal coordinates);
+   * V6 trajectories (passed on the dipole reference; linear solves in
+     mass-matrix form, inputs interpolated linearly);
    * V7 IGRF, re-establishing the footprint load's conditioning and
      convergence there, under the acceptance contract in
      :doc:`inductive_gap_model`.

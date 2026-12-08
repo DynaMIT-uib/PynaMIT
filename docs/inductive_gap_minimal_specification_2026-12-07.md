@@ -87,7 +87,7 @@ Integrate magnetic linkage p = H y + F e:
     p' = s - D y
     p(t0) = H y0 + F e(t0).
 
-This is an ordinary IVP with the same dimension as y. It needs no differentiation of e, DAE solver, or additional dynamic state. At a jump of e, p is continuous, so H Delta y = -F Delta e. Do not separately apply another shielding jump. Split integration at input discontinuities. On a held-input interval use a Krylov exponential action for the affine constant-coefficient IVP; backward Euler is a simple energy-stable reference. Equivalently, integrate H y' = s - D y on each held interval with the existing exponential propagator and apply Delta y = -solve(H, F Delta e) at input jumps; the states are identical. Reconstruct the physical fields as needed. Steady state, when it exists, solves D y = s. Do not assume D invertible.
+This is an ordinary IVP with the same dimension as y. It needs no differentiation of e, DAE solver, or additional dynamic state. At a jump of e, p is continuous, so H Delta y = -F Delta e. Do not separately apply another shielding jump. Split integration at input discontinuities. Interpolate sampled inputs linearly between samples (second order; holding them is first order, B.9), and keep jumps only where the data jump. Integrate with an L-stable implicit method of order at least two in mass-matrix form, i.e. with linear solves in H + h a D, or with the exponential propagator including its piecewise-linear input terms. Never form inverses of H or of stage matrices explicitly. At production resolution no orthonormalization of the basis is needed (B.9). Equivalently, integrate H y' = s - D y on each interval and apply Delta y = -solve(H, F Delta e) at input jumps; the states are identical. Reconstruct the physical fields as needed. Steady state, when it exists, solves D y = s. Do not assume D invertible.
 
 **Representation (hybrid).** Different quantities need not share a basis or coordinates, and no general three-dimensional field-line coordinate system is introduced.
 
@@ -183,7 +183,8 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
   - the semidiscrete energy identities hold to 4e-13, linkage is continuous at jumps, and linkage integration equals direct integration with explicit shielding jumps to 1e-12;
   - time integration converges at the method's order, and held inputs are first order in the sample interval;
   - the trajectory's accuracy is set by space, not time. Forcing that loads the grazing observer carries the slow mode (level differences of 3–13 %); observer-free forcing agrees across levels to 1e-13.
-  - Integration must use energy-orthonormal coordinates: in the raw coordinates the near-separatrix conditioning of H (Jacobi-scaled condition number 3e8) limits accuracy to 1e-3.
+  - Integration must not form inverses explicitly. With explicit inverses the raw coordinates stall at 1e-3 (Jacobi-scaled condition number 3e8); in mass-matrix form they are as accurate as energy-orthonormal coordinates at production resolution (B.9).
+- **Production relevance (B.9).** The near-separatrix conditioning stays in the strongly graded reference (scaled condition number 3e3–3e4 at production-like resolution). The slow mode transfers: against the finest level, production-like spaces err by 2–7 % for compatible switches and observer-loading winds and by 41–53 % for external harmonics with l - m even and incompatible switches; observer-free forcing is converged. The increments are rank one along the observer representer (Gram test, 13 forcings per order). Trajectories add one slowly decaying near-separatrix mode. Enrichment with these two functions reproduces a fine level at production cost but cannot exceed it; it is not adopted.
 - **A growth test cannot decide finiteness.** Over any practical range the magnetic energy creeps up almost linearly in log(1/h), even when it is bounded. Decide with the dual bound.
 
 Acceptance checks:
@@ -579,7 +580,7 @@ For scale, the external field's own observer is 2e5–3e5 V s for l = m. The fie
 | The same with held inputs (0.5 s samples) | 3e-13 |
 | Held against continuous inputs, dt = 4 ... 0.25 s | 0.117, 0.059, 0.029, 0.014, 0.0071 (first order) |
 
-**Coordinates matter.** Integrating y (or p) directly in the raw basis stalls at 4.9e-4 (direct) and 2.5e-3 (linkage) for every step size. The diagonal of H spans 14 orders of magnitude, and the Jacobi-scaled condition number is 3e8, because thin bands next to the separatrix nearly duplicate the half-sheet. The same equations in energy-orthonormal coordinates z = L^H y converge to 3e-12. Production should solve and propagate in such coordinates (at least Jacobi-scaled Cholesky); this does not change the formulation.
+**Explicit inverses, not coordinates** (corrected 8 December, B.9). Integrating y (or p) in the raw basis with H^-1 and the Radau stage inverse formed explicitly stalls at 4.9e-4 (direct) and 2.5e-3 (linkage) for every step size. The diagonal of H spans 14 orders of magnitude, and the Jacobi-scaled condition number is 3e8, because thin bands next to the separatrix nearly duplicate the half-sheet. In energy-orthonormal coordinates z = L^H y the same equations converge to 3e-12. The stall comes from the explicit inverses: in mass-matrix form (linear solves only) the raw coordinates are as accurate as z at production resolution, so orthonormalization is not a production requirement.
 
 **Space against time.** The same exact trajectory was computed on nested spaces K = 4, 6, 8 (restrictions of one assembly):
 
@@ -587,4 +588,55 @@ For scale, the external field's own observer is 2e5–3e5 V s for l = m. The fie
 - *Observer-free forcing:* a characteristic pattern even in cos(theta) and the external degree 2 only, neither of which loads the grazing observer. The levels agree to 1e-13 throughout.
 
 The error of an accurately integrated trajectory is therefore the slow grazing mode of B.5 and B.7, carried by every forcing component that loads the observer. Time integration contributes 1e-12 and the held-input approximation a separately controllable first-order term. This is why resolving the slow mode is now a production milestone (review, sixth round).
+
+### B.9 What transfers to production (dipole, m = 1, 2)
+
+`experiments/gap/production_checks.py`; results in `experiments/gap/results/production_checks_2026-12-08.json`. Finest level K = 10 (p = 6, l_max = 80); K = 1 is one polynomial interval per cap, the production-like case.
+
+**Conditioning.** Jacobi-scaled condition number of H (m = 1; m = 2 is slightly lower):
+
+| K | 1 | 2 | 4 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|
+| condition number | 3.7e3 | 3.4e4 | 3.3e6 | 3.0e8 | 2.5e10 | 2.0e12 |
+
+The raw condition number is dominated by basis scaling and is meaningless; diagonal scaling removes it.
+
+**Time integration** (m = 1, V6 forcing, error at 60 s against the exact solution, Radau IIA with h = 0.3125 s):
+
+| Form | K = 1 | K = 2 | K = 8 |
+|---|---|---|---|
+| Energy-orthonormal coordinates | 2.1e-12 | 1.9e-12 | 6.5e-12 |
+| Raw coordinates, mass-matrix form (linear solves only) | 4.8e-11 | 1.3e-10 | 4.4e-5 |
+| Raw coordinates, explicit inverses (V6 variant) | 8.5e-12 | 2.4e-10 | 1.0 |
+
+Backward Euler in mass-matrix form is first order (1e-2 at h = 0.25 s).
+
+**Input sampling** (K = 2, smooth forcing, exact propagation): holding the samples gives 0.116, 0.057, 0.028, 0.014 at sample intervals of 4, 2, 1, 0.5 s; linear interpolation between samples gives 5.0e-3, 1.3e-3, 3.1e-4, 7.8e-5 (second order).
+
+**Spatial error at production resolution** (energy norm, K = 1 against K = 10): compatible switch 2.3–2.7 %; observer-loading winds 2.4–7.4 %; external harmonics with l - m even 41–50 %; incompatible switches 43–53 %. Forcing that does not load the observer: below 5e-6.
+
+**Gram test.** Thirteen independent forcings per order (three switches, potential and rotational winds of degrees m+1..m+3, external harmonics of degrees m..m+3). The Gram matrix of the H-normalized increments r_R - r_K (R = 10) is rank one to 6e-11 at K = 1 and 5e-13 at K = 4. Its dominant direction is z = (I - P_K) g_R to 1e-5, g_R the Galerkin representer of the grazing observer, and every observer-loading increment lies along z to 1e-5. Primal increments are used rather than primal–dual residuals, which would include the dual's own error.
+
+**Enrichment.** V_K + span{g_G}, with g_G the representer on level G (one adjoint solve; a combination of level-G functions, hence conforming in the energy space and in the dissipation-form domain; it uses no forcing), reproduces the level-G response for every forcing to 2e-5, for K = 1, 2, 4 and G = 6, 8. It cannot be more accurate than level G.
+
+**Trajectories.** One decay mode of D_sym v = lambda H v slows with every level: 0.0048 (K = 1, 2, not yet present), 0.0035, 0.0025, 0.0019, 0.0016 s^-1 at K = 4, 6, 8, 10 (m = 1; m = 2 alike), about 0.018/(log(1/tau_min) + 2.1). It lives next to the separatrix. Energy against level 10:
+
+| Space (functions) | 5 s | 12 s | 30 s | 59 s |
+|---|---|---|---|---|
+| K = 1 (102) | 0.23 | 0.23 | 0.12 | 0.53 |
+| K = 8 (200) | 0.033 | 0.032 | 0.019 | 0.086 |
+| K = 1 + g_8 (103) | 0.037 | 0.028 | 0.015 | 0.56 |
+| K = 1 + g_8 + slow mode of level 8 (104) | 0.033 | 0.032 | 0.019 | 0.086 |
+
+The two-function enrichment matches level 8 also in the ionospheric sheet current, in every latitude band.
+
+**Observables.** In the level-10 trajectory 7–43 % of the squared ionospheric sheet current lies within 3 degrees of the separatrix footprint. At K = 1 the sheet current differs from level 10 by 9–47 % away from that band up to 30 s (81–88 % at 59 s), and by 61–99 % inside it. K = 8 still differs by 29–52 % inside the band.
+
+**Conclusions.**
+
+- The near-separatrix conditioning is a property of the strongly graded reference. At production resolution use linear solves in mass-matrix form, with no orthonormalization and no explicit inverses.
+- Interpolate sampled inputs linearly (first-order hold); keep jumps only where the data jump.
+- The slow mode is a property of the model's continuum solution: a current layer at the separatrix whose energy and decay time grow slowly as it is resolved. It transfers to any polynomial production space for observer-loading forcing with m ≥ 1 (the observer is proportional to m).
+- On a dipole it occupies two directions per azimuthal order (one static, one dynamic), which a fine offline level can supply. That only transfers the offline level's accuracy, and the levels converge logarithmically; on IGRF the number of directions would grow with the azimuthal resolution along the grazing curve. Not adopted.
+- Whether the layer is physical, given the sharp interface tangent to the separatrix field lines, is a scientific question to settle before further numerical work on it.
 
