@@ -1,0 +1,272 @@
+{
+ "m1": {
+  "extended": {
+   "R_M2_over_RE": 2.5,
+   "lat_sep_R_X": 34.48623859088298,
+   "lat_sep_R_M2": 50.29638229874788,
+   "fit": {
+    "grazing_value_mismatch_rel": 0.0004644661913773337,
+    "grazing_slope_mismatch_rel": 7.243346917499898e-11,
+    "abs_d_dx_at_grazing": [
+     5355965636681.17,
+     5355965637069.121
+    ]
+   },
+   "closed_line_ideality": [
+    0.0004679103703462675,
+    0.0001770018231367721
+   ]
+  },
+  "variants": {
+   "consistent": {
+    "1": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.001715288653263635,
+       "between footprints": 0.02214051837680459,
+       "above R_M2 footprint": 0.0012197467998990225
+      },
+      "j_r": {
+       "below R_X footprint": 0.11571124336252413,
+       "between footprints": 0.5748525426179587,
+       "above R_M2 footprint": 0.05423729950345666
+      }
+     },
+     "grazing_trace": 6495.540647879941
+    },
+    "4": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.008267421235267249,
+       "between footprints": 0.031017952249803117,
+       "above R_M2 footprint": 0.017974490093525412
+      },
+      "j_r": {
+       "below R_X footprint": 0.11556880449369322,
+       "between footprints": 2.0203679966153745,
+       "above R_M2 footprint": 0.05504152125517047
+      }
+     },
+     "grazing_trace": 6770.975306455744
+    },
+    "10": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 2.761567498865034,
+       "between footprints": 7.216177772623677,
+       "above R_M2 footprint": 6.238281000130916
+      },
+      "j_r": {
+       "below R_X footprint": 0.3556277115884275,
+       "between footprints": 13.181514874834866,
+       "above R_M2 footprint": 0.8726453620011794
+      }
+     },
+     "grazing_trace": 4892660.182088146
+    }
+   },
+   "magnetic only": {
+    "1": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.22430177687842567,
+       "between footprints": 1.2169548194388926,
+       "above R_M2 footprint": 1.0530227020373573
+      },
+      "j_r": {
+       "below R_X footprint": 0.11491928864530603,
+       "between footprints": 2.446236018805351,
+       "above R_M2 footprint": 2.0426883016768453
+      }
+     },
+     "grazing_trace": 332327.6813107362
+    },
+    "4": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.26057127528477797,
+       "between footprints": 1.2087131666721087,
+       "above R_M2 footprint": 1.1340389827262654
+      },
+      "j_r": {
+       "below R_X footprint": 0.11528481350031788,
+       "between footprints": 0.5703498708443369,
+       "above R_M2 footprint": 2.0526089166123715
+      }
+     },
+     "grazing_trace": 267700.9141788683
+    },
+    "10": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.30838724220162833,
+       "between footprints": 1.1887070874275982,
+       "above R_M2 footprint": 1.2409696393903533
+      },
+      "j_r": {
+       "below R_X footprint": 0.11605159826958997,
+       "between footprints": 0.3762698351334061,
+       "above R_M2 footprint": 2.065699138015048
+      }
+     },
+     "grazing_trace": 182607.16737883503
+    }
+   },
+   "naive": {
+    "1": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.022122981673260787,
+       "between footprints": 1.7233949908918829,
+       "above R_M2 footprint": 0.2273429664434361
+      },
+      "j_r": {
+       "below R_X footprint": 0.11475207973216851,
+       "between footprints": 6.254167453404747,
+       "above R_M2 footprint": 1.9646916925145985
+      }
+     },
+     "grazing_trace": 851631.313773884
+    },
+    "4": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.11218753179645623,
+       "between footprints": 1.6048403819092039,
+       "above R_M2 footprint": 0.3706408483098207
+      },
+      "j_r": {
+       "below R_X footprint": 0.11407181820920032,
+       "between footprints": 1.579800728215949,
+       "above R_M2 footprint": 1.989831137719228
+      }
+     },
+     "grazing_trace": 686017.1695974467
+    },
+    "10": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.23470296695407158,
+       "between footprints": 1.4248142870195157,
+       "above R_M2 footprint": 0.6211401924072788
+      },
+      "j_r": {
+       "below R_X footprint": 0.11508691036073963,
+       "between footprints": 0.996937636871062,
+       "above R_M2 footprint": 2.0231005943845166
+      }
+     },
+     "grazing_trace": 467953.77024757676
+    }
+   },
+   "rule 4": {
+    "1": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.08553335940984064,
+       "between footprints": 0.2906263302410364,
+       "above R_M2 footprint": 0.18098939061083763
+      },
+      "j_r": {
+       "below R_X footprint": 0.11451537164177047,
+       "between footprints": 3.606011999166634,
+       "above R_M2 footprint": 0.06647590381004852
+      }
+     },
+     "grazing_trace": 424093.1401554146
+    },
+    "4": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.13863978947276345,
+       "between footprints": 0.37670974253252487,
+       "above R_M2 footprint": 0.3009880708222162
+      },
+      "j_r": {
+       "below R_X footprint": 0.11432883727490518,
+       "between footprints": 3.0346460610927415,
+       "above R_M2 footprint": 0.07796826233655184
+      }
+     },
+     "grazing_trace": 329834.2926296643
+    },
+    "10": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 2.952380763283194,
+       "between footprints": 7.725146437721434,
+       "above R_M2 footprint": 6.6575221531616116
+      },
+      "j_r": {
+       "below R_X footprint": 0.37909209503080166,
+       "between footprints": 15.600410432292321,
+       "above R_M2 footprint": 0.9298015537439347
+      }
+     },
+     "grazing_trace": 4663051.2228596695
+    }
+   },
+   "rule 4 + regularity": {
+    "1": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.04681365058192505,
+       "between footprints": 0.1323493513020551,
+       "above R_M2 footprint": 0.09442437079246925
+      },
+      "j_r": {
+       "below R_X footprint": 0.11491833251259963,
+       "between footprints": 2.710249794672724,
+       "above R_M2 footprint": 0.05961584470214424
+      }
+     },
+     "grazing_trace": 0.0,
+     "lambda_over_d0": 0.8792422317516972
+    },
+    "4": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 0.05165180316814218,
+       "between footprints": 0.1561232618201057,
+       "above R_M2 footprint": 0.10533679521904817
+      },
+      "j_r": {
+       "below R_X footprint": 0.11485731680442862,
+       "between footprints": 2.778394649858248,
+       "above R_M2 footprint": 0.060399301319840476
+      }
+     },
+     "grazing_trace": 0.0,
+     "lambda_over_d0": 0.8639323524091804
+    },
+    "10": {
+     "vs_extended": {
+      "E": {
+       "below R_X footprint": 5.98021522864836,
+       "between footprints": 15.613213352254759,
+       "above R_M2 footprint": 13.478955567529583
+      },
+      "j_r": {
+       "below R_X footprint": 0.7593484194446768,
+       "between footprints": 29.88150588275537,
+       "above R_M2 footprint": 1.8621546395986726
+      }
+     },
+     "grazing_trace": 9.313225746154785e-10,
+     "lambda_over_d0": 17.905488007204564
+    }
+   }
+  },
+  "resolution_K1_vs_K10": {
+   "consistent": 0.999467932123069,
+   "magnetic only": 0.4305036704976662,
+   "naive": 0.4385238686883395,
+   "rule 4": 0.999408551263669
+  },
+  "scale": {
+   "grazing_trace_naive_K1": 851631.313773884,
+   "psi_max": 4416108736127.781,
+   "d0": 5355965636875.1455
+  }
+ }
+}

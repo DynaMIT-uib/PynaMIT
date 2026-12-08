@@ -67,7 +67,8 @@ def upper_radius(R_M):
 
 def tied(ref, K, tau_c):
     """Basis matrix (fine coordinates) of level K with the short-connector tie below tau_c."""
-    c = HP.HPBasis(ref.m, 6, HP.geometric_nodes(K), ref.p, l_eq=ref.basis.items[-1][1])
+    nodes = ref.nodes(K) if hasattr(ref, "nodes") else HP.geometric_nodes(K)
+    c = HP.HPBasis(ref.m, 6, nodes, ref.p, l_eq=ref.basis.items[-1][1])
     T = HP.restriction(ref.basis, c).astype(complex)
     if tau_c <= 0:
         return T
@@ -337,6 +338,62 @@ def frequency_response(ref, obs, Ks=(1, 4, 8)):
     return out
 
 
+def inductive_share(ref, obs, Ks=(1, 4, 8), periods=PERIODS[:5]):
+    """Resolution sensitivity against the total response and against its inductive part.
+
+    Periodic steady responses as in frequency_response. The inductive part is the response
+    minus its quasi-static limit for the same forcing amplitude: the steady state for the
+    characteristic and wind drivers; for the external field, the external b_r alone (the
+    response and E vanish as w -> 0). Band RMS of the level-K difference, divided by the
+    global RMS of the level-R total and inductive parts; "inductive/total" is the global
+    ratio of the two at level R."""
+    m = ref.m
+    dphi, dphi_dth = HP.drives(m)["symmetric"]
+    s_sym = HP.drive(ref.basis, dphi)
+    c = -EJ.observer_h({m: 1.0}, m) / float(dphi_dth(np.array([0.0]))[0])
+    spaces = {"R": tied(ref, PC.K_REF, 0.0), **{f"K={K}": tied(ref, K, 0.0) for K in Ks}}
+    ods = {k: ref.project(B) for k, B in spaces.items()}
+    beta = -(spaces["R"] @ np.linalg.solve(ods["R"]["H"], -ods["R"]["F"][:, 0])) @ obs.Br
+    zero = np.zeros((2, obs.X.size))
+    every = np.ones(obs.X.size, dtype=bool)
+    drivers = {  # (rhs(B, w), wind field, external b_r factor, quasi-static fields)
+        "characteristic (compatible)": (lambda B, w: B.conj().T @ (TJ.PHI0 * ref.s_char), zero, 0.0, None),
+        "potential wind": (lambda B, w: B.conj().T @ (TJ.EW0 * ref.s_wpot), TJ.EW0 * obs.wind["potential"], 0.0, None),
+        "external, alone": (lambda B, w: -1j * w * TJ.E0 * (B.conj().T @ ref.F[:, 0]), zero, TJ.E0,
+                            obs.fields(np.zeros(ref.H.shape[0]), ew=zero, br_ext=TJ.E0 * beta)),
+        "external + balancing potential": (
+            lambda B, w: 1j * w * TJ.E0 * (B.conj().T @ (-ref.F[:, 0] + c * s_sym)), zero, TJ.E0,
+            obs.fields(np.zeros(ref.H.shape[0]), ew=zero, br_ext=TJ.E0 * beta)),
+    }
+
+    def rms(f, mk):
+        return {q: v / np.sqrt(obs.w[mk].sum()) for q, v in obs.norms(f, mk).items()}
+
+    def sub(f, g):
+        return {q: [a - b for a, b in zip(f[q], g[q])] for q in g}
+
+    out = {}
+    for name, (rhs, ew, ext, qs) in drivers.items():
+        if qs is None:
+            BR = spaces["R"]
+            qs = obs.fields(BR @ np.linalg.solve(TJ.dissipation(ods["R"]), rhs(BR, 0.0)), ew=ew)
+        out[name] = {}
+        for T in periods:
+            w = 2 * np.pi / T
+            f = {k: obs.fields(B @ np.linalg.solve(1j * w * ods[k]["H"] + TJ.dissipation(ods[k]), rhs(B, w)),
+                               ew=ew, br_ext=ext * beta) for k, B in spaces.items()}
+            tot, ind = rms(f["R"], every), rms(sub(f["R"], qs), every)
+            row = {"inductive/total": {q: ind[q] / tot[q] for q in tot}}
+            for k in spaces:
+                if k == "R":
+                    continue
+                d = {band: rms(sub(f[k], f["R"]), mk) for band, mk in obs.masks.items()}
+                row[k] = {q: {band: {"vs total": d[band][q] / tot[q], "vs inductive": d[band][q] / max(ind[q], 1e-300)}
+                              for band in d} for q in tot}
+            out[name][T] = row
+    return out
+
+
 def study_mechanism_and_observables(m):
     ref = PC.Reference(m)
     obs = Observer(ref)
@@ -425,6 +482,9 @@ def main(parts=("m1", "m2", "rm")):
             res[part] = study_mechanism_and_observables(int(part[1]))
         elif part == "rm":
             res["upper_radius"] = study_upper_radius()
+        elif part in ("ind1", "ind2"):
+            ref = PC.Reference(int(part[3]))
+            res[f"inductive_share_m{part[3]}"] = inductive_share(ref, Observer(ref))
         RESULTS.write_text(json.dumps(res, indent=1, default=float))
         print(part, "done", flush=True)
     return res

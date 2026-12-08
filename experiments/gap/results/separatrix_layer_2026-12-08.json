@@ -7204,5 +7204,3865 @@
     }
    }
   }
+ },
+ "inductive_share_m1": {
+  "characteristic (compatible)": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 17.206054961384456,
+     "E": 3.5487871926171084
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.003981929937568266,
+       "vs inductive": 0.00023142608497444124
+      },
+      "separatrix": {
+       "vs total": 0.04277212329761434,
+       "vs inductive": 0.0024858762449386455
+      },
+      "poleward": {
+       "vs total": 0.019071217611995355,
+       "vs inductive": 0.0011084015281130324
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.006173866646168895,
+       "vs inductive": 0.0017397117130643952
+      },
+      "separatrix": {
+       "vs total": 0.03953012512905163,
+       "vs inductive": 0.011139052015091253
+      },
+      "poleward": {
+       "vs total": 0.014110117124479984,
+       "vs inductive": 0.003976039237809089
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0025180000517793662,
+       "vs inductive": 0.00014634383404159252
+      },
+      "separatrix": {
+       "vs total": 0.028571453947361235,
+       "vs inductive": 0.0016605464768934043
+      },
+      "poleward": {
+       "vs total": 0.0036990829514180297,
+       "vs inductive": 0.00021498727975238256
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.003275563742685852,
+       "vs inductive": 0.0009230093451363695
+      },
+      "separatrix": {
+       "vs total": 0.03053210236816182,
+       "vs inductive": 0.008603531491457352
+      },
+      "poleward": {
+       "vs total": 0.007078060814155538,
+       "vs inductive": 0.001994501340875194
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0006366358607846546,
+       "vs inductive": 3.700068738670522e-05
+      },
+      "separatrix": {
+       "vs total": 0.007222528853750885,
+       "vs inductive": 0.00041976669666349454
+      },
+      "poleward": {
+       "vs total": 0.0009354696909367322,
+       "vs inductive": 5.436863319547721e-05
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0008280195608382385,
+       "vs inductive": 0.00023332465879071282
+      },
+      "separatrix": {
+       "vs total": 0.016013119886631552,
+       "vs inductive": 0.004512279552841383
+      },
+      "poleward": {
+       "vs total": 0.0017892867640542697,
+       "vs inductive": 0.0005041966922605839
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 3.7740628702915413,
+     "E": 1.6973129140240064
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.005495588299125449,
+       "vs inductive": 0.00145614646284388
+      },
+      "separatrix": {
+       "vs total": 0.03130670461650782,
+       "vs inductive": 0.008295226044840483
+      },
+      "poleward": {
+       "vs total": 0.013289861622105548,
+       "vs inductive": 0.0035213673112655178
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.008636431392571683,
+       "vs inductive": 0.005088296519288446
+      },
+      "separatrix": {
+       "vs total": 0.04203449326780117,
+       "vs inductive": 0.024765317532490443
+      },
+      "poleward": {
+       "vs total": 0.015671316993305037,
+       "vs inductive": 0.009233015823906813
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0032010768367945063,
+       "vs inductive": 0.0008481779310017766
+      },
+      "separatrix": {
+       "vs total": 0.020335672089874298,
+       "vs inductive": 0.005388270622079858
+      },
+      "poleward": {
+       "vs total": 0.0032925864868427945,
+       "vs inductive": 0.0008724249171261014
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00500958574967891,
+       "vs inductive": 0.0029514803712900137
+      },
+      "separatrix": {
+       "vs total": 0.03425763114106516,
+       "vs inductive": 0.020183450475167144
+      },
+      "poleward": {
+       "vs total": 0.008686760452772982,
+       "vs inductive": 0.005117948718235062
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0007823430354004282,
+       "vs inductive": 0.00020729464831093107
+      },
+      "separatrix": {
+       "vs total": 0.004969922376001157,
+       "vs inductive": 0.0013168626349929452
+      },
+      "poleward": {
+       "vs total": 0.0008048107742532814,
+       "vs inductive": 0.00021324784507130133
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0012243165413546235,
+       "vs inductive": 0.000721326357231326
+      },
+      "separatrix": {
+       "vs total": 0.01794426644293511,
+       "vs inductive": 0.010572161617737686
+      },
+      "poleward": {
+       "vs total": 0.0021230356057027003,
+       "vs inductive": 0.0012508215710616295
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 0.960182855013847,
+     "E": 0.718593995055557
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.012451523515790175,
+       "vs inductive": 0.012967866954477757
+      },
+      "separatrix": {
+       "vs total": 0.02420376450178637,
+       "vs inductive": 0.02520745332558278
+      },
+      "poleward": {
+       "vs total": 0.00727904995944558,
+       "vs inductive": 0.007580899743664562
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.01060696391862019,
+       "vs inductive": 0.014760718836510915
+      },
+      "separatrix": {
+       "vs total": 0.03568671074074498,
+       "vs inductive": 0.04966185493657781
+      },
+      "poleward": {
+       "vs total": 0.012067284030260233,
+       "vs inductive": 0.016792909644794997
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.008690222652509901,
+       "vs inductive": 0.009050591360938826
+      },
+      "separatrix": {
+       "vs total": 0.017058781759682114,
+       "vs inductive": 0.017766180338052488
+      },
+      "poleward": {
+       "vs total": 0.004549044898678169,
+       "vs inductive": 0.0047376860302432355
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0074023227521718025,
+       "vs inductive": 0.010301119690819992
+      },
+      "separatrix": {
+       "vs total": 0.031568396775325414,
+       "vs inductive": 0.04393078287953791
+      },
+      "poleward": {
+       "vs total": 0.008378691476858666,
+       "vs inductive": 0.011659840653428896
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.001934665880866931,
+       "vs inductive": 0.002014893174528752
+      },
+      "separatrix": {
+       "vs total": 0.003797718388601231,
+       "vs inductive": 0.003955203291508952
+      },
+      "poleward": {
+       "vs total": 0.0010127439730568686,
+       "vs inductive": 0.0010547407379423199
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0016479463225556063,
+       "vs inductive": 0.002293292643543727
+      },
+      "separatrix": {
+       "vs total": 0.01633361832282899,
+       "vs inductive": 0.022729967735906534
+      },
+      "poleward": {
+       "vs total": 0.0018653450717365275,
+       "vs inductive": 0.0025958261334932406
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 0.21054678867886276,
+     "E": 0.17266529521022422
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.034068163287886755,
+       "vs inductive": 0.16180804039642394
+      },
+      "separatrix": {
+       "vs total": 0.011385996027839282,
+       "vs inductive": 0.05407822222929182
+      },
+      "poleward": {
+       "vs total": 0.005404215387363724,
+       "vs inductive": 0.025667527019880235
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.006771593763442632,
+       "vs inductive": 0.03921803599963763
+      },
+      "separatrix": {
+       "vs total": 0.05146452191351227,
+       "vs inductive": 0.29805944414511876
+      },
+      "poleward": {
+       "vs total": 0.013719178739014005,
+       "vs inductive": 0.07945533421936683
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.02421770187095554,
+       "vs inductive": 0.11502289834443251
+      },
+      "separatrix": {
+       "vs total": 0.008052444051127936,
+       "vs inductive": 0.038245390023069675
+      },
+      "poleward": {
+       "vs total": 0.003735659416189107,
+       "vs inductive": 0.017742656820508126
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.004829920810302375,
+       "vs inductive": 0.027972736527174313
+      },
+      "separatrix": {
+       "vs total": 0.0500512342595619,
+       "vs inductive": 0.2898743154993787
+      },
+      "poleward": {
+       "vs total": 0.00973076966344082,
+       "vs inductive": 0.0563562564879837
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.004854251956827504,
+       "vs inductive": 0.023055454739000884
+      },
+      "separatrix": {
+       "vs total": 0.001614048099013985,
+       "vs inductive": 0.007665982982413557
+      },
+      "poleward": {
+       "vs total": 0.0007487935039669212,
+       "vs inductive": 0.0035564232951043545
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0009681199459607302,
+       "vs inductive": 0.005606916808511059
+      },
+      "separatrix": {
+       "vs total": 0.027315056710188027,
+       "vs inductive": 0.1581965656557172
+      },
+      "poleward": {
+       "vs total": 0.0019505153112397476,
+       "vs inductive": 0.011296510447365508
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.04703648196918584,
+     "E": 0.0332556974893293
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0318392620587516,
+       "vs inductive": 0.6769056852425716
+      },
+      "separatrix": {
+       "vs total": 0.017026644309251937,
+       "vs inductive": 0.36198804834949805
+      },
+      "poleward": {
+       "vs total": 0.010432533947230448,
+       "vs inductive": 0.22179664614511188
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0010141745443268768,
+       "vs inductive": 0.030496264426638275
+      },
+      "separatrix": {
+       "vs total": 0.0408247169828147,
+       "vs inductive": 1.2276006839403704
+      },
+      "poleward": {
+       "vs total": 0.0028283883801332307,
+       "vs inductive": 0.08504973865127234
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.02638066297642327,
+       "vs inductive": 0.5608553589042982
+      },
+      "separatrix": {
+       "vs total": 0.013971778507950956,
+       "vs inductive": 0.2970413160810801
+      },
+      "poleward": {
+       "vs total": 0.008624404746235591,
+       "vs inductive": 0.1833556504477852
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0008315262324803076,
+       "vs inductive": 0.025004023227812863
+      },
+      "separatrix": {
+       "vs total": 0.03852107771205942,
+       "vs inductive": 1.1583301695722852
+      },
+      "poleward": {
+       "vs total": 0.0021153337257935273,
+       "vs inductive": 0.06360815996934875
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.007414443947096318,
+       "vs inductive": 0.15763177084446087
+      },
+      "separatrix": {
+       "vs total": 0.003926851422285588,
+       "vs inductive": 0.08348522801637492
+      },
+      "poleward": {
+       "vs total": 0.0024239414018754546,
+       "vs inductive": 0.05153322060657954
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00023370498193550467,
+       "vs inductive": 0.007027517074645426
+      },
+      "separatrix": {
+       "vs total": 0.02229976955051944,
+       "vs inductive": 0.6705548592891408
+      },
+      "poleward": {
+       "vs total": 0.0005945537110369528,
+       "vs inductive": 0.017878251124569748
+      }
+     }
+    }
+   }
+  },
+  "potential wind": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 49.44104065337689,
+     "E": 1.121764626329471
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0041838735316346125,
+       "vs inductive": 8.462349247393619e-05
+      },
+      "separatrix": {
+       "vs total": 0.045033319747864696,
+       "vs inductive": 0.0009108489455872499
+      },
+      "poleward": {
+       "vs total": 0.020013776097699294,
+       "vs inductive": 0.0004048008665111365
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0019481434546047543,
+       "vs inductive": 0.0017366775604070166
+      },
+      "separatrix": {
+       "vs total": 0.012467409970051956,
+       "vs inductive": 0.011114105113874556
+      },
+      "poleward": {
+       "vs total": 0.00444990549836499,
+       "vs inductive": 0.003966879855113223
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.002652696847244181,
+       "vs inductive": 5.3653742158095094e-05
+      },
+      "separatrix": {
+       "vs total": 0.03009984278775527,
+       "vs inductive": 0.0006088027757906712
+      },
+      "poleward": {
+       "vs total": 0.003896960081837866,
+       "vs inductive": 7.882034905290163e-05
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.001033430884264415,
+       "vs inductive": 0.0009212546553958534
+      },
+      "separatrix": {
+       "vs total": 0.009632789930148301,
+       "vs inductive": 0.008587175690918138
+      },
+      "poleward": {
+       "vs total": 0.002233107708429524,
+       "vs inductive": 0.0019907096872331244
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0006706916830533347,
+       "vs inductive": 1.356548475092677e-05
+      },
+      "separatrix": {
+       "vs total": 0.007608886468445783,
+       "vs inductive": 0.00015389818595831043
+      },
+      "poleward": {
+       "vs total": 0.0009855111493960996,
+       "vs inductive": 1.993305837361633e-05
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0002612377369933542,
+       "vs inductive": 0.00023288106155401858
+      },
+      "separatrix": {
+       "vs total": 0.005052091602752858,
+       "vs inductive": 0.004503700227456646
+      },
+      "poleward": {
+       "vs total": 0.0005645147126951888,
+       "vs inductive": 0.0005032381120292043
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 7.8164908827867565,
+     "E": 1.1162953809940317
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0070029831283547955,
+       "vs inductive": 0.0008959241727994025
+      },
+      "separatrix": {
+       "vs total": 0.03995098472608755,
+       "vs inductive": 0.005111115118686625
+      },
+      "poleward": {
+       "vs total": 0.016550668128165184,
+       "vs inductive": 0.002117403880635564
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.008944166769182684,
+       "vs inductive": 0.008012365652913604
+      },
+      "separatrix": {
+       "vs total": 0.043466627827625885,
+       "vs inductive": 0.03893828512388898
+      },
+      "poleward": {
+       "vs total": 0.016188916179324532,
+       "vs inductive": 0.014502358833473563
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.004096036661935123,
+       "vs inductive": 0.0005240250034648276
+      },
+      "separatrix": {
+       "vs total": 0.026021135190273534,
+       "vs inductive": 0.0033290047388882015
+      },
+      "poleward": {
+       "vs total": 0.00421313042520371,
+       "vs inductive": 0.0005390053527065118
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0051892490313977194,
+       "vs inductive": 0.004648634330795877
+      },
+      "separatrix": {
+       "vs total": 0.03548624366750384,
+       "vs inductive": 0.031789295442487875
+      },
+      "poleward": {
+       "vs total": 0.008998301620043754,
+       "vs inductive": 0.008060860748192834
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0010010711557385454,
+       "vs inductive": 0.00012807168469204956
+      },
+      "separatrix": {
+       "vs total": 0.0063594159107359756,
+       "vs inductive": 0.0008135896281463709
+      },
+      "poleward": {
+       "vs total": 0.001029820225184701,
+       "vs inductive": 0.00013174968673635129
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0012682250271897383,
+       "vs inductive": 0.001136101652647185
+      },
+      "separatrix": {
+       "vs total": 0.01858781549821372,
+       "vs inductive": 0.016651341405409883
+      },
+      "poleward": {
+       "vs total": 0.002199175509756909,
+       "vs inductive": 0.001970065940610272
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 1.4372616392856168,
+     "E": 0.9996515174749907
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.03348865727355173,
+       "vs inductive": 0.023300320803244345
+      },
+      "separatrix": {
+       "vs total": 0.0649093622011069,
+       "vs inductive": 0.0451618274828303
+      },
+      "poleward": {
+       "vs total": 0.019075988951608714,
+       "vs inductive": 0.013272453970934848
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.054703855896573214,
+       "vs inductive": 0.054722925879959756
+      },
+      "separatrix": {
+       "vs total": 0.18355413497520062,
+       "vs inductive": 0.18361812268223038
+      },
+      "poleward": {
+       "vs total": 0.06194813869427492,
+       "vs inductive": 0.061969734063675584
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.023375341604316372,
+       "vs inductive": 0.016263804004353
+      },
+      "separatrix": {
+       "vs total": 0.04588545869226249,
+       "vs inductive": 0.03192561287245488
+      },
+      "poleward": {
+       "vs total": 0.012236220291072524,
+       "vs inductive": 0.008513564932516027
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.03817089841249436,
+       "vs inductive": 0.03818420494064755
+      },
+      "separatrix": {
+       "vs total": 0.1627859398038996,
+       "vs inductive": 0.1628426876348659
+      },
+      "poleward": {
+       "vs total": 0.043205652087619936,
+       "vs inductive": 0.04322071375108062
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.005203945092979618,
+       "vs inductive": 0.0036207360933714276
+      },
+      "separatrix": {
+       "vs total": 0.010215261709601306,
+       "vs inductive": 0.007107447544956914
+      },
+      "poleward": {
+       "vs total": 0.002724121064472325,
+       "vs inductive": 0.0018953550209733108
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.008497811715703987,
+       "vs inductive": 0.00850077408692233
+      },
+      "separatrix": {
+       "vs total": 0.08422605107119417,
+       "vs inductive": 0.08425541261012624
+      },
+      "poleward": {
+       "vs total": 0.009618851708385032,
+       "vs inductive": 0.009622204878637297
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 0.2907238231875624,
+     "E": 0.5605948774034524
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.06314314009437988,
+       "vs inductive": 0.21719286504306415
+      },
+      "separatrix": {
+       "vs total": 0.020957880077833602,
+       "vs inductive": 0.07208862296885965
+      },
+      "poleward": {
+       "vs total": 0.009769368209628924,
+       "vs inductive": 0.03360360393763173
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.04907958418928201,
+       "vs inductive": 0.08754911285776898
+      },
+      "separatrix": {
+       "vs total": 0.37312084791210615,
+       "vs inductive": 0.6655801951675279
+      },
+      "poleward": {
+       "vs total": 0.09937875843017921,
+       "vs inductive": 0.1772737540708166
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.044933612502597024,
+       "vs inductive": 0.15455772426880823
+      },
+      "separatrix": {
+       "vs total": 0.014940534096394939,
+       "vs inductive": 0.051390814597109764
+      },
+      "poleward": {
+       "vs total": 0.006931156144763678,
+       "vs inductive": 0.023841032595020593
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.03505979395678314,
+       "vs inductive": 0.0625403395035861
+      },
+      "separatrix": {
+       "vs total": 0.3633156712082705,
+       "vs inductive": 0.6480895310550568
+      },
+      "poleward": {
+       "vs total": 0.07063444391656783,
+       "vs inductive": 0.12599908911713653
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.009006570275638285,
+       "vs inductive": 0.030979815059145106
+      },
+      "separatrix": {
+       "vs total": 0.0029947018829268694,
+       "vs inductive": 0.010300847897816814
+      },
+      "poleward": {
+       "vs total": 0.0013893101278317323,
+       "vs inductive": 0.004778796978517339
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00702744192174569,
+       "vs inductive": 0.012535687008584878
+      },
+      "separatrix": {
+       "vs total": 0.19827588886007103,
+       "vs inductive": 0.35368837078647547
+      },
+      "poleward": {
+       "vs total": 0.01415850541171753,
+       "vs inductive": 0.025256216177530016
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.06881088521507676,
+     "E": 0.16424950011553477
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0538478591018445,
+       "vs inductive": 0.7825485594835249
+      },
+      "separatrix": {
+       "vs total": 0.028802209543050558,
+       "vs inductive": 0.41857054233535523
+      },
+      "poleward": {
+       "vs total": 0.01752100185755018,
+       "vs inductive": 0.2546254390244532
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0071380312374294186,
+       "vs inductive": 0.04345846551988563
+      },
+      "separatrix": {
+       "vs total": 0.295068695360593,
+       "vs inductive": 1.7964663219859949
+      },
+      "poleward": {
+       "vs total": 0.020401152543763096,
+       "vs inductive": 0.12420830827133547
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0447558341684903,
+       "vs inductive": 0.6504179393798019
+      },
+      "separatrix": {
+       "vs total": 0.023703672740880363,
+       "vs inductive": 0.34447562572101287
+      },
+      "poleward": {
+       "vs total": 0.014631642451869334,
+       "vs inductive": 0.21263557947461892
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.006025549839918891,
+       "vs inductive": 0.03668534659576107
+      },
+      "separatrix": {
+       "vs total": 0.2791381105788566,
+       "vs inductive": 1.699476165117751
+      },
+      "poleward": {
+       "vs total": 0.01532849684837084,
+       "vs inductive": 0.09332446575233787
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.01257879704563033,
+       "vs inductive": 0.18280243025959883
+      },
+      "separatrix": {
+       "vs total": 0.006662005665687978,
+       "vs inductive": 0.09681615989774106
+      },
+      "poleward": {
+       "vs total": 0.0041122796767349,
+       "vs inductive": 0.05976205165623827
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0016935008482015254,
+       "vs inductive": 0.010310538826664918
+      },
+      "separatrix": {
+       "vs total": 0.16159117287553557,
+       "vs inductive": 0.9838153100123329
+      },
+      "poleward": {
+       "vs total": 0.004308323562330687,
+       "vs inductive": 0.026230360270808547
+      }
+     }
+    }
+   }
+  },
+  "external, alone": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 10.197980764627667,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.16346813479439792,
+       "vs inductive": 0.016029460985197908
+      },
+      "separatrix": {
+       "vs total": 1.7662598331044899,
+       "vs inductive": 0.17319701555339978
+      },
+      "poleward": {
+       "vs total": 0.7846213779465142,
+       "vs inductive": 0.07693889565550294
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.2751099637653329,
+       "vs inductive": 0.2751099637653329
+      },
+      "separatrix": {
+       "vs total": 1.7610030247164696,
+       "vs inductive": 1.7610030247164696
+      },
+      "poleward": {
+       "vs total": 0.628719237977976,
+       "vs inductive": 0.628719237977976
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.1040760717459543,
+       "vs inductive": 0.010205556781098142
+      },
+      "separatrix": {
+       "vs total": 1.180939102199148,
+       "vs inductive": 0.115801267864253
+      },
+      "poleward": {
+       "vs total": 0.15289357367344017,
+       "vs inductive": 0.014992534032203814
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.14598648436944303,
+       "vs inductive": 0.14598648436944303
+      },
+      "separatrix": {
+       "vs total": 1.360765546180584,
+       "vs inductive": 1.360765546180584
+      },
+      "poleward": {
+       "vs total": 0.3154575195885859,
+       "vs inductive": 0.3154575195885859
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.026313960983179965,
+       "vs inductive": 0.002580310905709058
+      },
+      "separatrix": {
+       "vs total": 0.2985275598077891,
+       "vs inductive": 0.029273202872008804
+      },
+      "poleward": {
+       "vs total": 0.03866560990759596,
+       "vs inductive": 0.003791496650171183
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.03690346762716645,
+       "vs inductive": 0.03690346762716645
+      },
+      "separatrix": {
+       "vs total": 0.7136784728339224,
+       "vs inductive": 0.7136784728339224
+      },
+      "poleward": {
+       "vs total": 0.07974556284758164,
+       "vs inductive": 0.07974556284758164
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 6.297144302425851,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.3320260261397937,
+       "vs inductive": 0.05272644395522066
+      },
+      "separatrix": {
+       "vs total": 1.894444127560627,
+       "vs inductive": 0.3008417842403309
+      },
+      "poleward": {
+       "vs total": 0.7929345493652079,
+       "vs inductive": 0.1259197044380491
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.37610297636625994,
+       "vs inductive": 0.37610297636625994
+      },
+      "separatrix": {
+       "vs total": 1.8284018004021503,
+       "vs inductive": 1.8284018004021503
+      },
+      "poleward": {
+       "vs total": 0.6810295037955344,
+       "vs inductive": 0.6810295037955344
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.19456030619776357,
+       "vs inductive": 0.030896593257806252
+      },
+      "separatrix": {
+       "vs total": 1.2359948896843065,
+       "vs inductive": 0.1962786352550574
+      },
+      "poleward": {
+       "vs total": 0.20012223061291143,
+       "vs inductive": 0.03177983876529847
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.21814435219502917,
+       "vs inductive": 0.21814435219502917
+      },
+      "separatrix": {
+       "vs total": 1.4917618235691097,
+       "vs inductive": 1.4917618235691097
+      },
+      "poleward": {
+       "vs total": 0.37826834896609995,
+       "vs inductive": 0.37826834896609995
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.04755051577011129,
+       "vs inductive": 0.007551123729496462
+      },
+      "separatrix": {
+       "vs total": 0.30207004253887326,
+       "vs inductive": 0.04796936961131838
+      },
+      "poleward": {
+       "vs total": 0.04891610025770572,
+       "vs inductive": 0.007767981470404253
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.05331332717773838,
+       "vs inductive": 0.05331332717773838
+      },
+      "separatrix": {
+       "vs total": 0.7813898163229845,
+       "vs inductive": 0.7813898163229845
+      },
+      "poleward": {
+       "vs total": 0.09244838820063568,
+       "vs inductive": 0.09244838820063568
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 3.089393381594736,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.9577595405977187,
+       "vs inductive": 0.3100154050641896
+      },
+      "separatrix": {
+       "vs total": 1.8557385701101536,
+       "vs inductive": 0.6006805676369471
+      },
+      "poleward": {
+       "vs total": 0.547901862713709,
+       "vs inductive": 0.1773493353024805
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.6278468328956778,
+       "vs inductive": 0.6278468328956778
+      },
+      "separatrix": {
+       "vs total": 2.107117269542325,
+       "vs inductive": 2.107117269542325
+      },
+      "poleward": {
+       "vs total": 0.7108228970998681,
+       "vs inductive": 0.7108228970998681
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.6683462443955722,
+       "vs inductive": 0.2163357532832461
+      },
+      "separatrix": {
+       "vs total": 1.3119540489747337,
+       "vs inductive": 0.4246639669751305
+      },
+      "poleward": {
+       "vs total": 0.34985721449506746,
+       "vs inductive": 0.1132446313180331
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.4379753226565912,
+       "vs inductive": 0.4379753226565912
+      },
+      "separatrix": {
+       "vs total": 1.8678162769518054,
+       "vs inductive": 1.8678162769518054
+      },
+      "poleward": {
+       "vs total": 0.4957444078111169,
+       "vs inductive": 0.4957444078111169
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.14879084198590736,
+       "vs inductive": 0.04816183101586821
+      },
+      "separatrix": {
+       "vs total": 0.29207406470585157,
+       "vs inductive": 0.0945409109911033
+      },
+      "poleward": {
+       "vs total": 0.07788788372909042,
+       "vs inductive": 0.025211384277933846
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.09750442124253506,
+       "vs inductive": 0.09750442124253506
+      },
+      "separatrix": {
+       "vs total": 0.9664149861618861,
+       "vs inductive": 0.9664149861618861
+      },
+      "poleward": {
+       "vs total": 0.1103673042325268,
+       "vs inductive": 0.1103673042325268
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 2.0819438655644893,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 1.7520038902212023,
+       "vs inductive": 0.8415231165448216
+      },
+      "separatrix": {
+       "vs total": 0.5778932184168455,
+       "vs inductive": 0.27757387121489846
+      },
+      "poleward": {
+       "vs total": 0.2733474385900479,
+       "vs inductive": 0.13129433656268807
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.33200658174839437,
+       "vs inductive": 0.33200658174839437
+      },
+      "separatrix": {
+       "vs total": 2.5196159689354425,
+       "vs inductive": 2.5196159689354425
+      },
+      "poleward": {
+       "vs total": 0.6709593893734667,
+       "vs inductive": 0.6709593893734667
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 1.244993628531181,
+       "vs inductive": 0.5979957717032964
+      },
+      "separatrix": {
+       "vs total": 0.41396337883786183,
+       "vs inductive": 0.19883503378013584
+      },
+      "poleward": {
+       "vs total": 0.19204432369488098,
+       "vs inductive": 0.09224279620181348
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.2368463933660804,
+       "vs inductive": 0.2368463933660804
+      },
+      "separatrix": {
+       "vs total": 2.4543786023405283,
+       "vs inductive": 2.4543786023405283
+      },
+      "poleward": {
+       "vs total": 0.4771709087011467,
+       "vs inductive": 0.4771709087011467
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.24954857743273384,
+       "vs inductive": 0.11986325931274439
+      },
+      "separatrix": {
+       "vs total": 0.08297538810161914,
+       "vs inductive": 0.03985476720772274
+      },
+      "poleward": {
+       "vs total": 0.038494160484888115,
+       "vs inductive": 0.018489528522639093
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.047473859079337544,
+       "vs inductive": 0.047473859079337544
+      },
+      "separatrix": {
+       "vs total": 1.3394528314755776,
+       "vs inductive": 1.3394528314755776
+      },
+      "poleward": {
+       "vs total": 0.095647747245923,
+       "vs inductive": 0.095647747245923
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.6569543861869661,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.7256344885570496,
+       "vs inductive": 1.104543182622937
+      },
+      "separatrix": {
+       "vs total": 0.38410307121930215,
+       "vs inductive": 0.5846723597488673
+      },
+      "poleward": {
+       "vs total": 0.23732575559894198,
+       "vs inductive": 0.3612514971951191
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.06354065840682145,
+       "vs inductive": 0.06354065840682145
+      },
+      "separatrix": {
+       "vs total": 2.593552400223674,
+       "vs inductive": 2.593552400223674
+      },
+      "poleward": {
+       "vs total": 0.16404050509516518,
+       "vs inductive": 0.16404050509516518
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.6008807092302125,
+       "vs inductive": 0.9146460117540104
+      },
+      "separatrix": {
+       "vs total": 0.3182396206151583,
+       "vs inductive": 0.48441661598799163
+      },
+      "poleward": {
+       "vs total": 0.19644079617429153,
+       "vs inductive": 0.2990174056291108
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.05300429441987864,
+       "vs inductive": 0.05300429441987864
+      },
+      "separatrix": {
+       "vs total": 2.4554637420415664,
+       "vs inductive": 2.4554637420415664
+      },
+      "poleward": {
+       "vs total": 0.1348385213936418,
+       "vs inductive": 0.1348385213936418
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.16887987758972808,
+       "vs inductive": 0.25706484520169665
+      },
+      "separatrix": {
+       "vs total": 0.08944247119553132,
+       "vs inductive": 0.13614715583933468
+      },
+      "poleward": {
+       "vs total": 0.055210469019439365,
+       "vs inductive": 0.08404003410326075
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.014897036772078905,
+       "vs inductive": 0.014897036772078905
+      },
+      "separatrix": {
+       "vs total": 1.421452308892847,
+       "vs inductive": 1.421452308892847
+      },
+      "poleward": {
+       "vs total": 0.03789858057317327,
+       "vs inductive": 0.03789858057317327
+      }
+     }
+    }
+   }
+  },
+  "external + balancing potential": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 5.866139439430761,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.06505837009116368,
+       "vs inductive": 0.011090491585293245
+      },
+      "separatrix": {
+       "vs total": 0.7042715088656152,
+       "vs inductive": 0.12005706924245163
+      },
+      "poleward": {
+       "vs total": 0.3114553786216662,
+       "vs inductive": 0.05309375643683801
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.053846902700628516,
+       "vs inductive": 0.053846902700628516
+      },
+      "separatrix": {
+       "vs total": 0.34468476696794803,
+       "vs inductive": 0.34468476696794803
+      },
+      "poleward": {
+       "vs total": 0.1230217492898099,
+       "vs inductive": 0.1230217492898099
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.041484135776220475,
+       "vs inductive": 0.007071795037358679
+      },
+      "separatrix": {
+       "vs total": 0.47071567226290545,
+       "vs inductive": 0.08024283723957691
+      },
+      "poleward": {
+       "vs total": 0.0609425170759169,
+       "vs inductive": 0.010388862676239187
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.028575495612333118,
+       "vs inductive": 0.028575495612333118
+      },
+      "separatrix": {
+       "vs total": 0.2663571902391252,
+       "vs inductive": 0.2663571902391252
+      },
+      "poleward": {
+       "vs total": 0.06174787347519945,
+       "vs inductive": 0.06174787347519945
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.01048861587561193,
+       "vs inductive": 0.0017879929353724544
+      },
+      "separatrix": {
+       "vs total": 0.11899162190856631,
+       "vs inductive": 0.020284485757146108
+      },
+      "poleward": {
+       "vs total": 0.015411922629912242,
+       "vs inductive": 0.0026272683745492053
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.007223523617490651,
+       "vs inductive": 0.007223523617490651
+      },
+      "separatrix": {
+       "vs total": 0.1396961613378574,
+       "vs inductive": 0.1396961613378574
+      },
+      "poleward": {
+       "vs total": 0.015609480456015986,
+       "vs inductive": 0.015609480456015986
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 2.351375928719867,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.09543384911141785,
+       "vs inductive": 0.040586385165290784
+      },
+      "separatrix": {
+       "vs total": 0.544537190000721,
+       "vs inductive": 0.23158236135264734
+      },
+      "poleward": {
+       "vs total": 0.22648875397098023,
+       "vs inductive": 0.09632179661475268
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0982749284568336,
+       "vs inductive": 0.0982749284568336
+      },
+      "separatrix": {
+       "vs total": 0.4778165091464887,
+       "vs inductive": 0.4778165091464887
+      },
+      "poleward": {
+       "vs total": 0.17787443274409803,
+       "vs inductive": 0.17787443274409803
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.05591947877880429,
+       "vs inductive": 0.02378159872090206
+      },
+      "separatrix": {
+       "vs total": 0.3552429966522921,
+       "vs inductive": 0.15107877575564577
+      },
+      "poleward": {
+       "vs total": 0.05751805451113615,
+       "vs inductive": 0.024461445661923594
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.057013667524343246,
+       "vs inductive": 0.057013667524343246
+      },
+      "separatrix": {
+       "vs total": 0.38988317791512855,
+       "vs inductive": 0.38988317791512855
+      },
+      "poleward": {
+       "vs total": 0.09886327920939056,
+       "vs inductive": 0.09886327920939056
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.013666737010441108,
+       "vs inductive": 0.005812229700710398
+      },
+      "separatrix": {
+       "vs total": 0.08681947291110217,
+       "vs inductive": 0.03692283817771679
+      },
+      "poleward": {
+       "vs total": 0.014059223334884224,
+       "vs inductive": 0.005979147427327083
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.013933859290190406,
+       "vs inductive": 0.013933859290190406
+      },
+      "separatrix": {
+       "vs total": 0.20422244022224467,
+       "vs inductive": 0.20422244022224467
+      },
+      "poleward": {
+       "vs total": 0.02416211732538604,
+       "vs inductive": 0.02416211732538604
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 1.1806259401070045,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.23254939348915454,
+       "vs inductive": 0.19697127226264208
+      },
+      "separatrix": {
+       "vs total": 0.4507150578915375,
+       "vs inductive": 0.3817594062440196
+      },
+      "poleward": {
+       "vs total": 0.13227515528154998,
+       "vs inductive": 0.11203815771620383
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.18538433832644216,
+       "vs inductive": 0.18538433832644216
+      },
+      "separatrix": {
+       "vs total": 0.622135621916405,
+       "vs inductive": 0.622135621916405
+      },
+      "poleward": {
+       "vs total": 0.2097679151191876,
+       "vs inductive": 0.2097679151191876
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.16219581380012982,
+       "vs inductive": 0.13738120457138983
+      },
+      "separatrix": {
+       "vs total": 0.31838804424010353,
+       "vs inductive": 0.26967732405680234
+      },
+      "poleward": {
+       "vs total": 0.0849041583953892,
+       "vs inductive": 0.07191452898933766
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.12927853615647716,
+       "vs inductive": 0.12927853615647716
+      },
+      "separatrix": {
+       "vs total": 0.5513291292095628,
+       "vs inductive": 0.5513291292095628
+      },
+      "poleward": {
+       "vs total": 0.14633041605419256,
+       "vs inductive": 0.14633041605419256
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.03610895653664661,
+       "vs inductive": 0.030584586794166084
+      },
+      "separatrix": {
+       "vs total": 0.07088130845387669,
+       "vs inductive": 0.06003705834843207
+      },
+      "poleward": {
+       "vs total": 0.018902038191278107,
+       "vs inductive": 0.01601018370777534
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.02878072308155562,
+       "vs inductive": 0.02878072308155562
+      },
+      "separatrix": {
+       "vs total": 0.28526010741453733,
+       "vs inductive": 0.28526010741453733
+      },
+      "poleward": {
+       "vs total": 0.0325775051344963,
+       "vs inductive": 0.0325775051344963
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 0.5348585602142029,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.15432991971398022,
+       "vs inductive": 0.28854342286710977
+      },
+      "separatrix": {
+       "vs total": 0.050866196383161574,
+       "vs inductive": 0.09510214506577294
+      },
+      "poleward": {
+       "vs total": 0.023959283158168015,
+       "vs inductive": 0.044795549590853856
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.06087333990437664,
+       "vs inductive": 0.06087333990437664
+      },
+      "separatrix": {
+       "vs total": 0.46207459023808045,
+       "vs inductive": 0.46207459023808045
+      },
+      "poleward": {
+       "vs total": 0.12291681088195663,
+       "vs inductive": 0.12291681088195663
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.10957673028158524,
+       "vs inductive": 0.20487048059528373
+      },
+      "separatrix": {
+       "vs total": 0.03643452569802458,
+       "vs inductive": 0.0681199262912294
+      },
+      "poleward": {
+       "vs total": 0.01690256766905841,
+       "vs inductive": 0.031601939141236116
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.043416798370302,
+       "vs inductive": 0.043416798370302
+      },
+      "separatrix": {
+       "vs total": 0.449917179551537,
+       "vs inductive": 0.449917179551537
+      },
+      "poleward": {
+       "vs total": 0.08747117729273435,
+       "vs inductive": 0.08747117729273435
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.02196381209515336,
+       "vs inductive": 0.041064710801968246
+      },
+      "separatrix": {
+       "vs total": 0.0073030093456923845,
+       "vs inductive": 0.01365409453812918
+      },
+      "poleward": {
+       "vs total": 0.003388031793664135,
+       "vs inductive": 0.006334444366576612
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.008702557979256677,
+       "vs inductive": 0.008702557979256677
+      },
+      "separatrix": {
+       "vs total": 0.24553862729876283,
+       "vs inductive": 0.24553862729876283
+      },
+      "poleward": {
+       "vs total": 0.017533438354200702,
+       "vs inductive": 0.017533438354200702
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.09749356461064476,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.020288146207554328,
+       "vs inductive": 0.20809728609860656
+      },
+      "separatrix": {
+       "vs total": 0.010761814602205821,
+       "vs inductive": 0.11038487150597835
+      },
+      "poleward": {
+       "vs total": 0.006630374077341359,
+       "vs inductive": 0.06800832551174794
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.007573557971549537,
+       "vs inductive": 0.007573557971549537
+      },
+      "separatrix": {
+       "vs total": 0.3094589588378387,
+       "vs inductive": 0.3094589588378387
+      },
+      "poleward": {
+       "vs total": 0.019647881218111566,
+       "vs inductive": 0.019647881218111566
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.016795489942756696,
+       "vs inductive": 0.1722728060034733
+      },
+      "separatrix": {
+       "vs total": 0.00889526036152641,
+       "vs inductive": 0.09123946177423066
+      },
+      "poleward": {
+       "vs total": 0.005490806024606826,
+       "vs inductive": 0.05631967655029526
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.006327126934007827,
+       "vs inductive": 0.006327126934007827
+      },
+      "separatrix": {
+       "vs total": 0.2931088890766168,
+       "vs inductive": 0.2931088890766168
+      },
+      "poleward": {
+       "vs total": 0.016095684059158098,
+       "vs inductive": 0.016095684059158098
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.004720480856072428,
+       "vs inductive": 0.04841838407411175
+      },
+      "separatrix": {
+       "vs total": 0.0025000697488654303,
+       "vs inductive": 0.025643433583025045
+      },
+      "poleward": {
+       "vs total": 0.0015432268497815643,
+       "vs inductive": 0.015829012468101592
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00177827662933034,
+       "vs inductive": 0.00177827662933034
+      },
+      "separatrix": {
+       "vs total": 0.16968039848525818,
+       "vs inductive": 0.16968039848525818
+      },
+      "poleward": {
+       "vs total": 0.004523996726618603,
+       "vs inductive": 0.004523996726618603
+      }
+     }
+    }
+   }
+  }
+ },
+ "inductive_share_m2": {
+  "characteristic (compatible)": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 14.698932767699043,
+     "E": 3.558233941986456
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.003210135956624024,
+       "vs inductive": 0.00021839245116341433
+      },
+      "separatrix": {
+       "vs total": 0.03493402613911989,
+       "vs inductive": 0.0023766369090337997
+      },
+      "poleward": {
+       "vs total": 0.013055449566255484,
+       "vs inductive": 0.0008881903041930282
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.005738175791894705,
+       "vs inductive": 0.0016126471405337817
+      },
+      "separatrix": {
+       "vs total": 0.03187668945529503,
+       "vs inductive": 0.008958570452368633
+      },
+      "poleward": {
+       "vs total": 0.006758435856870083,
+       "vs inductive": 0.001899379289574493
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.002154507478968331,
+       "vs inductive": 0.0001465757761476989
+      },
+      "separatrix": {
+       "vs total": 0.02138315463487618,
+       "vs inductive": 0.0014547419852049218
+      },
+      "poleward": {
+       "vs total": 0.0018663201563298261,
+       "vs inductive": 0.0001269697729641346
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.002954592656058816,
+       "vs inductive": 0.0008303536822565845
+      },
+      "separatrix": {
+       "vs total": 0.024349965066721116,
+       "vs inductive": 0.006843272663833692
+      },
+      "poleward": {
+       "vs total": 0.0028325784388343335,
+       "vs inductive": 0.0007960630146912121
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0005260405514070984,
+       "vs inductive": 3.5787669739062584e-05
+      },
+      "separatrix": {
+       "vs total": 0.005219939326845414,
+       "vs inductive": 0.00035512369566831743
+      },
+      "poleward": {
+       "vs total": 0.00045581374070841426,
+       "vs inductive": 3.1009988814294504e-05
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0007212578377955651,
+       "vs inductive": 0.0002027010729353305
+      },
+      "separatrix": {
+       "vs total": 0.012557386838791068,
+       "vs inductive": 0.003529106585887001
+      },
+      "poleward": {
+       "vs total": 0.0006915263401398249,
+       "vs inductive": 0.00019434538352859575
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 3.2296406600857814,
+     "E": 1.624712452420774
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.003953138254187102,
+       "vs inductive": 0.0012240179853575737
+      },
+      "separatrix": {
+       "vs total": 0.025000061760462048,
+       "vs inductive": 0.007740818373211227
+      },
+      "poleward": {
+       "vs total": 0.00856603062679285,
+       "vs inductive": 0.002652316938121943
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.007508410588103871,
+       "vs inductive": 0.004621378125659442
+      },
+      "separatrix": {
+       "vs total": 0.03090178774086178,
+       "vs inductive": 0.019019850370949654
+      },
+      "poleward": {
+       "vs total": 0.006424422438108672,
+       "vs inductive": 0.0039541904344590146
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.002254611785152416,
+       "vs inductive": 0.0006980998886397882
+      },
+      "separatrix": {
+       "vs total": 0.015085444239795447,
+       "vs inductive": 0.004670935818412309
+      },
+      "poleward": {
+       "vs total": 0.001866090310454087,
+       "vs inductive": 0.0005778012190385672
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0042326183951406,
+       "vs inductive": 0.0026051492304586714
+      },
+      "separatrix": {
+       "vs total": 0.024692083460085505,
+       "vs inductive": 0.015197817572761889
+      },
+      "poleward": {
+       "vs total": 0.0029917012104556688,
+       "vs inductive": 0.0018413727339863257
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0005302850633343445,
+       "vs inductive": 0.00016419320882598122
+      },
+      "separatrix": {
+       "vs total": 0.003547995267857818,
+       "vs inductive": 0.0010985727643655504
+      },
+      "poleward": {
+       "vs total": 0.0004389420543202398,
+       "vs inductive": 0.0001359104929984939
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0009954857500348942,
+       "vs inductive": 0.0006127150367756766
+      },
+      "separatrix": {
+       "vs total": 0.012628346566565217,
+       "vs inductive": 0.007772665586300733
+      },
+      "poleward": {
+       "vs total": 0.0007036645216272359,
+       "vs inductive": 0.0004331009592366922
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 0.8045686499641046,
+     "E": 0.6132204973251989
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.008043973390211385,
+       "vs inductive": 0.009997870772829966
+      },
+      "separatrix": {
+       "vs total": 0.01934825807650359,
+       "vs inductive": 0.024047989040297306
+      },
+      "poleward": {
+       "vs total": 0.004640085875516486,
+       "vs inductive": 0.005767172106101202
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.007780192960842031,
+       "vs inductive": 0.012687431347742592
+      },
+      "separatrix": {
+       "vs total": 0.02281237625224198,
+       "vs inductive": 0.03720093563693171
+      },
+      "poleward": {
+       "vs total": 0.00545609421683209,
+       "vs inductive": 0.008897442666432352
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.005504868759258295,
+       "vs inductive": 0.006842012498876126
+      },
+      "separatrix": {
+       "vs total": 0.013225242625329302,
+       "vs inductive": 0.016437680769589194
+      },
+      "poleward": {
+       "vs total": 0.00276459336163439,
+       "vs inductive": 0.0034361186727294565
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.005324426402612993,
+       "vs inductive": 0.008682727380832119
+      },
+      "separatrix": {
+       "vs total": 0.019553739376691633,
+       "vs inductive": 0.031886963110305214
+      },
+      "poleward": {
+       "vs total": 0.003588327198882359,
+       "vs inductive": 0.0058516100073860095
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.001173519482979064,
+       "vs inductive": 0.0014585697355115933
+      },
+      "separatrix": {
+       "vs total": 0.002819336141506912,
+       "vs inductive": 0.003504158584395123
+      },
+      "poleward": {
+       "vs total": 0.0005893558110016194,
+       "vs inductive": 0.0007325115277955625
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0011350528801057351,
+       "vs inductive": 0.0018509702220599483
+      },
+      "separatrix": {
+       "vs total": 0.009619326357855371,
+       "vs inductive": 0.015686570164914294
+      },
+      "poleward": {
+       "vs total": 0.0007649787368337906,
+       "vs inductive": 0.0012474774411007862
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 0.1719224019212398,
+     "E": 0.1412308903165346
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.029505343696414676,
+       "vs inductive": 0.1716201226058458
+      },
+      "separatrix": {
+       "vs total": 0.01667459027644201,
+       "vs inductive": 0.0969890490715741
+      },
+      "poleward": {
+       "vs total": 0.0025709831762107324,
+       "vs inductive": 0.014954323273057445
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.007100032725257258,
+       "vs inductive": 0.05027251976776657
+      },
+      "separatrix": {
+       "vs total": 0.04653718475317291,
+       "vs inductive": 0.3295113742388167
+      },
+      "poleward": {
+       "vs total": 0.01046341914566528,
+       "vs inductive": 0.07408732694535931
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.020559310822248277,
+       "vs inductive": 0.11958482776239249
+      },
+      "separatrix": {
+       "vs total": 0.011528481645015083,
+       "vs inductive": 0.06705630863798918
+      },
+      "poleward": {
+       "vs total": 0.001474111216235015,
+       "vs inductive": 0.00857428234925619
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.004959470131573823,
+       "vs inductive": 0.035116043809243006
+      },
+      "separatrix": {
+       "vs total": 0.04521713779223071,
+       "vs inductive": 0.3201646445114629
+      },
+      "poleward": {
+       "vs total": 0.007205998124739492,
+       "vs inductive": 0.0510228187940259
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.003905750535493422,
+       "vs inductive": 0.022718101258745235
+      },
+      "separatrix": {
+       "vs total": 0.0021901210677350686,
+       "vs inductive": 0.012739009246383118
+      },
+      "poleward": {
+       "vs total": 0.00028005898847239933,
+       "vs inductive": 0.0016289848521352005
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0009421740551008761,
+       "vs inductive": 0.006671161337220368
+      },
+      "separatrix": {
+       "vs total": 0.024014659250907608,
+       "vs inductive": 0.1700382911775505
+      },
+      "poleward": {
+       "vs total": 0.0013690228534107814,
+       "vs inductive": 0.009693508625078059
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.03760743547528299,
+     "E": 0.027563370597330515
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.026559740799238653,
+       "vs inductive": 0.7062364254189761
+      },
+      "separatrix": {
+       "vs total": 0.00930063464507471,
+       "vs inductive": 0.2473083986592873
+      },
+      "poleward": {
+       "vs total": 0.004371900135528597,
+       "vs inductive": 0.11625095091639451
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0010314579317269236,
+       "vs inductive": 0.037421327993421065
+      },
+      "separatrix": {
+       "vs total": 0.0354309893272117,
+       "vs inductive": 1.2854374686179764
+      },
+      "poleward": {
+       "vs total": 0.0023072894811992247,
+       "vs inductive": 0.08370853894852334
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.022016643515367522,
+       "vs inductive": 0.5854332590648911
+      },
+      "separatrix": {
+       "vs total": 0.007492051945102261,
+       "vs inductive": 0.19921730504666602
+      },
+      "poleward": {
+       "vs total": 0.003439338392502123,
+       "vs inductive": 0.09145368060958542
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0008445689639466937,
+       "vs inductive": 0.030640990040183596
+      },
+      "separatrix": {
+       "vs total": 0.033580830658716136,
+       "vs inductive": 1.2183136507248649
+      },
+      "poleward": {
+       "vs total": 0.0014975524183063439,
+       "vs inductive": 0.05433125143451724
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0060548147799908665,
+       "vs inductive": 0.16100046981321864
+      },
+      "separatrix": {
+       "vs total": 0.002060394566944594,
+       "vs inductive": 0.054786893626361785
+      },
+      "poleward": {
+       "vs total": 0.0009458557199523941,
+       "vs inductive": 0.02515076361891376
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00023226518887994093,
+       "vs inductive": 0.008426588760608094
+      },
+      "separatrix": {
+       "vs total": 0.0194443702858427,
+       "vs inductive": 0.705442399258887
+      },
+      "poleward": {
+       "vs total": 0.00041187218416312326,
+       "vs inductive": 0.014942736509990277
+      }
+     }
+    }
+   }
+  },
+  "potential wind": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 49.70237473267276,
+     "E": 1.116889047257321
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.005403059884343339,
+       "vs inductive": 0.00010870828433055814
+      },
+      "separatrix": {
+       "vs total": 0.05917423064188362,
+       "vs inductive": 0.0011905714960332543
+      },
+      "poleward": {
+       "vs total": 0.021884884044703228,
+       "vs inductive": 0.00044031868019209154
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.002309291072676976,
+       "vs inductive": 0.002067610098198892
+      },
+      "separatrix": {
+       "vs total": 0.012821483237950073,
+       "vs inductive": 0.011479639154341281
+      },
+      "poleward": {
+       "vs total": 0.0027125653994575106,
+       "vs inductive": 0.0024286793805692684
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.003653674718684682,
+       "vs inductive": 7.351106940737124e-05
+      },
+      "separatrix": {
+       "vs total": 0.036262158266290416,
+       "vs inductive": 0.0007295860300705677
+      },
+      "poleward": {
+       "vs total": 0.0031649584968671254,
+       "vs inductive": 6.367821485170572e-05
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0011891247369056443,
+       "vs inductive": 0.0010646757973190874
+      },
+      "separatrix": {
+       "vs total": 0.009800046625354107,
+       "vs inductive": 0.008774413760632272
+      },
+      "poleward": {
+       "vs total": 0.001140018095304629,
+       "vs inductive": 0.0010207084563181139
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0008920743870114805,
+       "vs inductive": 1.7948325242195303e-05
+      },
+      "separatrix": {
+       "vs total": 0.008852120025073946,
+       "vs inductive": 0.00017810255692380115
+      },
+      "poleward": {
+       "vs total": 0.0007729817708792411,
+       "vs inductive": 1.5552210030944608e-05
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0002902821371363333,
+       "vs inductive": 0.00025990239392996304
+      },
+      "separatrix": {
+       "vs total": 0.005053928029084562,
+       "vs inductive": 0.004525004557520907
+      },
+      "poleward": {
+       "vs total": 0.0002783162048826788,
+       "vs inductive": 0.0002491887672872463
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 7.843720465532933,
+     "E": 1.108558592197218
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.008777463847607046,
+       "vs inductive": 0.001119043429221782
+      },
+      "separatrix": {
+       "vs total": 0.05583683516047617,
+       "vs inductive": 0.0071186671434602675
+      },
+      "poleward": {
+       "vs total": 0.018174014959136477,
+       "vs inductive": 0.0023170146155765204
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.011246754689795573,
+       "vs inductive": 0.010145385881231544
+      },
+      "separatrix": {
+       "vs total": 0.0461751377788755,
+       "vs inductive": 0.04165331278282195
+      },
+      "poleward": {
+       "vs total": 0.009412229569179894,
+       "vs inductive": 0.008490511584529228
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.005061720620617546,
+       "vs inductive": 0.000645321393445863
+      },
+      "separatrix": {
+       "vs total": 0.033867606542107305,
+       "vs inductive": 0.004317798765385529
+      },
+      "poleward": {
+       "vs total": 0.004189469754387511,
+       "vs inductive": 0.0005341176770382091
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.006341761236894158,
+       "vs inductive": 0.005720727151033554
+      },
+      "separatrix": {
+       "vs total": 0.0369963183939884,
+       "vs inductive": 0.03337335406030263
+      },
+      "poleward": {
+       "vs total": 0.004482486484055223,
+       "vs inductive": 0.004043526896643968
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0011905172867373113,
+       "vs inductive": 0.00015177966782073775
+      },
+      "separatrix": {
+       "vs total": 0.007965432462189385,
+       "vs inductive": 0.00101551712573023
+      },
+      "poleward": {
+       "vs total": 0.0009854475623871164,
+       "vs inductive": 0.000125635222050224
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0014915428964598872,
+       "vs inductive": 0.0013454795325735334
+      },
+      "separatrix": {
+       "vs total": 0.01892113552125742,
+       "vs inductive": 0.01706823225622634
+      },
+      "poleward": {
+       "vs total": 0.001054305213188018,
+       "vs inductive": 0.0009510595295629189
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 1.4283506419456573,
+     "E": 1.0081805494258507
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.041884401330826555,
+       "vs inductive": 0.02932361291466418
+      },
+      "separatrix": {
+       "vs total": 0.10026764966535139,
+       "vs inductive": 0.0701982039429546
+      },
+      "poleward": {
+       "vs total": 0.022330412915780376,
+       "vs inductive": 0.01563370524016606
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.07289306064555359,
+       "vs inductive": 0.07230159388322409
+      },
+      "separatrix": {
+       "vs total": 0.21247289170371278,
+       "vs inductive": 0.21074885031725127
+      },
+      "poleward": {
+       "vs total": 0.049260373223172754,
+       "vs inductive": 0.04886066612892509
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0286548780516666,
+       "vs inductive": 0.020061515156134045
+      },
+      "separatrix": {
+       "vs total": 0.06884227976825648,
+       "vs inductive": 0.048197044721792925
+      },
+      "poleward": {
+       "vs total": 0.01439073105079525,
+       "vs inductive": 0.01007506884387479
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0498252981030195,
+       "vs inductive": 0.049421007111667185
+      },
+      "separatrix": {
+       "vs total": 0.18298138155068763,
+       "vs inductive": 0.18149663932208748
+      },
+      "poleward": {
+       "vs total": 0.03357910485453465,
+       "vs inductive": 0.03330663825408815
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.006108596392433955,
+       "vs inductive": 0.0042766784380850655
+      },
+      "separatrix": {
+       "vs total": 0.014675671724447031,
+       "vs inductive": 0.01027455814663006
+      },
+      "poleward": {
+       "vs total": 0.003067811710189625,
+       "vs inductive": 0.0021478001410149133
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.01062166757444832,
+       "vs inductive": 0.010535481546928533
+      },
+      "separatrix": {
+       "vs total": 0.09001632208448308,
+       "vs inductive": 0.08928591424992927
+      },
+      "poleward": {
+       "vs total": 0.007158565031312287,
+       "vs inductive": 0.007100479210186134
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 0.2873827117292351,
+     "E": 0.5744680552347804
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.06576372883089983,
+       "vs inductive": 0.228836760691648
+      },
+      "separatrix": {
+       "vs total": 0.03698955021189597,
+       "vs inductive": 0.12871181425397157
+      },
+      "poleward": {
+       "vs total": 0.004863835435370658,
+       "vs inductive": 0.01692459301432594
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.06324901986041395,
+       "vs inductive": 0.11010015140800926
+      },
+      "separatrix": {
+       "vs total": 0.4145599765576978,
+       "vs inductive": 0.721641478198941
+      },
+      "poleward": {
+       "vs total": 0.09289761458281941,
+       "vs inductive": 0.16171067083069207
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.04585215542143731,
+       "vs inductive": 0.15955084822443347
+      },
+      "separatrix": {
+       "vs total": 0.02571125707974123,
+       "vs inductive": 0.08946695827675863
+      },
+      "poleward": {
+       "vs total": 0.003287618758043166,
+       "vs inductive": 0.011439862677406563
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.04423497627474087,
+       "vs inductive": 0.07700162937112735
+      },
+      "separatrix": {
+       "vs total": 0.4033049862354594,
+       "vs inductive": 0.702049456989618
+      },
+      "poleward": {
+       "vs total": 0.06427242261113728,
+       "vs inductive": 0.11188163036301413
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.008710746132465108,
+       "vs inductive": 0.03031061291074516
+      },
+      "separatrix": {
+       "vs total": 0.0048844868946015755,
+       "vs inductive": 0.016996453493011852
+      },
+      "poleward": {
+       "vs total": 0.0006245976459964606,
+       "vs inductive": 0.0021734002099087334
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.008403520322456816,
+       "vs inductive": 0.014628350951598807
+      },
+      "separatrix": {
+       "vs total": 0.21419359525790624,
+       "vs inductive": 0.3728555370591791
+      },
+      "poleward": {
+       "vs total": 0.01221070796636508,
+       "vs inductive": 0.021255677935607165
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.06754479305971692,
+     "E": 0.17248057375911585
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.05542437333234868,
+       "vs inductive": 0.8205573045926357
+      },
+      "separatrix": {
+       "vs total": 0.019160598281771402,
+       "vs inductive": 0.2836724699834576
+      },
+      "poleward": {
+       "vs total": 0.008588748353979919,
+       "vs inductive": 0.12715633529865927
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.009125019165199208,
+       "vs inductive": 0.05290461972803437
+      },
+      "separatrix": {
+       "vs total": 0.3220733971549487,
+       "vs inductive": 1.8673024453452496
+      },
+      "poleward": {
+       "vs total": 0.01870414086893117,
+       "vs inductive": 0.10844201443261159
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.046010766202399404,
+       "vs inductive": 0.6811889431909415
+      },
+      "separatrix": {
+       "vs total": 0.015657021132807685,
+       "vs inductive": 0.23180204459232237
+      },
+      "poleward": {
+       "vs total": 0.0071875895092508866,
+       "vs inductive": 0.10641219231949203
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0077018528360201155,
+       "vs inductive": 0.0446534509258789
+      },
+      "separatrix": {
+       "vs total": 0.306232684460119,
+       "vs inductive": 1.7754618841180316
+      },
+      "poleward": {
+       "vs total": 0.013656586236267006,
+       "vs inductive": 0.07917753251064447
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.012653406824249286,
+       "vs inductive": 0.1873335641588583
+      },
+      "separatrix": {
+       "vs total": 0.004305831293691716,
+       "vs inductive": 0.06374779014993642
+      },
+      "poleward": {
+       "vs total": 0.001976657892214235,
+       "vs inductive": 0.029264400743172832
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0021180806083529674,
+       "vs inductive": 0.012280111099995827
+      },
+      "separatrix": {
+       "vs total": 0.17731774607482764,
+       "vs inductive": 1.0280447369247931
+      },
+      "poleward": {
+       "vs total": 0.003755959598011552,
+       "vs inductive": 0.021776131167426868
+      }
+     }
+    }
+   }
+  },
+  "external, alone": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 8.786083004868654,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.18290532822316602,
+       "vs inductive": 0.020817618968750035
+      },
+      "separatrix": {
+       "vs total": 2.003684155803761,
+       "vs inductive": 0.2280520403339525
+      },
+      "poleward": {
+       "vs total": 0.7411688580861865,
+       "vs inductive": 0.08435714273078013
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.35107933720323986,
+       "vs inductive": 0.35107933720323986
+      },
+      "separatrix": {
+       "vs total": 1.949501066148296,
+       "vs inductive": 1.949501066148296
+      },
+      "poleward": {
+       "vs total": 0.41255770332828656,
+       "vs inductive": 0.41255770332828656
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.12377718896121803,
+       "vs inductive": 0.014087869291996112
+      },
+      "separatrix": {
+       "vs total": 1.2284695251201472,
+       "vs inductive": 0.13981993163955
+      },
+      "poleward": {
+       "vs total": 0.10722072953160308,
+       "vs inductive": 0.012203473319360697
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.18081897202831318,
+       "vs inductive": 0.18081897202831318
+      },
+      "separatrix": {
+       "vs total": 1.4902005657142041,
+       "vs inductive": 1.4902005657142041
+      },
+      "poleward": {
+       "vs total": 0.17335178857169944,
+       "vs inductive": 0.17335178857169944
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.03022120869650106,
+       "vs inductive": 0.003439668015855815
+      },
+      "separatrix": {
+       "vs total": 0.2998872959736325,
+       "vs inductive": 0.034132080906526294
+      },
+      "poleward": {
+       "vs total": 0.026186655069111647,
+       "vs inductive": 0.002980469801457688
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.04414046788635257,
+       "vs inductive": 0.04414046788635257
+      },
+      "separatrix": {
+       "vs total": 0.7685032444257303,
+       "vs inductive": 0.7685032444257303
+      },
+      "poleward": {
+       "vs total": 0.042320921292883645,
+       "vs inductive": 0.042320921292883645
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 4.753680226034043,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.30679870116313,
+       "vs inductive": 0.06453919628058148
+      },
+      "separatrix": {
+       "vs total": 1.9526067047656235,
+       "vs inductive": 0.41075684773072496
+      },
+      "poleward": {
+       "vs total": 0.6422537824583219,
+       "vs inductive": 0.13510664409880785
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.4955175078030072,
+       "vs inductive": 0.4955175078030072
+      },
+      "separatrix": {
+       "vs total": 2.0347207535091654,
+       "vs inductive": 2.0347207535091654
+      },
+      "poleward": {
+       "vs total": 0.41546018181352407,
+       "vs inductive": 0.41546018181352407
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.17715564562182043,
+       "vs inductive": 0.03726705146290834
+      },
+      "separatrix": {
+       "vs total": 1.185335600090159,
+       "vs inductive": 0.2493511434779606
+      },
+      "poleward": {
+       "vs total": 0.14662765253456642,
+       "vs inductive": 0.030845081192366338
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.2793117048982302,
+       "vs inductive": 0.2793117048982302
+      },
+      "separatrix": {
+       "vs total": 1.6294376952075087,
+       "vs inductive": 1.6294376952075087
+      },
+      "poleward": {
+       "vs total": 0.19742322273204624,
+       "vs inductive": 0.19742322273204624
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.04166702891402304,
+       "vs inductive": 0.008765214935121016
+      },
+      "separatrix": {
+       "vs total": 0.278782924285255,
+       "vs inductive": 0.05864570417641266
+      },
+      "poleward": {
+       "vs total": 0.03448977260242462,
+       "vs inductive": 0.007255383400325847
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.06569237787386478,
+       "vs inductive": 0.06569237787386478
+      },
+      "separatrix": {
+       "vs total": 0.8333479938142025,
+       "vs inductive": 0.8333479938142025
+      },
+      "poleward": {
+       "vs total": 0.04643501479178908,
+       "vs inductive": 0.04643501479178908
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 2.2565471694839805,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.829112135334802,
+       "vs inductive": 0.36742512921828285
+      },
+      "separatrix": {
+       "vs total": 1.9846526872479926,
+       "vs inductive": 0.879508620110891
+      },
+      "poleward": {
+       "vs total": 0.44366492783077255,
+       "vs inductive": 0.19661229945936753
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.7359337003083276,
+       "vs inductive": 0.7359337003083276
+      },
+      "separatrix": {
+       "vs total": 2.145386409745293,
+       "vs inductive": 2.145386409745293
+      },
+      "poleward": {
+       "vs total": 0.49688759426230933,
+       "vs inductive": 0.49688759426230933
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.5671460846233144,
+       "vs inductive": 0.25133358269351286
+      },
+      "separatrix": {
+       "vs total": 1.3625473990084067,
+       "vs inductive": 0.6038195954574215
+      },
+      "poleward": {
+       "vs total": 0.2848257381186361,
+       "vs inductive": 0.12622192966778048
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.5029239729501327,
+       "vs inductive": 0.5029239729501327
+      },
+      "separatrix": {
+       "vs total": 1.8469678542152534,
+       "vs inductive": 1.8469678542152534
+      },
+      "poleward": {
+       "vs total": 0.3389390019713922,
+       "vs inductive": 0.3389390019713922
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.12090318842043132,
+       "vs inductive": 0.05357884384401282
+      },
+      "separatrix": {
+       "vs total": 0.2904653402367246,
+       "vs inductive": 0.1287211471423162
+      },
+      "poleward": {
+       "vs total": 0.060719058469807005,
+       "vs inductive": 0.02690795002689531
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.10721241854510172,
+       "vs inductive": 0.10721241854510172
+      },
+      "separatrix": {
+       "vs total": 0.9086019257870516,
+       "vs inductive": 0.9086019257870516
+      },
+      "poleward": {
+       "vs total": 0.07225673981792792,
+       "vs inductive": 0.07225673981792792
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 1.8456407414672127,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 1.7030503294089019,
+       "vs inductive": 0.9227420543691743
+      },
+      "separatrix": {
+       "vs total": 0.9573955946118831,
+       "vs inductive": 0.5187334528879065
+      },
+      "poleward": {
+       "vs total": 0.12377995545912006,
+       "vs inductive": 0.06706611567358435
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.3921279374843039,
+       "vs inductive": 0.3921279374843039
+      },
+      "separatrix": {
+       "vs total": 2.565522261598248,
+       "vs inductive": 2.565522261598248
+      },
+      "poleward": {
+       "vs total": 0.5736571580169184,
+       "vs inductive": 0.5736571580169184
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 1.1858819865094086,
+       "vs inductive": 0.6425313225187468
+      },
+      "separatrix": {
+       "vs total": 0.6649745645402292,
+       "vs inductive": 0.36029469311107654
+      },
+      "poleward": {
+       "vs total": 0.08502823681549672,
+       "vs inductive": 0.04606976585697961
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.27381894351591696,
+       "vs inductive": 0.27381894351591696
+      },
+      "separatrix": {
+       "vs total": 2.4964983304083264,
+       "vs inductive": 2.4964983304083264
+      },
+      "poleward": {
+       "vs total": 0.3978527415959446,
+       "vs inductive": 0.3978527415959446
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.22528737893084033,
+       "vs inductive": 0.12206458920696864
+      },
+      "separatrix": {
+       "vs total": 0.12632825274508977,
+       "vs inductive": 0.06844682711363627
+      },
+      "poleward": {
+       "vs total": 0.016154067458687815,
+       "vs inductive": 0.008752552485293512
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.05201861665326661,
+       "vs inductive": 0.05201861665326661
+      },
+      "separatrix": {
+       "vs total": 1.325879401662441,
+       "vs inductive": 1.325879401662441
+      },
+      "poleward": {
+       "vs total": 0.07558547593403711,
+       "vs inductive": 0.07558547593403711
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.6404417921597135,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.7599731135526134,
+       "vs inductive": 1.1866388528297216
+      },
+      "separatrix": {
+       "vs total": 0.25861950919720317,
+       "vs inductive": 0.4038142300568489
+      },
+      "poleward": {
+       "vs total": 0.11880252474907127,
+       "vs inductive": 0.1855008936072746
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0747738087339385,
+       "vs inductive": 0.0747738087339385
+      },
+      "separatrix": {
+       "vs total": 2.599329673782357,
+       "vs inductive": 2.599329673782357
+      },
+      "poleward": {
+       "vs total": 0.13608404611880645,
+       "vs inductive": 0.13608404611880645
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.6290771127027416,
+       "vs inductive": 0.9822549377693675
+      },
+      "separatrix": {
+       "vs total": 0.21406888939837673,
+       "vs inductive": 0.3342519055111759
+      },
+      "poleward": {
+       "vs total": 0.09827152226701578,
+       "vs inductive": 0.15344333157213577
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.06221894406626915,
+       "vs inductive": 0.06221894406626915
+      },
+      "separatrix": {
+       "vs total": 2.473881706079082,
+       "vs inductive": 2.473881706079082
+      },
+      "poleward": {
+       "vs total": 0.11032388204478048,
+       "vs inductive": 0.11032388204478048
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.17300236965616692,
+       "vs inductive": 0.2701297319663729
+      },
+      "separatrix": {
+       "vs total": 0.05887102439260909,
+       "vs inductive": 0.09192252147393877
+      },
+      "poleward": {
+       "vs total": 0.02702564638048786,
+       "vs inductive": 0.04219844287386573
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.01711079248530012,
+       "vs inductive": 0.01711079248530012
+      },
+      "separatrix": {
+       "vs total": 1.4324510004113171,
+       "vs inductive": 1.4324510004113171
+      },
+      "poleward": {
+       "vs total": 0.03034229153568501,
+       "vs inductive": 0.03034229153568501
+      }
+     }
+    }
+   }
+  },
+  "external + balancing potential": {
+   "10.0": {
+    "inductive/total": {
+     "ground b_r": 3.8892812128332808,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0392159861524047,
+       "vs inductive": 0.010083093509156791
+      },
+      "separatrix": {
+       "vs total": 0.43112823234313435,
+       "vs inductive": 0.11085036250928848
+      },
+      "poleward": {
+       "vs total": 0.15826297984356383,
+       "vs inductive": 0.0406920896646277
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.04845298597703018,
+       "vs inductive": 0.04845298597703018
+      },
+      "separatrix": {
+       "vs total": 0.2690738722034178,
+       "vs inductive": 0.2690738722034178
+      },
+      "poleward": {
+       "vs total": 0.056840755543032355,
+       "vs inductive": 0.056840755543032355
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.026613026850985228,
+       "vs inductive": 0.006842659451615753
+      },
+      "separatrix": {
+       "vs total": 0.2641301922588938,
+       "vs inductive": 0.06791234107406675
+      },
+      "poleward": {
+       "vs total": 0.023053263674172066,
+       "vs inductive": 0.00592738411357458
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.024956857693171138,
+       "vs inductive": 0.024956857693171138
+      },
+      "separatrix": {
+       "vs total": 0.20567932115799795,
+       "vs inductive": 0.20567932115799795
+      },
+      "poleward": {
+       "vs total": 0.023926227798282837,
+       "vs inductive": 0.023926227798282837
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.006497804401204545,
+       "vs inductive": 0.0016706954436115447
+      },
+      "separatrix": {
+       "vs total": 0.06447819736000336,
+       "vs inductive": 0.016578435405299994
+      },
+      "poleward": {
+       "vs total": 0.005630342894821525,
+       "vs inductive": 0.00144765641431207
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.006092338107958072,
+       "vs inductive": 0.006092338107958072
+      },
+      "separatrix": {
+       "vs total": 0.10607004840288504,
+       "vs inductive": 0.10607004840288504
+      },
+      "poleward": {
+       "vs total": 0.005841201351327368,
+       "vs inductive": 0.005841201351327368
+      }
+     }
+    }
+   },
+   "30.0": {
+    "inductive/total": {
+     "ground b_r": 1.681272828591344,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.06295265540617978,
+       "vs inductive": 0.037443450185848014
+      },
+      "separatrix": {
+       "vs total": 0.4002755676369028,
+       "vs inductive": 0.23807888929738671
+      },
+      "poleward": {
+       "vs total": 0.13047850830029795,
+       "vs inductive": 0.07760698090245084
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.10261025308116559,
+       "vs inductive": 0.10261025308116559
+      },
+      "separatrix": {
+       "vs total": 0.4214247965278681,
+       "vs inductive": 0.4214247965278681
+      },
+      "poleward": {
+       "vs total": 0.08577989197237297,
+       "vs inductive": 0.08577989197237297
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.03632129854312427,
+       "vs inductive": 0.021603453006229872
+      },
+      "separatrix": {
+       "vs total": 0.24302318078155805,
+       "vs inductive": 0.1445471410997436
+      },
+      "poleward": {
+       "vs total": 0.03006230345421476,
+       "vs inductive": 0.017880681197591522
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.05785648859502935,
+       "vs inductive": 0.05785648859502935
+      },
+      "separatrix": {
+       "vs total": 0.3375209187011705,
+       "vs inductive": 0.3375209187011705
+      },
+      "poleward": {
+       "vs total": 0.04089414884812171,
+       "vs inductive": 0.04089414884812171
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.008542789906738438,
+       "vs inductive": 0.005081144333900895
+      },
+      "separatrix": {
+       "vs total": 0.05715752002754916,
+       "vs inductive": 0.03399657631738368
+      },
+      "poleward": {
+       "vs total": 0.007071271914550156,
+       "vs inductive": 0.0042059038808560465
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.01360751291328055,
+       "vs inductive": 0.01360751291328055
+      },
+      "separatrix": {
+       "vs total": 0.1726196375734667,
+       "vs inductive": 0.1726196375734667
+      },
+      "poleward": {
+       "vs total": 0.009618544544154903,
+       "vs inductive": 0.009618544544154903
+      }
+     }
+    }
+   },
+   "120.0": {
+    "inductive/total": {
+     "ground b_r": 1.0830967443555861,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.19001047220570186,
+       "vs inductive": 0.17543259472980233
+      },
+      "separatrix": {
+       "vs total": 0.45489893697437156,
+       "vs inductive": 0.4199984344381207
+      },
+      "poleward": {
+       "vs total": 0.10062681654085583,
+       "vs inductive": 0.09290658204381005
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.1921564652454233,
+       "vs inductive": 0.1921564652454233
+      },
+      "separatrix": {
+       "vs total": 0.5602169457876259,
+       "vs inductive": 0.5602169457876259
+      },
+      "poleward": {
+       "vs total": 0.12937921758866058,
+       "vs inductive": 0.12937921758866058
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.12989850434873243,
+       "vs inductive": 0.11993250374510045
+      },
+      "separatrix": {
+       "vs total": 0.312076331112175,
+       "vs inductive": 0.2881333848878404
+      },
+      "poleward": {
+       "vs total": 0.06523616822246489,
+       "vs inductive": 0.06023115530762553
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.13127425316794028,
+       "vs inductive": 0.13127425316794028
+      },
+      "separatrix": {
+       "vs total": 0.4820993586945793,
+       "vs inductive": 0.4820993586945793
+      },
+      "poleward": {
+       "vs total": 0.08847055781567477,
+       "vs inductive": 0.08847055781567477
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.02769157629188829,
+       "vs inductive": 0.025567038619771724
+      },
+      "separatrix": {
+       "vs total": 0.06652796583144847,
+       "vs inductive": 0.06142384434091421
+      },
+      "poleward": {
+       "vs total": 0.013907048042210149,
+       "vs inductive": 0.012840079258556422
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.02798485269800834,
+       "vs inductive": 0.02798485269800834
+      },
+      "separatrix": {
+       "vs total": 0.23716553951735128,
+       "vs inductive": 0.23716553951735128
+      },
+      "poleward": {
+       "vs total": 0.018860634452784564,
+       "vs inductive": 0.018860634452784564
+      }
+     }
+    }
+   },
+   "600.0": {
+    "inductive/total": {
+     "ground b_r": 0.6107131129731372,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.13728885457209014,
+       "vs inductive": 0.2248008953070063
+      },
+      "separatrix": {
+       "vs total": 0.07718168425821036,
+       "vs inductive": 0.12637960872080584
+      },
+      "poleward": {
+       "vs total": 0.009494610635288564,
+       "vs inductive": 0.015546760718901074
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.060941554691468725,
+       "vs inductive": 0.060941554691468725
+      },
+      "separatrix": {
+       "vs total": 0.398946268541001,
+       "vs inductive": 0.398946268541001
+      },
+      "poleward": {
+       "vs total": 0.08894643017620953,
+       "vs inductive": 0.08894643017620953
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.09554490861860694,
+       "vs inductive": 0.1564481040098603
+      },
+      "separatrix": {
+       "vs total": 0.05357610185283099,
+       "vs inductive": 0.08772711886274429
+      },
+      "poleward": {
+       "vs total": 0.006850610104791395,
+       "vs inductive": 0.011217394811518852
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.042561029676070776,
+       "vs inductive": 0.042561029676070776
+      },
+      "separatrix": {
+       "vs total": 0.3880430472478332,
+       "vs inductive": 0.3880430472478332
+      },
+      "poleward": {
+       "vs total": 0.06184021402387797,
+       "vs inductive": 0.06184021402387797
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.018151156158245526,
+       "vs inductive": 0.02972124844328326
+      },
+      "separatrix": {
+       "vs total": 0.010178128537710525,
+       "vs inductive": 0.0166659734685576
+      },
+      "poleward": {
+       "vs total": 0.0013015154630084498,
+       "vs inductive": 0.002131140523039167
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.008085536305319102,
+       "vs inductive": 0.008085536305319102
+      },
+      "separatrix": {
+       "vs total": 0.20608854489746467,
+       "vs inductive": 0.20608854489746467
+      },
+      "poleward": {
+       "vs total": 0.011748660272198971,
+       "vs inductive": 0.011748660272198971
+      }
+     }
+    }
+   },
+   "3600.0": {
+    "inductive/total": {
+     "ground b_r": 0.10845309862384285,
+     "E": 1.0
+    },
+    "K=1": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.01802961632909086,
+       "vs inductive": 0.16624344124665832
+      },
+      "separatrix": {
+       "vs total": 0.006191244221951233,
+       "vs inductive": 0.057086835696828306
+      },
+      "poleward": {
+       "vs total": 0.002812025614593513,
+       "vs inductive": 0.025928494900332
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00757616079140828,
+       "vs inductive": 0.00757616079140828
+      },
+      "separatrix": {
+       "vs total": 0.26436877126318975,
+       "vs inductive": 0.26436877126318975
+      },
+      "poleward": {
+       "vs total": 0.01425245122003937,
+       "vs inductive": 0.01425245122003937
+      }
+     }
+    },
+    "K=4": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.014935476347555387,
+       "vs inductive": 0.1377136894848655
+      },
+      "separatrix": {
+       "vs total": 0.005082398909388147,
+       "vs inductive": 0.04686264361164881
+      },
+      "poleward": {
+       "vs total": 0.0023331511647213124,
+       "vs inductive": 0.02151299680992592
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.00633182884853167,
+       "vs inductive": 0.00633182884853167
+      },
+      "separatrix": {
+       "vs total": 0.251759284113723,
+       "vs inductive": 0.251759284113723
+      },
+      "poleward": {
+       "vs total": 0.011227320306585397,
+       "vs inductive": 0.011227320306585397
+      }
+     }
+    },
+    "K=8": {
+     "ground b_r": {
+      "equatorward": {
+       "vs total": 0.0041074378083166,
+       "vs inductive": 0.037872941026450314
+      },
+      "separatrix": {
+       "vs total": 0.001397721135735425,
+       "vs inductive": 0.012887793465295637
+      },
+      "poleward": {
+       "vs total": 0.0006416453239775271,
+       "vs inductive": 0.005916339248203507
+      }
+     },
+     "E": {
+      "equatorward": {
+       "vs total": 0.0017413269621327754,
+       "vs inductive": 0.0017413269621327754
+      },
+      "separatrix": {
+       "vs total": 0.1457773620318827,
+       "vs inductive": 0.1457773620318827
+      },
+      "poleward": {
+       "vs total": 0.0030878684017621775,
+       "vs inductive": 0.0030878684017621775
+      }
+     }
+    }
+   }
+  }
  }
 }

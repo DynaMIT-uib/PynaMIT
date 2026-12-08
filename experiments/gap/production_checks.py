@@ -41,10 +41,10 @@ K_REF, P_DEG, L_MAX = 10, 6, 80
 class Reference:
     """All operators on the finest level R; coarser spaces as basis matrices B (fine coords)."""
 
-    def __init__(self, m, K=K_REF, p=P_DEG, l_max=L_MAX):
+    def __init__(self, m, K=K_REF, p=P_DEG, l_max=L_MAX, extra_nodes=(), n_closed=6):
         t0 = time.time()
-        self.m, self.K, self.p = m, K, p
-        self.basis = HP.HPBasis(m, 6, HP.geometric_nodes(K), p, l_eq=l_max)
+        self.m, self.K, self.p, self.extra, self.n_closed = m, K, p, tuple(extra_nodes), n_closed
+        self.basis = HP.HPBasis(m, n_closed, self.nodes(K), p, l_eq=l_max)
         self.H, self.P_RM, self.P_RI = HP.assemble(self.basis, l_max=l_max, return_RI=True)
         io = TJ.ionosphere(self.basis)
         self.io = io
@@ -67,8 +67,12 @@ class Reference:
         self.s_wpot, self.s_wrot = wd["potential"], wd["rotational"]
         self.seconds = time.time() - t0
 
+    def nodes(self, K):
+        """Geometric cap mesh of level K, plus any extra nodes (kept on every level)."""
+        return np.unique(np.r_[HP.geometric_nodes(K), self.extra])
+
     def level(self, K, p=None):
-        c = HP.HPBasis(self.m, 6, HP.geometric_nodes(K), p or self.p, l_eq=self.basis.items[-1][1])
+        c = HP.HPBasis(self.m, self.n_closed, self.nodes(K), p or self.p, l_eq=self.basis.items[-1][1])
         return HP.restriction(self.basis, c)
 
     def galerkin(self, B, s):

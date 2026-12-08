@@ -92,7 +92,7 @@ This is an ordinary IVP with the same dimension as y. It needs no differentiatio
 **Representation (hybrid).** Different quantities need not share a basis or coordinates, and no general three-dimensional field-line coordinate system is introduced.
 
 - Magnetic fields, H and F: the existing spherical-harmonic operators.
-- FAC amplitudes: functions on the ionospheric footprints (closed band, northern and southern caps, separatrix sheets), mapped along field lines by the existing tracing. This field-line parametrization is unavoidable, because alpha is constant along each segment. Do not grade the cap functions towards the separatrix: the structure there is an interface artefact whose continuum limit is not physical (B.10).
+- FAC amplitudes: functions on the ionospheric footprints (closed band, northern and southern caps, separatrix sheets), mapped along field lines by the existing tracing. This field-line parametrization is unavoidable, because alpha is constant along each segment. Production uses one polynomial interval in tau per cap and does not grade towards the separatrix. The structure there is an interface artefact whose continuum limit is not physical (B.10), but this resolution is part of the approximation, not a converged or inherently correct representation: refining it changes inductive responses to m ≥ 1 external field changes (B.13). State the resolution with every production result.
 - Upper load: Section 4.
 - Electric dual (verification only): Section 5.
 
@@ -109,7 +109,7 @@ Keep the existing inclination-dependent tensor. With c = bhat·n and a = bhat - 
     a_A(phi,psi) = integral_S Sigma_A [ |c| grad_S phi·grad_S psi
                         + (a·grad_S phi)(a·grad_S psi)/|c| ] dS,
 
-on connected, mean-free finite-energy potentials. Solve a_A(phi,psi) = <j_M,psi>; R_A j_M = phi. Use compatible driving g_M in the same energy space (Section 5, admissibility level b). Compatibility concerns the total exterior electric field along B0 on the grazing curve, including the rotational part of the external field (B.10). Document any projection of incompatible external data.
+on connected, mean-free finite-energy potentials. Solve a_A(phi,psi) = <j_M,psi>; R_A j_M = phi. Use compatible driving g_M in the same energy space (Section 5, admissibility level b). Compatibility concerns the total electric field along B0 on the grazing curve. In steady states this is a·grad_S g_M = 0. For time-varying data the total also contains the rotational field of the currents below R_M, which the reduced model computes itself, so transient data are not corrected (B.11). Document any projection of incompatible background data.
 
 Simpler implementation: extend each surface basis potential constantly along its gap field-line segment, denoting the local extension by P. Then exactly
 
@@ -185,7 +185,7 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
   - the trajectory's accuracy is set by space, not time. Forcing that loads the grazing observer carries the slow mode (level differences of 3–13 %); observer-free forcing agrees across levels to 1e-13.
   - Integration must not form inverses explicitly. With explicit inverses the raw coordinates stall at 1e-3 (Jacobi-scaled condition number 3e8); in mass-matrix form they are as accurate as energy-orthonormal coordinates at production resolution (B.9).
 - **Production relevance (B.9).** The near-separatrix conditioning stays in the strongly graded reference (scaled condition number 3e3–3e4 at production-like resolution). The slow mode transfers: against the finest level, production-like spaces err by 2–7 % for compatible switches and observer-loading winds and by 41–53 % for external harmonics with l - m even and incompatible switches; observer-free forcing is converged. The increments are rank one along the observer representer (Gram test, 13 forcings per order). Trajectories add one slowly decaying near-separatrix mode. Enrichment with these two functions reproduces a fine level at production cost but cannot exceed it; it is not adopted.
-- **The separatrix layer is an interface artefact (B.10).** It is forced by ideality at the curve where field lines touch R_M while the exterior is frozen. It does not depend on the change of connectivity (a short connector changes nothing), it is absent for m = 0, and it does not affect steady states. Away from the footprint it changes current- and wind-driven responses by at most 10 %, and inductive responses to m ≥ 1 external field changes at periods of seconds to an hour by 10–30 % when the exterior data are consistent. Production keeps the formulation without separatrix grading, applies data rule 4 to the total exterior field, and documents the limitation.
+- **The separatrix layer is an interface artefact (B.10).** It is forced by ideality at the curve where field lines touch R_M while the exterior is frozen. It does not depend on the change of connectivity (a short connector changes nothing), it is absent for m = 0, and it does not affect steady states. Away from the footprint, refining from K = 1 to K = 10 changes current- and wind-driven responses by at most 10 %. For isolated m ≥ 1 external field changes, the data most sensitive to the tangency, the ionospheric electric field changes by up to 74 % and the ground field by up to 120 % of its inductive part (B.13). These are resolution differences, not bounds on the modelling error. Against an extended-domain reference with jointly constructed exterior data, the coarse levels reproduce the ionospheric electric field after an external jump to within 2 % away from both footprints, whereas omitting the exterior potential impulse costs 20–120 % (B.12). Production keeps the formulation at one interval per cap, applies data rule 4 to the background only, passes transient exterior data jointly and unchanged (B.11), and documents the limitation.
 - **A growth test cannot decide finiteness.** Over any practical range the magnetic energy creeps up almost linearly in log(1/h), even when it is bounded. Decide with the dual bound.
 
 Acceptance checks:
@@ -658,7 +658,7 @@ So the layer is caused neither by the change of connectivity nor by the gap equa
 
 **Physical status.** The interface problem has three mathematical singularities at the separatrix: the sheet (finite), the field-aligned current proportional to 1/tau at the footprint (integrable), and, for m ≥ 1, the logarithmic layer, whose decay mode loses its damping in the continuum limit. In a complete MHD description nothing marks the field line that touches an arbitrary coupling sphere. The exterior loops there have vanishing Alfvén transit time, and their plasma takes part in the cancellation. The layer moves with R_M (footprints at 27.6, 34.4 and 44.4 degrees for 1.3, 1.5 and 2.0 R_E). It is not a physical current structure, and its continuum limit is not a target.
 
-**Consequences away from the separatrix footprint** (K = 1 against K = 10; band RMS relative to the global RMS of the reference; periodic responses at 10 s to 6 h, and transients):
+**Consequences away from the separatrix footprint** (K = 1 against K = 10; band RMS relative to the global RMS of the reference; periodic responses at 10 s to 6 h, and transients). These are differences between two resolutions of the same boundary model, not bounds on its physical modelling error; B.12 compares with an extended domain, and B.13 relates them to the inductive part of the response.
 
 | Driver | Ground b_r(R_I) | Ionospheric E |
 |---|---|---|
@@ -670,7 +670,7 @@ So the layer is caused neither by the change of connectivity nor by the gap equa
 | The same with the balancing exterior potential, 10 s to 10 min | 13–31 % | 6–21 % |
 | The same, 1 h and longer | ≤ 2 % | ≤ 2 % |
 
-The balancing potential is the one an ideal exterior carries. It cancels the exterior electric field along B0 at the tangency, and it reduces the loading of the layer two- to threefold (energy-norm difference at K = 1 from 46 to 24 % for m = 1, from 48 to 17 % for m = 2). Within 5 degrees of the footprint 31–61 % of the squared response lies in the interface structure.
+The balancing potential cancels the external field's rotational electric field along B0 at the tangency. It reduces the loading of the layer two- to threefold (energy-norm difference at K = 1 from 46 to 24 % for m = 1, from 48 to 17 % for m = 2). It is an example of an accompanying exterior potential, not the one an ideal exterior carries: that one also balances the field of the currents below R_M (B.11, corrected 8 December). Within 5 degrees of the footprint 31–61 % of the squared response lies in the interface structure.
 
 **Position of R_M** (m = 1, winds and a uniform external field). The layer's share of the shielding response grows with R_M (K = 1 against K = 10: 39, 46, 53 % for 1.3, 1.5, 2.0 R_E), and its decay rate at K = 10 falls (0.0019, 0.0016, 0.0011 s^-1). At the finest level, moving R_M from 1.5 to 1.3 or 2.0 R_E changes the far-field ground field of PynaMIT's currents by 5–16 % and the ionospheric electric field by 11–38 %.
 
@@ -678,7 +678,80 @@ The balancing potential is the one an ideal exterior carries. It cancels the ext
 
 - Keep the formulation; no additional physics or machinery.
 - In production, do not grade towards the separatrix: one polynomial interval in tau per cap.
-- Apply MAGE data rule 4 (`docs/source/upper_boundary.rst`) to the total exterior electric field along B0 on the grazing curve, gradient and rotational parts.
-- Document the limitation. Responses within about 5 degrees of the separatrix footprint are interface-dominated. Inductive responses to m ≥ 1 external field changes at periods from seconds to an hour carry a representation uncertainty of 10–30 % away from it. Steady, current-driven, wind-driven and m = 0 responses are robust.
+- Apply MAGE data rule 4 (`docs/source/upper_boundary.rst`) to the background part of g_M only. Pass transient exterior data unchanged and jointly with the magnetic data (B.11; the extension of rule 4 to the total exterior field, proposed here on 8 December, is withdrawn).
+- Document the limitation. Responses within about 5 degrees of the separatrix footprint are interface-dominated. Away from it, steady, current-driven, wind-driven and m = 0 responses are robust. Inductive responses to m ≥ 1 external field changes are resolution-sensitive (B.13) and depend strongly on the exterior potential data (B.12). The stated resolution (one interval per cap) is part of the approximation.
 - A real fix would let the exterior respond at the tangency within the gap's step (tighter two-way coupling); that is outside the present scope.
 
+### B.11 MAGE data and the two-channel boundary (consistency)
+
+The boundary imports two parts of the exterior state on R_M: the external field e (Gauss split of the exterior perturbation field) and the characteristic g_M, built from Phi, the surface-gradient part of the exterior E_t, and j_M. It does not import the rotational part of E_t; it computes it from Faraday's law, from e and from its own currents. Write the exterior's ideality on the tangency curve, where B0 is tangential to R_M, as
+
+    t·grad_S Phi + t·E_rot,ext + t·E_rot,int = 0,
+
+where E_rot,int is the exterior model's view of the rotational field of the currents below R_M.
+
+- *Steady states.* Both rotational parts vanish, so t·grad_S Phi = 0: an ideal steady exterior gives compatible g_M. Data rule 4 (compatibility of the background, within the resolution band) is consistent with this. It corrects only the mismatch between MAGE's field and IGRF.
+- *Continuous forcing.* The reduced model takes the first two terms from the data and computes the third itself. If the exterior's view of the internal field equals the reduced model's, as in exact two-way coupling, the reduced total trace vanishes without any correction. A correction that cancels only the first two terms, as proposed in B.10 on 8 December, presumes that the third vanishes. It is withdrawn.
+- *Jumps.* A bounded potential carries no impulse, while the rotational field of a jump does. In the ideal limit the exterior potential has an impulse: with frozen flux on R_I and no impulse in the ionospheric field, Psi = int Phi dt = -int b·Delta A ds along each line from its footprint to R_M. An exterior model sampled at finite cadence carries this as a large potential during the ramp. It must enter with its full time integral (interval averages, not point samples).
+- *Consistency.* Let the exterior be the same ideal, inertia-free model continued above R_M (B.12). In the Mie gauge, A = T r + curl(P r), so the tangential A is rotational on spheres and pairs to zero with the curl-free sheets K_M and K_I. The linkage form (v, w)_H = int j_v·A_w then gives: the extended solution, restricted below R_M, satisfies the reduced weak equation with the data (e, Psi) taken from it. The two-channel boundary is therefore internally consistent; its accuracy rests on the exterior data. Derivation sketch, checked numerically in B.12.
+
+### B.12 Extended-domain reference with jointly constructed data (dipole, m = 1, external jump)
+
+`experiments/gap/extended_reference.py`, with `primal_fields.py`; results in `experiments/gap/results/extended_reference_2026-12-08.json`.
+
+- *Extended model.* The frozen model with its upper boundary at R_M2 = 2.5 R_E (separatrix footprint 50.3 degrees), driven by a jump of a uniform external field (l = m = 1, sources beyond R_M2). It is regularized at its own separatrix (no sheet, cap amplitude zero there). Between R_X = 1.5 R_E and R_M2 its exterior is ideal and inertia-free, and nothing marks the lines that touch R_X.
+- *Reduced model.* The frozen model with its boundary at R_X (footprint 34.5 degrees), driven by data constructed from the extended solution: e at R_X (far field plus the extended currents above R_X, Gauss split), and Psi on R_X from the line integrals of B.11. On lines closed below R_X, the same integrals vanish to 5e-4; the fitted Psi matches its northern and southern values at the grazing circle to 5e-4.
+- *Comparison.* Ionospheric electric field and field-aligned current on a common grid, in bands at least 3 degrees from both footprints, band RMS relative to the reference.
+
+| Data for the reduced model | K | E below 31.5° | E 37.5–47.3° | E above 53.3° |
+|---|---|---|---|---|
+| Jointly constructed (e, Psi) | 1 | 0.2 % | 2.2 % | 0.1 % |
+| Jointly constructed (e, Psi) | 4 | 0.8 % | 3.1 % | 1.8 % |
+| Magnetic only (e, Psi = 0) | 1–10 | 22–31 % | 119–122 % | 105–124 % |
+| Far field only (isolated harmonic) | 1–10 | 2–24 % | 143–172 % | 23–62 % |
+| Joint, rule 4 applied to Psi | 1–4 | 9–14 % | 29–38 % | 18–30 % |
+| Joint, rule 4 plus a localized potential cancelling the discrete grazing trace | 1–4 | 5 % | 13–16 % | 9–11 % |
+
+- *Consistency confirmed* on lines that are closed in both models and on lines that reach R_M2: with jointly constructed data the coarse levels agree with the extended domain to 0.1–2 %.
+- *The exterior potential impulse is essential.* Without it, errors are 20–120 %, larger than any resolution effect. Correcting it towards compatibility (rule 4) degrades the agreement by more than an order of magnitude.
+- *Limits of the reference.* Between the footprints the extended model's own closed band ends at its own separatrix. Its global polynomial basis there is not converged: with 6 closed-band functions instead of 16 (and 8 instead of 6 cap levels) the middle column reads 7.5–10 %, and the field-aligned current below 31.5° changes from 0.3 % to 12 % while the reduced model is unchanged to three digits between 6 and 16 functions. Field-aligned currents are therefore not used as evidence (above 53.3° they agree to 5.5 % in both configurations).
+- *The finest levels fail with these data* (K = 10: 280–720 % in E). They resolve the tangency, where the constructed Psi is accurate only to about 5e-4, and the localized correction fails there in the same way. The finest levels need exterior potentials that are exact at the tangency; real data never are. This is not a reason to call the coarse level correct, but it is one more reason not to target the continuum limit.
+- *Not covered:* finite ramps in the time domain with jointly evolving data, and m = 2. The jump is the high-frequency limit and the steady state the low-frequency one (B.10, B.13).
+
+### B.13 Resolution sensitivity against the total and the inductive response (dipole, m = 1, 2)
+
+`separatrix_layer.inductive_share`; periodic responses as in B.10. The inductive part is the response minus its quasi-static limit for the same forcing amplitude: the steady state for the characteristic and winds, the external field alone for external drivers (E has no quasi-static part there). Band RMS of the K = 1 (K = 8) difference from K = 10, away from the footprint, relative to the global RMS of the reference's total or inductive part; m = 1 and 2 alike.
+
+| Driver | Periods | Ground b_r: inductive/total | Ground b_r: difference/inductive | E: difference/total |
+|---|---|---|---|---|
+| Compatible characteristic, potential wind | 10–30 s | 3–50 | ≤ 0.5 % | ≤ 2 % |
+| | 2–10 min | 0.2–1.4 | 16–23 % (2–3 %) | ≤ 10 % (≤ 1 %) |
+| | 1 h | 0.04–0.07 | 68–82 % (16–19 %) | ≤ 2 % |
+| External field alone | 10–30 s | 5–10 | 13–14 % (1 %) | 50–68 % (7–9 %) |
+| | 2–10 min | 1.9–3.1 | 84–92 % (12 %) | 71–74 % (11 %) |
+| | 1 h | 0.6–0.7 | 110–119 % (26–27 %) | 14–16 % (3–4 %) |
+| External field with the balancing potential (B.10) | 10–30 s | 1.7–6 | 8–10 % (1 %) | 10–18 % (1–2 %) |
+| | 2–10 min | 0.5–1.2 | 22–29 % (3–4 %) | 19–21 % (3 %) |
+| | 1 h | 0.1 | 17–21 % (4–5 %) | 1–2 % |
+
+- All resolution sensitivity is in the inductive part; steady parts converge (B.10).
+- For external drivers E is entirely inductive, so its sensitivity is that of the inductive correction.
+- The ground field's inductive part is resolved at 10–30 s. At an hour it is small (4–7 % of the total for the compatible drivers, 10–11 % with the balancing potential), and K = 1 misses 68–82 % of it (17–21 %); the effect on the total is at most 6 % (2 %).
+- At the instant of a jump the ground field is unchanged at every level (frozen flux, B.7). The sensitivity enters as the induced currents decay.
+- Isolated external fields make the inductive part resolution-dominated at 2 min to 1 h. B.12 shows such data are physically wrong by more than that: the dominant uncertainty for rapid disturbances is the exterior data, not the resolution.
+
+### B.14 Direct checks: field-aligned orthogonality and loop voltages (dipole, m = 1, 2)
+
+`experiments/gap/direct_checks.py`, with the point evaluation of basis fields and vector potentials in `primal_fields.py`; results in `experiments/gap/results/direct_checks_2026-12-08.json`.
+
+- *Point fields.* Fields and vector potentials of every basis current at arbitrary points, independent of the assembly. Volume-quadrature energies reproduce the assembled H to 6.5e-11 (K = 4, l_max = 40) and 2.5e-8 (K = 6 and 8, l_max = 80); 7.8e-8 for m = 2.
+- *Orthogonality of the jump dual to the field-aligned basis fields* (B.7), pointwise by volume quadrature, relative to the Cauchy–Schwarz bound: at most 3.1e-7 and 5.4e-8 (m = 1, external degrees 1 and 2), 2.8e-6 and 7.1e-7 (m = 2, degrees 2 and 3); medians over the field-aligned functions 4e-10 to 6e-8. Passed.
+- *V5 line and loop voltages.* Integrals of b·Delta A along dipole lines: for a switch, they vanish on closed lines and equal the switch potential at the crossing on upper lines; for a jump, the integrals of the total Delta A vanish everywhere. Relative to the switch amplitude, or to the largest external-field integral for jumps, m = 1 and 2 alike:
+
+| Level | Switch, closed | Switch, upper | Jump, closed | Jump, upper |
+|---|---|---|---|---|
+| K = 1 | ≤ 7e-8 | ≤ 4.7e-4 | ≤ 1.3e-6 | ≤ 1.4e-2 |
+| K = 4 | ≤ 1.5e-7 | ≤ 1.1e-5 | ≤ 3.1e-6 | ≤ 3e-4 |
+| K = 8 | ≤ 5.1e-6 | ≤ 2.6e-6 | ≤ 1.5e-4 | ≤ 7.4e-5 |
+
+  Upper-line residuals fall with refinement. The growth of closed-line residuals with K is roundoff from cancelling large coefficients; it does not change with the line quadrature (40, 80, 160 nodes). Passed. At production resolution, the jump response violates ideality along upper lines by up to 1.4 % near the tangency.

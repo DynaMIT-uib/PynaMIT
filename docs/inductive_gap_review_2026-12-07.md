@@ -280,7 +280,7 @@ Status against V4: the switch and external-jump items are met for m = 1, 2 on th
 - Field-aligned-current driving by MAGE (compatible characteristic), periodic at 10 s to 6 h and transient: at most 3 % in the ground field and 2 % in E.
 - Winds: at most 7 % and 10 %.
 - m = 0: unaffected.
-- External field changes with m ≥ 1 and l - m even: material at periods from 10 s to about an hour. With an isolated external field, whose exterior carries an electric field along B0 at the tangency, 64–175 % in the ground field and 14–74 % in E. With the potential an ideal exterior would add to cancel that field: 13–31 % and 6–21 % at periods up to 10 min, and at most 2 % at 1 h and longer.
+- External field changes with m ≥ 1 and l - m even: material at periods from 10 s to about an hour. With an isolated external field, whose exterior carries an electric field along B0 at the tangency, 64–175 % in the ground field and 14–74 % in E. With a potential that cancels the external field's own electric field along B0 there (not, as stated here originally, the potential an ideal exterior carries; see the ninth round): 13–31 % and 6–21 % at periods up to 10 min, and at most 2 % at 1 h and longer.
 - Within 5 degrees of the separatrix footprint the response is dominated by the interface; 31–61 % of the squared response lies there.
 
 *Sensitivity to R_M* (m = 1; winds on R_I and a uniform external field, physically identical for every R_M). The layer's share of the uniform-field shielding response grows with R_M: K = 1 against K = 10 differs by 39, 46 and 53 % in energy norm for 1.3, 1.5 and 2.0 R_E, and the slow decay rate at K = 10 is 0.0019, 0.0016 and 0.0011 s^-1. At the finest level, moving R_M from 1.5 to 1.3 or 2.0 R_E changes the ground field of PynaMIT's currents away from all footprints by 5–16 % and the ionospheric electric field by 11–38 %.
@@ -290,8 +290,43 @@ Status against V4: the switch and external-jump items are met for m = 1, 2 on th
 *Decision.* Keep the formulation and proceed to production.
 
 1. Do not grade towards the separatrix: one polynomial interval in tau per cap, so that the layer is represented at a fixed scale comparable to MAGE's resolution at R_M.
-2. Extend MAGE data rule 4 to the total exterior electric field along B0 on the grazing curve (the gradient part and the external field's rotational part), correcting the gradient part within MAGE's resolution band. An ideal exterior satisfies this, and it reduces the loading two- to threefold.
+2. *(Withdrawn in the ninth round.)* Extend MAGE data rule 4 to the total exterior electric field along B0 on the grazing curve (the gradient part and the external field's rotational part), correcting the gradient part within MAGE's resolution band. An ideal exterior satisfies this, and it reduces the loading two- to threefold.
 3. Document the limitation: responses within about 5 degrees of the separatrix footprint are interface-dominated, and inductive responses to m ≥ 1 external field changes at periods of seconds to an hour carry a representation uncertainty of 10–30 % away from it.
 
 *Outstanding:* the direct FAC orthogonality check, V5 loops and V7 IGRF.
 
+**Ninth round (8 December 2026): the reviewer's critique of the eighth round.** The three production rules were not accepted as proposed. Requested: the consistency of the extended data rule for continuous forcing, jumps and steady states; physically consistent combined forcing with jointly constructed inputs; the resolution sensitivity of the total response against that of the inductive correction; resolution sensitivity against physical error, with an extended-domain reference if feasible; a small, physically justified boundary correction if one exists, otherwise documentation and production at a stated resolution; the outstanding direct checks; preparation for IGRF (minimal specification, B.11–B.14).
+
+*The data rule (B.11).*
+
+- *Steady states.* An ideal exterior gives t·grad_S Phi = 0 at the tangency, so rule 4 (compatibility of the background) is consistent.
+- *Continuous forcing.* Ideality constrains three traces along B0: the gradient part, the external field's rotational part and the rotational field of the currents below R_M as the exterior sees it. The boundary imports the first two and computes the third. The extended rule cancelled the first two against each other, which presumes the third vanishes. It is withdrawn, and so is the eighth round's statement that the balancing potential is what an ideal exterior carries.
+- *Jumps.* The reviewer is right that a bounded potential carries no impulse. In the ideal limit the exterior potential does carry one: Psi = int Phi dt = -int b·Delta A ds along each line from its footprint (frozen flux on R_I). The remedy is in the data: take e and Phi jointly, and Phi with its full time integral (new data rule 5).
+- *Consistency.* With exact jointly constructed data, an extended ideal solution satisfies the reduced weak equation (Mie gauge: the tangential A is rotational on spheres and pairs to zero with the curl-free sheets). The two-channel boundary is internally consistent; its accuracy rests on the exterior data.
+
+*Extended-domain reference (B.12; m = 1, external jump; boundary at 2.5 R_E driving the reduced model at 1.5 R_E).*
+
+- Jointly constructed data: the ionospheric electric field agrees to 0.2 and 0.1 % at K = 1, and 0.8 and 1.8 % at K = 4, on lines closed in both models and on lines reaching 2.5 R_E.
+- Magnetic data only: 22–124 %. Far field only: 2–172 %. Rule 4 applied to the transient potential: 9–38 %.
+- Between the two footprints the reference itself is not converged (2–10 % depending on its own closed-band resolution); field-aligned currents are not used as evidence.
+- The finest reduced levels (K = 10) fail with these data: they resolve the tangency, where the constructed potential is accurate only to about 5e-4.
+
+*Total against inductive response (B.13; m = 1, 2; K = 1 against K = 10).* All resolution sensitivity is in the inductive part. For the external drivers, E is entirely inductive: up to 74 % for isolated external fields and up to 21 % with the balancing potential; for the compatible drivers at most 10 %. The ground field's inductive part is resolved at 10–30 s and least resolved at an hour, where it is small: at most 6 % of the total for compatible drivers. At the instant of a jump the ground field is unchanged at every level. For rapid disturbances the dominant uncertainty is the exterior data, not the resolution.
+
+*Boundary correction (item 5).*
+
+- Rule 4 applied to transient data is harmful.
+- A potential localized at the grazing circle that cancels the discrete grazing trace helps at coarse levels (5–16 %). It is worse than jointly constructed data and fails at fine levels: a convergence device, not adopted.
+- The short connector changes nothing (eighth round).
+- Moving R_M moves the layer and changes the far field by 5–38 %.
+- No simple boundary correction is physically justified. The justified change is the data rule 5, which needs no new variables, tracing or machinery.
+
+*Direct checks (B.14).* Volume-quadrature energies reproduce H to 2.5e-8. The jump dual is orthogonal to the field-aligned basis fields to at most 3e-6 (Cauchy–Schwarz relative). V5 line and loop voltages hold for switches and jumps. At production resolution, the jump violates ideality along upper lines by up to 1.4 % near the tangency. Passed.
+
+*Decision.* Proceed to production with one polynomial interval per cap, stated with every result as part of the approximation; rule 4 for the background only; rule 5 for transient data. Documented limitations:
+
+- inductive m ≥ 1 responses are resolution-sensitive (B.13);
+- within about 5 degrees of the footprint the response is interface-dominated;
+- for rapid disturbances the fidelity is bounded by the exterior data, above all the potential impulse.
+
+*Open.* Finite ramps with jointly evolving data in the time domain; the reference's own limit between the footprints; m = 2 for the extended reference; whether the layer disappears in full MHD (expected, untested). V7 IGRF in the native environment, checklist in `docs/source/inductive_gap_status.rst`.

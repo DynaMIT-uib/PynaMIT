@@ -472,16 +472,23 @@ Limits and what is neglected
   alone. For :math:`m\ge1` this produces a current layer on the field
   lines next to the separatrix, converging only logarithmically, with a
   decay mode whose damping falls with resolution. It is an artefact of the
-  sharp interface, not a physical current: it moves with :math:`R_M`, it
-  does not depend on how the near-grazing lines are connected, and in a
-  complete MHD description the plasma on the short exterior loops shares
-  the cancellation. Steady, current-driven and :math:`m=0` responses are
-  robust to a few per cent, wind-driven ones to 10 %. Inductive responses to
-  :math:`m\ge1` external field changes at periods of seconds to an hour
-  carry a representation uncertainty of 10–30 % away from the separatrix
-  footprint, and within about 5° of the footprint the response is
-  interface-dominated. Production does not grade the cap functions
-  towards the separatrix (minimal specification, B.10).
+  sharp interface: it moves with :math:`R_M` and does not depend on how the
+  near-grazing lines are connected. In a complete MHD description the
+  plasma on the short exterior loops would share the cancellation; this is
+  expected but untested. Away from the separatrix footprint, refining
+  changes steady, current-driven and :math:`m=0` responses by a few per
+  cent and wind-driven ones by up to 10 %. Inductive responses to
+  :math:`m\ge1` external field changes are resolution-sensitive, by up to
+  74 % in the ionospheric electric field for isolated external fields.
+  These are differences between resolutions, not bounds on the modelling
+  error. Against an extended-domain reference with jointly constructed
+  exterior data (data rule 5), the coarse levels reproduce the electric
+  field after an external jump to within 2 %, while omitting the exterior
+  potential impulse costs 20–120 %: for rapid disturbances the exterior
+  data matter more than the resolution. Within about 5° of the footprint
+  the response is interface-dominated. Production uses one polynomial
+  interval per cap; this resolution is part of the approximation and is
+  stated with every result (minimal specification, B.10–B.13).
 
 MAGE data rules
 ---------------
@@ -520,20 +527,24 @@ MAGE data rules
      (:math:`m=1`), the magnetic energy deficit at the grazing circle is
      about 1000 times smaller for a compatible drive than for an
      incompatible one of the same size.
-   * For production, make :math:`g_M` compatible only within a fixed band
+   * For production, make the **background** part of :math:`g_M` (its
+     steady or slowly varying part) compatible only within a fixed band
      around the grazing curve, as wide as MAGE's resolution there (MAGE
      cannot resolve shorter exterior loops). For example, subtract the
      part of :math:`g_M` linear along :math:`\mathbf t`, tapered to zero
      at the band edge. Report the correction. Do not shift or clip
      :math:`C`.
-   * Apply this to the **total** exterior electric field along
-     :math:`\mathbf B_0` on the grazing curve: the gradient part and the
-     rotational part of the external field :math:`e_{\ell m}`. An ideal
-     exterior carries no electric field along :math:`\mathbf B_0` where its
-     field line touches :math:`R_M`, so correct the gradient part to cancel
-     the rotational one there. On the dipole reference this reduces the
-     loading of the separatrix layer two- to threefold (minimal
-     specification, B.10).
+   * Do **not** apply this to the transient part of the data. During
+     continuous forcing, ideality constrains the sum of three traces along
+     :math:`\mathbf B_0`: the gradient part, the external field's
+     rotational part and the rotational field of the currents below
+     :math:`R_M`. The boundary imports the first two and computes the third
+     itself, so correcting the first to cancel the second presumes that
+     the third vanishes. That extension, proposed on 8 December, is
+     withdrawn (minimal specification, B.11). On the extended-domain
+     reference, removing the grazing slope from jointly constructed
+     transient data degrades the response by more than an order of
+     magnitude (B.12).
 
    Report these diagnostics per sample:
 
@@ -547,6 +558,20 @@ MAGE data rules
 
    The lasting fix for background mismatch is a common background field in
    both models.
+
+5. **Joint, time-integrated transient data.** Take :math:`e_{\ell m}` and
+   :math:`\Phi_{\rm MAGE}` from the same MAGE state at the same times, and
+   pass the transient part of :math:`\Phi_{\rm MAGE}` unchanged. In a rapid
+   change the ideal exterior carries a potential impulse
+   :math:`\Psi=\int\Phi\,dt=-\int\hat{\mathbf b}\cdot\Delta\mathbf A\,ds`
+   along the exterior part of each line, which a reduced model fed only the
+   magnetic change misses (20–120 % error in the ionospheric electric field
+   after a jump on the dipole reference; minimal specification, B.12).
+   Where MAGE's output cadence does not resolve a change, use interval
+   averages of :math:`\Phi_{\rm MAGE}` (MAGE's time integral over each
+   output interval), held over the interval, instead of interpolated point
+   samples, so that a short pulse enters with its full impulse; otherwise
+   interpolate as under *Time handling*.
 
 Time handling
 -------------

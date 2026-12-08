@@ -125,11 +125,15 @@ near 34.5° magnetic latitude.
   concentrated current layer next to the separatrix, are artefacts of the
   sharp interface: with the exterior frozen while the gap responds,
   ideality at the grazing curve falls on the gap alone. They are not
-  physical currents and are not resolved in production. Steady,
-  current-driven, wind-driven and :math:`m=0` responses depend on them by
-  at most about 10 %; inductive responses to :math:`m\ge1` external field
-  changes by 10–30 % away from the footprint (:doc:`upper_boundary`,
-  "Separatrix layer"; minimal specification, B.10).
+  physical currents and are not resolved in production, which uses one
+  polynomial interval per cap; that resolution is part of the
+  approximation. Refining changes steady, current-driven, wind-driven and
+  :math:`m=0` responses by at most about 10 % away from the footprint, and
+  inductive responses to :math:`m\ge1` external field changes by more. With
+  jointly constructed exterior data (data rule 5) the coarse levels match an
+  extended-domain reference to about 2 % after an external jump
+  (:doc:`upper_boundary`, "Separatrix layer"; minimal specification,
+  B.10–B.13).
 
 What the model adds, physically
 -------------------------------

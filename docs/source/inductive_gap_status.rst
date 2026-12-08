@@ -170,22 +170,35 @@ Gates
            production cost but cannot exceed it; not adopted.
 
        * **The separatrix layer is an interface artefact**
-         (``experiments/gap/separatrix_layer.py``; minimal specification,
-         B.10; review, eighth round).
+         (``experiments/gap/separatrix_layer.py``,
+         ``experiments/gap/extended_reference.py``; minimal specification,
+         B.10–B.13; review, eighth and ninth rounds).
 
          * It is forced by ideality at the curve where field lines touch
            :math:`R_M` while the exterior is frozen. A short connector
            (the near-grazing segments tied into one circuit) changes
            nothing; it is absent for :math:`m=0`; steady states converge to
            1.5 % at one interval per cap. It moves with :math:`R_M`.
-         * Away from the footprint, steady, current-driven, wind-driven and
-           :math:`m=0` responses are robust to 1.5–10 %. Inductive responses
-           to :math:`m\ge1` external field changes at periods of seconds to
-           an hour differ by 10–30 % with consistent exterior data (64–175 %
-           without).
-         * Decision: keep the formulation, do not grade towards the
-           separatrix, apply data rule 4 to the total exterior field, and
-           document the limitation.
+         * Away from the footprint, refining changes steady,
+           current-driven, wind-driven and :math:`m=0` responses by
+           1.5–10 %, and inductive responses to :math:`m\ge1` external field
+           changes by up to 74 % in :math:`E` for isolated external fields
+           (B.13). These are resolution differences, not modelling-error
+           bounds.
+         * Extended-domain reference (boundary at 2.5 :math:`R_E`, external
+           jump, B.12): with jointly constructed exterior data the coarse
+           levels agree to 0.1–2 % in :math:`E` away from both footprints;
+           without the exterior potential impulse, 20–120 %. The extension
+           of data rule 4 to the total exterior field is withdrawn (B.11):
+           rule 4 applies to the background only.
+         * Decision: keep the formulation at one interval per cap (stated
+           as part of the approximation), pass transient exterior data
+           jointly and unchanged (data rule 5), and document the
+           limitation.
+
+       * **Direct checks passed** (B.14): pointwise orthogonality of the
+         jump dual to the field-aligned basis fields (at most 3e-6
+         relative), and V5 line and loop voltages for switches and jumps.
 
        * **Consequences.** The dual is the sharp reference at grazing. A
          magnetic energy that creeps up almost linearly in
@@ -475,14 +488,31 @@ this environment.
      reference. High-accuracy general shielding remains a production
      milestone, limited by the separatrix layer. The layer is an interface
      artefact (B.10), not a physical current, so it is documented as a
-     limitation rather than resolved: production does not grade towards
-     the separatrix, and applies data rule 4 to the total exterior field;
-   * V5 loop voltages within their bounds;
+     limitation rather than resolved: production uses one interval per cap
+     (part of the approximation), applies data rule 4 to the background
+     only and passes transient exterior data jointly (data rule 5);
+   * V5 loop voltages (passed on the dipole reference, B.14; repeat on
+     IGRF);
    * V6 trajectories (passed on the dipole reference; linear solves in
      mass-matrix form, inputs interpolated linearly);
    * V7 IGRF, re-establishing the footprint load's conditioning and
      convergence there, under the acceptance contract in
-     :doc:`inductive_gap_model`.
+     :doc:`inductive_gap_model`. Checklist:
+
+     * point fields of the traced basis currents reproduce :math:`H` by
+       volume quadrature (as ``experiments/gap/primal_fields.py``);
+     * V5 on IGRF lines: closed-line integrals of
+       :math:`\hat{\mathbf b}\cdot\Delta\mathbf A` vanish, upper-line ones
+       equal the switch potential at the crossing, jump integrals vanish;
+     * pointwise orthogonality of the jump dual to the field-aligned basis
+       fields;
+     * the grazing observer on the oblique IGRF grazing curve; data rule 4
+       for the background, with its diagnostics;
+     * production at one interval per cap, plus one refined level for
+       inductive :math:`m\ge1` responses, reported as a sensitivity, not an
+       error bound;
+     * a synthetic rapid ramp with jointly constructed data, interval
+       averaged against point-sampled potential (data rule 5).
 
 Records
 -------
