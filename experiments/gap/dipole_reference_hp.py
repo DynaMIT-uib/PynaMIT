@@ -264,7 +264,7 @@ def radial_rule(tau_nodes, n_per, l_max=0, c_split=3.0):
     return R_M * (1 - sig**2), sig, Wall, 2 * R_M * sig, Cg, Cr
 
 
-def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
+def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None, return_RI=False):
     """Energy matrix H and the poloidal scalar on R_M of every basis function.
 
     The quadrature follows ``quad_nodes`` (default: the basis mesh; it must contain it):
@@ -272,7 +272,10 @@ def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
     same nodes and refined for the poloidal kernel up to l_max. The node counts per shell
     part grow with l_max so that the projections onto degree l_max are resolved. Coarser
     nested spaces are obtained by restriction (``restriction``), so that every member of a
-    ladder is integrated with the same rule and the energies are exactly monotone."""
+    ladder is integrated with the same rule and the energies are exactly monotone.
+
+    With return_RI, also return the poloidal scalar of every function on R_I (for the
+    frozen-flux check of external jumps)."""
     m, nb = basis.m, len(basis)
     nodes = basis.tau_nodes if quad_nodes is None else np.asarray(quad_nodes, dtype=float)
     n_w = n_w or max(40, int(np.ceil(0.6 * l_max)) + 8)
@@ -288,7 +291,7 @@ def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
         H[np.ix_(fac, fac)] += MU0 * W[k] * drds[k] * r[k] ** 4 * E[np.ix_(fac, fac)]
         if m >= 1:
             Q.append(shell_poloidal_source(basis, r[k], sig[k], parts, l_max)[fac])
-    P_RM = None
+    P_RM = P_RI = None
     if m >= 1:
         Q = np.array(Q)
         ell = np.arange(m, l_max + 1)
@@ -296,6 +299,7 @@ def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
         del Q
         rho, rho_I = r / R_M, R_I / R_M
         P_RM = np.zeros((nb, ell.size), dtype=complex)
+        P_RI = np.zeros((nb, ell.size), dtype=complex)
         eq_index = {l: i for i, (kind, l) in enumerate(basis.items) if kind == "eq"}
         for il, l in enumerate(ell):
             c = l * (l + 1) * MU0 / (2 * l + 1)
@@ -306,6 +310,7 @@ def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
             Kl = (np.conj(f) * W) @ (rho ** (-l - 1.0) * inner_lo + rho**l * inner_hi).T
             H[np.ix_(ifac, ifac)] += c / R_M * 0.5 * (Kl + Kl.conj().T)
             P_RM[ifac, il] = MU0 / (2 * l + 1) / R_M * (fl @ W)
+            P_RI[ifac, il] = MU0 / (2 * l + 1) / R_M * rho_I**l * (fh @ W)
             if l in eq_index:
                 j = eq_index[l]
                 col = c / R_M * R_I**2 * rho_I**l * ((np.conj(f) * rho ** (-l - 1.0)) @ W)
@@ -313,6 +318,9 @@ def assemble(basis, n_per=16, n_w=None, n_c=None, l_max=80, quad_nodes=None):
                 H[j, ifac] += np.conj(col)
                 H[j, j] += c * R_I**3
                 P_RM[j, il] = MU0 / (2 * l + 1) / R_M * R_I**2 * rho_I**l
+                P_RI[j, il] = MU0 * R_I / (2 * l + 1)
+    if return_RI:
+        return H, P_RM, P_RI
     return H, P_RM
 
 

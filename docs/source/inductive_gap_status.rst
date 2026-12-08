@@ -37,9 +37,9 @@ Gates
        inadmissible (``experiments/gap/upper_load_dipole.py``;
        :doc:`upper_boundary`). On IGRF, conditioning and convergence must
        be re-established.
-   * - Dipole reference, stage A (switch rate)
-     - V3 passed; V4 switch items met for :math:`m=1,2` (compatible
-       brackets 0.079 % and 0.050 %)
+   * - Dipole reference, stage A (switches and jumps)
+     - V3 passed; V4 switch and external-jump items met for :math:`m=1,2`
+       (compatible switch brackets 0.079 % and 0.050 %)
      - Independent numpy implementations of the frozen model on a dipole,
        one azimuthal order at a time: ``experiments/gap/dipole_reference.py``
        (first version), ``dipole_reference_hp.py`` (graded caps),
@@ -107,11 +107,33 @@ Gates
            for every drive. These figures move by several volts with small
            data changes.
 
+       * **External magnetic jumps** (``experiments/gap/external_jump.py``;
+         minimal specification, B.7). The shielding response is the
+         projection :math:`\Delta\mathbf b=-P_{\mathcal A}\mathbf h` of
+         the external field onto the magnetic space, bracketed by an impulse
+         dual that minimizes :math:`\tfrac12\|\mathbf h-\mathbf d\|^2`.
+
+         * The axisymmetric reference
+           (:math:`U^\ast=(R_I/R_M)^{2\ell+1}\tfrac12\|\mathbf h\|^2`) is
+           exact to :math:`10^{-15}`.
+         * Frozen flux at :math:`R_I` holds to :math:`3\times10^{-11}`;
+           the dual's orthogonality to the equivalent-current fields to
+           :math:`10^{-9}`; phase and amplitude invariance to
+           :math:`2\times10^{-11}`.
+         * Doubled shielding violates the bracket by a factor of 3–4.
+         * Harmonics with :math:`\ell-m` odd give certified shielded
+           energies to :math:`10^{-6}` or better. Harmonics that load the
+           grazing observer have brackets of 19–24 %, because they excite
+           the same slow mode as the switches, with the same constant 0.235
+           and the same :math:`c_0`.
+
        * **Consequences.** The dual is the sharp reference at grazing. A
          magnetic energy that creeps up almost linearly in
          :math:`\log(1/h)` is not evidence of divergence; the dual bound
          decides. Compatible data shrink the primal's grazing error by
-         about 1000 in energy (data rule 4 in :doc:`upper_boundary`).
+         about 1000 in energy (data rule 4 in :doc:`upper_boundary`). The
+         slow convergence is one mode of the magnetic space per azimuthal
+         order, for switches and jumps alike.
    * - Grazing checks
      - Unit and local checks passed
      - Observer unit tests in four harmonic bases and two radii (error
@@ -389,8 +411,8 @@ this environment.
      * separate quadrature, conditioning and truncation controls, with
        extrapolation reported apart.
 
-     The switch items are met on the dipole reference; external jumps are
-     next;
+     The switch and external-jump items are met on the dipole reference;
+     trajectories (V6) are next;
    * V5 loop voltages within their bounds;
    * V6 trajectories;
    * V7 IGRF, re-establishing the footprint load's conditioning and

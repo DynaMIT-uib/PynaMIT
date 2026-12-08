@@ -183,5 +183,19 @@ Both energy parts were checked independently: the toroidal part against harmonic
 - separate controls for quadrature, conditioning and harmonic truncation;
 - extrapolated quantities reported apart from certified ones.
 
-Status against V4: the switch items are met for m = 1, 2 on the dipole reference. External jumps are next.
+Status against V4: the switch items are met for m = 1, 2 on the dipole reference. External jumps: see the next round.
+
+**Stage A, fifth round (8 December 2026): external magnetic jumps** (`experiments/gap/external_jump.py`; minimal specification, Appendix B.7). The V4 switch results were accepted, and the projection formulation of the jump was set out in review. It is implemented as stated.
+
+- **Formulation checked.** The all-space continuation h of the external field is the field of a sheet on R_M. Integration by parts gives (v, h)_H = f^ext_v with its factor (2l+1)/(l+1), so linkage continuity is db = -P_A h and the total jump is w = (I - P_A) h. The impulse dual minimizes 1/2 ||h - d||^2. It reuses the switch dual's families with homogeneous data and needs only d's normal trace on R_M for the linear term.
+- **Axisymmetric reference: exact.** Only the ionospheric sheet shields for m = 0, so U* = (R_I/R_M)^(2l+1) (1/2)||h||^2. The production normalization reproduces it to 1e-15.
+- **Linkage continuity: frozen flux** at R_I to 3e-11, degree by degree.
+- **Orthogonality of d:** to 1e-9 against the analytic equivalent-current fields, by volume quadrature. (h, d) by quadrature agrees with the surface formula to 2e-10, and dual Pythagoras holds to 2e-12.
+- **Normalization and double counting.** Phase rotation and amplitude scaling are invariant to 2e-11. Doubled shielding violates the bracket by a factor of 3–4. An interior-only pairing leaves a gap that cannot close (0.25–0.36 of U_D). The unshifted objective returns the useless 1/2 ||h||^2.
+- **Brackets.** Harmonics with l - m odd (G(h) = 0 by symmetry) have certified shielded energies to 6e-9 (m = 1, l = 2) and 8e-7 (m = 2, l = 3). Harmonics that load the grazing observer have brackets of 19–24 %; grazing-compatible mixtures have 1.7–2.1 %.
+- **One slow mode, whatever the forcing.** Every jump that loads the observer follows the observed law with D/C^2 = 0.23516 (m = 1) and 0.23477 (m = 2), and with the same c0, matching the switches to five or six digits. This answers the open question in review: within the forcing tested, the rank-one structure persists across forcing classes. It is preserved as the case for a later single per-order enrichment, which is not pursued now.
+- **Observer of the total jump** (volt-seconds): certified intervals contain zero. They are ±10.5 V s and ±113 V s for the symmetric harmonics, and about ±1e5 V s otherwise, against an external observer of 2e5–3e5 V s.
+- **Scope.** The instantaneous jump is the perfect-conductor limit of the linkage update applied at each held-input sample. It is a benchmark of F, H and the shielding jump, not a claim that arbitrarily rapid forcing is physical.
+
+Status against V4: the switch and external-jump items are met for m = 1, 2 on the dipole reference. Next: trajectories (V6), then IGRF (V7).
 

@@ -549,6 +549,11 @@ Time handling
       instantly, exactly as the 2025 paper's shielding current answers a
       step in its imposed field (its Eqs. 31–32).
     * Do not apply a separate shielding jump.
+    * The jump is the orthogonal projection of the external increment onto
+      PynaMIT's magnetic space, :math:`\Delta\mathbf b=-P_{\mathcal A}\mathbf h`;
+      it freezes the normal flux through :math:`R_I`. Both are verified on
+      the dipole reference, where a doubled jump violates the primal–dual
+      bracket (minimal specification, Appendix B.7).
     * Equivalently, integrate :math:`H\dot x=s-Dx` on each held interval
       with the existing exponential propagator, and add
       :math:`\Delta x=-H^{-1}F\Delta e` at each sample. The states are

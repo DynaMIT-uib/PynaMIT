@@ -174,6 +174,11 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
 - **Incompatible drives: certified brackets of 18–31 %.** The duals appear sharp. The tested magnetic primal spaces converge slowly: energy and grazing trace both follow 1/(log(1/tau_min) + c0), and this is an observed law for these spaces, not a theorem.
 - **The slow convergence is carried by one mode.** Its amplitude is a linear functional C(f) of the drive, and the energy deficit is 0.235 C(f)^2/(log(1/tau_min) + c0) for every drive and mixture tested. The mixture with C = 0 converges to 2e-9 at the third mesh level.
 - **Grazing observer.** For a fixed azimuthal order the observer is bounded in the all-space energy norm (B.6). The exact total trace at the grazing circle is certified to lie in [-17.9, 28.4] V (m = 1) and [-10.7, 18.1] V (m = 2) for the 1 kV compatible drives. For the incompatible drives the certified intervals (about ±800 V) carry no information. Extrapolation, reported separately, puts the trace within a few volts of zero for every drive, as prediction B.1 and level (a) require.
+- **External magnetic jumps** (B.7, `experiments/gap/external_jump.py`). The shielding response is verified as the orthogonal projection of the external field onto the magnetic space, with a dual that minimizes 1/2 ||h - d||^2.
+  - The axisymmetric reference is exact.
+  - Frozen flux at R_I holds to 3e-11.
+  - Harmonics with l - m odd give certified shielded energies to 1e-6 or better.
+  - Harmonics that load the grazing observer excite the same slow mode as the switches, with the same constant 0.235 and the same c0, so their brackets are 19–24 %.
 - **A growth test cannot decide finiteness.** Over any practical range the magnetic energy creeps up almost linearly in log(1/h), even when it is bounded. Decide with the dual bound.
 
 Acceptance checks:
@@ -476,3 +481,66 @@ This derivation is from the review of 8 December 2026 and was checked here.
 | 2 | incompatible | -278.9 V | 0 | [-807, 528] V | [-683, 404] V |
 
 The consistency check holds in every case. For the compatible drives the exact grazing residual is certified to within 2–3 % of the drive amplitude. Tighter certification needs a tighter energy bracket, because the bound scales with sqrt(dU). It does not establish compatibility while the gap is open, and it applies to one azimuthal order at a time.
+
+### B.7 External magnetic jumps: shielding as an orthogonal projection (dipole)
+
+`experiments/gap/external_jump.py`; results in `experiments/gap/results/external_jump_2026-12-08.json`. Formulation from the review of 8 December 2026, checked here.
+
+**External field.** Inside R_M, MAGE's field is a potential field. Per harmonic, chi_ext = R_M e_l (r/R_M)^l Y_l and b_r(R_M) = -l e_l, with Y_l orthonormal and e_l in tesla. Its all-space continuation h is the field of a sheet on R_M: interior potential inside, decaying potential outside, with the same normal component. For every admissible v, integration by parts gives (v, h)_H = f^ext_v, including the factor (2l+1)/(l+1) of `docs/source/upper_boundary.rst`. So h is the field that F pairs with.
+
+**Projection.** Linkage continuity, H dy = -F de, reads (v, db + h)_H = 0 for all v in A. Hence:
+
+- the self-field jump is db = -P_A h;
+- the total jump is w = (I - P_A) h, orthogonal to A;
+- the shielding energy is U* = 1/2 ||P_A h||^2, and the jump from rest stores exactly this energy.
+
+The model shields precisely the part of the external change that its admissible currents can represent.
+
+**Dual.** The integrated electric impulse is ideal, has zero tangential trace on R_I and zero gradient part on R_M, keeps its rotational part free, and is H(curl)-conforming. Its total increment d (zero below R_I, decaying above R_M) is orthogonal to A. Then
+
+    U_P = 1/2 ||P_Ah h||^2 <= U* <= U_D = min 1/2 ||h - d||^2,    2 (U_D - U_P) = ||d - w_h||^2,  w_h = h - P_Ah h.
+
+- The objective is the shifted one: minimizing 1/2 ||d||^2 with homogeneous data gives d = 0 and the useless bound 1/2 ||h||^2.
+- (h, d)_H involves only d's normal trace on R_M, so the switch dual's families carry over with homogeneous data and a linear term.
+- The grazing condition for the total jump is G(w) = 0, built into the dual.
+
+**Checks** (fields of 10 nT; energies in joules; observer in volt-seconds):
+
+- *Axisymmetric reference.* For m = 0, field-aligned currents carry only toroidal field, so only the ionospheric sheet shields, and U* = (R_I/R_M)^(2l+1) (1/2)||h||^2 exactly: shielded fractions 0.3136, 0.1448, 0.0668 and 0.0142 for l = 1, 2, 3, 5. The production normalization of F, the equivalent-current self-energy and their poloidal trace reproduce it to 1e-15.
+- *Frozen flux (linkage continuity).* The total normal jump on R_I vanishes to 3e-11 of the external one, degree by degree, so the total field below R_I vanishes too.
+- *Orthogonality of the dual.* By volume quadrature, the pairing of d with the analytic equivalent-current fields vanishes to 1e-9 relative. The pairing (h, d) matches its surface formula to 2e-10. Dual Pythagoras, 1/2||h||^2 = 1/2||h - d||^2 + 1/2||d||^2, holds to 2e-12.
+- *Invariance.* Rotating a harmonic from the sin(m phi) to the cos(m phi) form, or scaling its amplitude, changes the energies by at most 2e-11 beyond the scale.
+- *Negative controls.*
+  - Doubled shielding gives 3.2–4.0 times U_D, violating the bracket.
+  - An interior-only pairing (without (2l+1)/(l+1)) gives 0.25–0.36 of U_D, a gap that cannot close.
+  - The unshifted objective returns 1/2 ||h||^2.
+  
+  The bracket therefore detects both errors.
+- *Ladders.* The primal energies rise monotonically under nested refinement.
+
+**Certified shielded fractions** U/(1/2 ||h||^2) (primal K = 10, l_max = 160; best dual of B.5 with homogeneous data):
+
+| m | Field | Lower | Upper | Bracket | Grazing observer t* certified in |
+|---|---|---|---|---|---|
+| 1 | l = 1 | 0.7471 | 0.9231 | 24 % | [-1.22e5, 7.68e4] V s |
+| 1 | l = 2 | 0.15000 | 0.15000 | 6e-9 | [-10.5, 10.5] V s |
+| 1 | l = 3 | 0.1192 | 0.1415 | 19 % | [-5.1e4, 8.1e4] V s |
+| 1 | l = 1, 3 with G(h) = 0 | 0.0890 | 0.0908 | 2.1 % | [-3.3e4, 5.2e4] V s |
+| 1 | l = 1, 2, 3 | 0.550 | 0.685 | 25 % | [-1.46e5, 9.2e4] V s |
+| 2 | l = 2 | 0.688 | 0.842 | 22 % | [-1.59e5, 9.4e4] V s |
+| 2 | l = 3 | 0.09528 | 0.09528 | 8e-7 | [-113, 113] V s |
+| 2 | l = 4 | 0.127 | 0.157 | 24 % | [-6.1e4, 1.03e5] V s |
+| 2 | l = 2, 4 with G(h) = 0 | 0.0622 | 0.0633 | 1.7 % | [-2.3e4, 3.9e4] V s |
+| 2 | l = 2, 3, 4 | 0.585 | 0.723 | 24 % | [-1.90e5, 1.12e5] V s |
+
+For scale, the external field's own observer is 2e5–3e5 V s for l = m. The field-aligned currents more than double the ionospheric sheet's shielding for l = m: the m = 1, l = 1 fraction is at least 0.747, against 0.314 for the sheet alone.
+
+**The slow mode is the switches' mode.**
+
+- Harmonics with l - m odd have G(h) = 0 by symmetry. They never excite the mode: their energies are converged at the first mesh level, and their brackets are 1e-6 or better.
+- Every other field follows the observed law of B.5 with c0 = 10.55 and 10.39 (m = 1) and 8.75 and 8.62 (m = 2), and with D/C^2 = 0.23516 (m = 1) and 0.23477 (m = 2) J s^-2 V^-2. These equal the switch values to five or six digits.
+- The slow convergence is therefore one mode of the magnetic space per azimuthal order, whatever the forcing. A single enrichment function per order would remove it for switches and jumps alike. It is not pursued now.
+- G(h) = 0 by cancellation (the mixtures above) reduces the mode's amplitude only 2.4–4 times. The bulk shielding response still loads the observer at finite resolution, so those brackets stay at 1.7–2.1 %.
+
+**Scope.** The instantaneous jump is the perfect-conductor limit of the linkage update. It is applied at every held-input sample (`docs/source/upper_boundary.rst`, "Time handling"). It verifies F, H and the shielding jump. It does not assert that arbitrarily rapid magnetospheric forcing is physical: below the Alfvén transit time the inertia-free gap fails (validity diagnostics).
+

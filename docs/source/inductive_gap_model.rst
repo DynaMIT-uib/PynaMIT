@@ -369,6 +369,22 @@ least-energy element of a set of the same kind, written for the impulse
   :math:`-\operatorname{curl}_S\boldsymbol{\mathcal E}_t-\Delta b_{r,\rm ext}`.
 * Integrating by parts gives exactly :math:`-f^{\rm ext}_v(\Delta e)`,
   including its factor :math:`(2\ell+1)/(\ell+1)`.
+* **Shielding is a projection.** Let :math:`\mathbf h` be the external
+  increment continued as the field of a sheet on :math:`R_M` (interior
+  potential inside, decaying outside). Then
+  :math:`(\mathbf v,\mathbf h)_H=f^{\rm ext}_v`, the self-field jump is
+  :math:`\Delta\mathbf b=-P_{\mathcal A}\mathbf h`, and the total jump
+  :math:`(I-P_{\mathcal A})\mathbf h` is orthogonal to the admissible
+  space. The model shields exactly the part of the external change that
+  its currents can represent, and the normal flux through :math:`R_I` is
+  frozen.
+* **The jump dual minimizes** :math:`\tfrac12\|\mathbf h-\mathbf d\|^2`,
+  not :math:`\tfrac12\|\mathbf d\|^2`, which would give :math:`\mathbf d=0`
+  under the homogeneous impulse conditions. Then
+  :math:`\tfrac12\|P_{\mathcal A_h}\mathbf h\|^2\le\tfrac12\|P_{\mathcal A}\mathbf h\|^2\le\tfrac12\|\mathbf h-\mathbf d\|^2`.
+  On the dipole reference the axisymmetric case is exact, and harmonics
+  that do not load the grazing observer are certified to
+  :math:`10^{-6}` (minimal specification, Appendix B.7).
 
 One dual code therefore checks :math:`H`, the boundary work terms and
 :math:`F`.
