@@ -45,7 +45,7 @@ class Reference:
         t0 = time.time()
         self.m, self.K, self.p = m, K, p
         self.basis = HP.HPBasis(m, 6, HP.geometric_nodes(K), p, l_eq=l_max)
-        self.H, self.P_RM = HP.assemble(self.basis, l_max=l_max)
+        self.H, self.P_RM, self.P_RI = HP.assemble(self.basis, l_max=l_max, return_RI=True)
         io = TJ.ionosphere(self.basis)
         self.io = io
         self.DP, self.DH = io["DP"], io["DH"]

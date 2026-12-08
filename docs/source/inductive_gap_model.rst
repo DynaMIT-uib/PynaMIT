@@ -121,6 +121,15 @@ near 34.5° magnetic latitude.
 * A field-aligned sheet current is permitted, and it is needed: the
   instantaneous rate has a separatrix sheet whenever the drive is curved at
   the grazing circle (axisymmetric check under "Electric (dual) solve").
+* These separatrix structures, and for :math:`m\ge1` a logarithmically
+  concentrated current layer next to the separatrix, are artefacts of the
+  sharp interface: with the exterior frozen while the gap responds,
+  ideality at the grazing curve falls on the gap alone. They are not
+  physical currents and are not resolved in production. Steady,
+  current-driven, wind-driven and :math:`m=0` responses depend on them by
+  at most about 10 %; inductive responses to :math:`m\ge1` external field
+  changes by 10–30 % away from the footprint (:doc:`upper_boundary`,
+  "Separatrix layer"; minimal specification, B.10).
 
 What the model adds, physically
 -------------------------------

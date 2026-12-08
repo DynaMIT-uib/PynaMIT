@@ -169,6 +169,24 @@ Gates
            Enrichment with these two functions reproduces a fine level at
            production cost but cannot exceed it; not adopted.
 
+       * **The separatrix layer is an interface artefact**
+         (``experiments/gap/separatrix_layer.py``; minimal specification,
+         B.10; review, eighth round).
+
+         * It is forced by ideality at the curve where field lines touch
+           :math:`R_M` while the exterior is frozen. A short connector
+           (the near-grazing segments tied into one circuit) changes
+           nothing; it is absent for :math:`m=0`; steady states converge to
+           1.5 % at one interval per cap. It moves with :math:`R_M`.
+         * Away from the footprint, steady, current-driven, wind-driven and
+           :math:`m=0` responses are robust to 1.5–10 %. Inductive responses
+           to :math:`m\ge1` external field changes at periods of seconds to
+           an hour differ by 10–30 % with consistent exterior data (64–175 %
+           without).
+         * Decision: keep the formulation, do not grade towards the
+           separatrix, apply data rule 4 to the total exterior field, and
+           document the limitation.
+
        * **Consequences.** The dual is the sharp reference at grazing. A
          magnetic energy that creeps up almost linearly in
          :math:`\log(1/h)` is not evidence of divergence; the dual bound
@@ -455,13 +473,10 @@ this environment.
 
      The switch and external-jump items are met structurally on the dipole
      reference. High-accuracy general shielding remains a production
-     milestone. The Gram test and one enrichment experiment are done
-     (B.9): the slow mode is rank one per order, but enrichment only
-     transfers the accuracy of a fine level. The next step is the
-     scientific question of whether the separatrix current layer is
-     physical, given the sharp interface tangent to the separatrix field
-     lines; until then, run at a stated resolution and report the
-     two-level difference near the separatrix footprint;
+     milestone, limited by the separatrix layer. The layer is an interface
+     artefact (B.10), not a physical current, so it is documented as a
+     limitation rather than resolved: production does not grade towards
+     the separatrix, and applies data rule 4 to the total exterior field;
    * V5 loop voltages within their bounds;
    * V6 trajectories (passed on the dipole reference; linear solves in
      mass-matrix form, inputs interpolated linearly);

@@ -263,3 +263,35 @@ Status against V4: the switch and external-jump items are met for m = 1, 2 on th
 
 *Unchanged:* the direct FAC orthogonality check remains outstanding; spatial, time-integration and input-sampling errors are reported separately; the physical architecture is unchanged.
 
+**Eighth round (8 December 2026): is the separatrix layer physical?** The simple production route (no Cholesky, no enrichment) was accepted. The question was whether the slowly converging layer is a physical prediction or an artefact of the sharp upper boundary and its change of connectivity (`experiments/gap/separatrix_layer.py`; minimal specification, B.10; m = 1 and 2 alike unless stated).
+
+*Mechanism.*
+
+- The layer is set by the grazing observer: the electric field along B0 on the curve where field lines touch R_M. Ideality requires it to vanish there. While the gap responds, the exterior is frozen (prescribed potential, frozen load response, prescribed external field), so the gap alone must cancel that field, with currents on the lines that approach the curve. The field is a point value of the surface Faraday potential on R_M, whose kernel is logarithmic, and the gap's currents approach the field that measures it only logarithmically (B.5, B.6, B.9). Hence one mode per azimuthal order, energy and trace converging like 1/(log(1/tau_min) + c0), and a decay rate of about 0.018/(log(1/tau_min) + 2.1) s^-1, consistent with an inductance that grows like the logarithm while the dissipation stays finite.
+- *Not the change of connectivity.* Tying the northern and southern segments of lines that cross R_M within tau_c of grazing into one circuit (a short connector; tau_c = 0.043, 0.12, 0.35) leaves the convergence, the rank-one structure and the decay rates unchanged (errors to two digits, rates to four). The trajectories change by at most 0.3 % away from the separatrix band for tau_c ≤ 0.12, and 3.4 % for tau_c = 0.35.
+- *Not the gap equations as such.* For m = 0 the observer vanishes and there is no slow mode. Steady states D y = s carry no inductance and converge spectrally even inside the separatrix band: at most 1.5 % at K = 1, below 1e-4 at K = 4.
+- *A property of a sharp interface.* Any closed coupling surface around the Earth has a tangency curve, because the zero net flux makes B0·n change sign. The same constraint arises wherever the exterior fields are frozen during the gap's response.
+
+*Physical status.* The interface problem has three mathematical singularities at the separatrix: the separatrix sheet (finite), the field-aligned current proportional to 1/tau at the footprint (integrable), and, for m ≥ 1, the logarithmic layer, whose decay mode loses its damping in the continuum limit. In a complete MHD description nothing marks the field line that touches an arbitrary coupling sphere. The plasma just above it, on exterior loops whose Alfvén transit time vanishes at the tangency, takes part in the cancellation, so no concentration is expected there. The layer sits at the footprint of whichever R_M is chosen: 27.6, 34.4 and 44.4 degrees for 1.3, 1.5 and 2.0 R_E. A persistent current on an arbitrary L-shell is not physical, so refining towards the continuum limit is not a goal.
+
+*Consequences away from the separatrix.* K = 1 (production-like) against K = 10; ground radial field b_r(R_I) and ionospheric electric field; error RMS in each band relative to the global RMS of the reference.
+
+- Steady states: at most 1.5 %.
+- Field-aligned-current driving by MAGE (compatible characteristic), periodic at 10 s to 6 h and transient: at most 3 % in the ground field and 2 % in E.
+- Winds: at most 7 % and 10 %.
+- m = 0: unaffected.
+- External field changes with m ≥ 1 and l - m even: material at periods from 10 s to about an hour. With an isolated external field, whose exterior carries an electric field along B0 at the tangency, 64–175 % in the ground field and 14–74 % in E. With the potential an ideal exterior would add to cancel that field: 13–31 % and 6–21 % at periods up to 10 min, and at most 2 % at 1 h and longer.
+- Within 5 degrees of the separatrix footprint the response is dominated by the interface; 31–61 % of the squared response lies there.
+
+*Sensitivity to R_M* (m = 1; winds on R_I and a uniform external field, physically identical for every R_M). The layer's share of the uniform-field shielding response grows with R_M: K = 1 against K = 10 differs by 39, 46 and 53 % in energy norm for 1.3, 1.5 and 2.0 R_E, and the slow decay rate at K = 10 is 0.0019, 0.0016 and 0.0011 s^-1. At the finest level, moving R_M from 1.5 to 1.3 or 2.0 R_E changes the ground field of PynaMIT's currents away from all footprints by 5–16 % and the ionospheric electric field by 11–38 %.
+
+*Assessment.* The layer is an artefact of coupling an ideal gap to frozen exterior fields across a surface that touches the field. Its current is localized. Its consequences are limited for steady, current-driven, wind-driven and m = 0 responses, and material only for inductive responses to m ≥ 1 external field changes at periods of seconds to about an hour. No simpler formulation removes it: the short connector changes nothing, the load does not enter the instantaneous problem, and refinement converges to an unphysical limit. Removing it would need the exterior to respond at the tangency within the gap's step, i.e. tighter two-way coupling, which is outside the present scope.
+
+*Decision.* Keep the formulation and proceed to production.
+
+1. Do not grade towards the separatrix: one polynomial interval in tau per cap, so that the layer is represented at a fixed scale comparable to MAGE's resolution at R_M.
+2. Extend MAGE data rule 4 to the total exterior electric field along B0 on the grazing curve (the gradient part and the external field's rotational part), correcting the gradient part within MAGE's resolution band. An ideal exterior satisfies this, and it reduces the loading two- to threefold.
+3. Document the limitation: responses within about 5 degrees of the separatrix footprint are interface-dominated, and inductive responses to m ≥ 1 external field changes at periods of seconds to an hour carry a representation uncertainty of 10–30 % away from it.
+
+*Outstanding:* the direct FAC orthogonality check, V5 loops and V7 IGRF.
+

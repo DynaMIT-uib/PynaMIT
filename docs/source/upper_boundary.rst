@@ -467,6 +467,22 @@ Limits and what is neglected
   The return-time condition fails near the grazing circle, where exterior
   loops are short.
 
+* **Separatrix layer (limitation).** Because the exterior is frozen while
+  the gap responds, ideality at the grazing curve is enforced by the gap
+  alone. For :math:`m\ge1` this produces a current layer on the field
+  lines next to the separatrix, converging only logarithmically, with a
+  decay mode whose damping falls with resolution. It is an artefact of the
+  sharp interface, not a physical current: it moves with :math:`R_M`, it
+  does not depend on how the near-grazing lines are connected, and in a
+  complete MHD description the plasma on the short exterior loops shares
+  the cancellation. Steady, current-driven and :math:`m=0` responses are
+  robust to a few per cent, wind-driven ones to 10 %. Inductive responses to
+  :math:`m\ge1` external field changes at periods of seconds to an hour
+  carry a representation uncertainty of 10–30 % away from the separatrix
+  footprint, and within about 5° of the footprint the response is
+  interface-dominated. Production does not grade the cap functions
+  towards the separatrix (minimal specification, B.10).
+
 MAGE data rules
 ---------------
 
@@ -510,6 +526,14 @@ MAGE data rules
      part of :math:`g_M` linear along :math:`\mathbf t`, tapered to zero
      at the band edge. Report the correction. Do not shift or clip
      :math:`C`.
+   * Apply this to the **total** exterior electric field along
+     :math:`\mathbf B_0` on the grazing curve: the gradient part and the
+     rotational part of the external field :math:`e_{\ell m}`. An ideal
+     exterior carries no electric field along :math:`\mathbf B_0` where its
+     field line touches :math:`R_M`, so correct the gradient part to cancel
+     the rotational one there. On the dipole reference this reduces the
+     loading of the separatrix layer two- to threefold (minimal
+     specification, B.10).
 
    Report these diagnostics per sample:
 

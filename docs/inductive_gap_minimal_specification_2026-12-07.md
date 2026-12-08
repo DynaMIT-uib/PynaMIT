@@ -92,7 +92,7 @@ This is an ordinary IVP with the same dimension as y. It needs no differentiatio
 **Representation (hybrid).** Different quantities need not share a basis or coordinates, and no general three-dimensional field-line coordinate system is introduced.
 
 - Magnetic fields, H and F: the existing spherical-harmonic operators.
-- FAC amplitudes: functions on the ionospheric footprints (closed band, northern and southern caps, separatrix sheets), mapped along field lines by the existing tracing. This field-line parametrization is unavoidable, because alpha is constant along each segment.
+- FAC amplitudes: functions on the ionospheric footprints (closed band, northern and southern caps, separatrix sheets), mapped along field lines by the existing tracing. This field-line parametrization is unavoidable, because alpha is constant along each segment. Do not grade the cap functions towards the separatrix: the structure there is an interface artefact whose continuum limit is not physical (B.10).
 - Upper load: Section 4.
 - Electric dual (verification only): Section 5.
 
@@ -109,7 +109,7 @@ Keep the existing inclination-dependent tensor. With c = bhat·n and a = bhat - 
     a_A(phi,psi) = integral_S Sigma_A [ |c| grad_S phi·grad_S psi
                         + (a·grad_S phi)(a·grad_S psi)/|c| ] dS,
 
-on connected, mean-free finite-energy potentials. Solve a_A(phi,psi) = <j_M,psi>; R_A j_M = phi. Use compatible driving g_M in the same energy space (Section 5, admissibility level b). Document any projection of incompatible external data.
+on connected, mean-free finite-energy potentials. Solve a_A(phi,psi) = <j_M,psi>; R_A j_M = phi. Use compatible driving g_M in the same energy space (Section 5, admissibility level b). Compatibility concerns the total exterior electric field along B0 on the grazing curve, including the rotational part of the external field (B.10). Document any projection of incompatible external data.
 
 Simpler implementation: extend each surface basis potential constantly along its gap field-line segment, denoting the local extension by P. Then exactly
 
@@ -185,6 +185,7 @@ For the dual, parametrize ideal fields as E = B0 × u, with the drift u in the e
   - the trajectory's accuracy is set by space, not time. Forcing that loads the grazing observer carries the slow mode (level differences of 3–13 %); observer-free forcing agrees across levels to 1e-13.
   - Integration must not form inverses explicitly. With explicit inverses the raw coordinates stall at 1e-3 (Jacobi-scaled condition number 3e8); in mass-matrix form they are as accurate as energy-orthonormal coordinates at production resolution (B.9).
 - **Production relevance (B.9).** The near-separatrix conditioning stays in the strongly graded reference (scaled condition number 3e3–3e4 at production-like resolution). The slow mode transfers: against the finest level, production-like spaces err by 2–7 % for compatible switches and observer-loading winds and by 41–53 % for external harmonics with l - m even and incompatible switches; observer-free forcing is converged. The increments are rank one along the observer representer (Gram test, 13 forcings per order). Trajectories add one slowly decaying near-separatrix mode. Enrichment with these two functions reproduces a fine level at production cost but cannot exceed it; it is not adopted.
+- **The separatrix layer is an interface artefact (B.10).** It is forced by ideality at the curve where field lines touch R_M while the exterior is frozen. It does not depend on the change of connectivity (a short connector changes nothing), it is absent for m = 0, and it does not affect steady states. Away from the footprint it changes current- and wind-driven responses by at most 10 %, and inductive responses to m ≥ 1 external field changes at periods of seconds to an hour by 10–30 % when the exterior data are consistent. Production keeps the formulation without separatrix grading, applies data rule 4 to the total exterior field, and documents the limitation.
 - **A growth test cannot decide finiteness.** Over any practical range the magnetic energy creeps up almost linearly in log(1/h), even when it is bounded. Decide with the dual bound.
 
 Acceptance checks:
@@ -638,5 +639,46 @@ The two-function enrichment matches level 8 also in the ionospheric sheet curren
 - Interpolate sampled inputs linearly (first-order hold); keep jumps only where the data jump.
 - The slow mode is a property of the model's continuum solution: a current layer at the separatrix whose energy and decay time grow slowly as it is resolved. It transfers to any polynomial production space for observer-loading forcing with m ≥ 1 (the observer is proportional to m).
 - On a dipole it occupies two directions per azimuthal order (one static, one dynamic), which a fine offline level can supply. That only transfers the offline level's accuracy, and the levels converge logarithmically; on IGRF the number of directions would grow with the azimuthal resolution along the grazing curve. Not adopted.
-- Whether the layer is physical, given the sharp interface tangent to the separatrix field lines, is a scientific question to settle before further numerical work on it.
+- Whether the layer is physical is answered in B.10: it is not, and its consequences are limited except for inductive responses to m ≥ 1 external field changes.
+
+### B.10 The separatrix layer: mechanism, physical status, consequences (dipole, m = 1, 2)
+
+`experiments/gap/separatrix_layer.py`; results in `experiments/gap/results/separatrix_layer_2026-12-08.json`. Finest level K = 10; K = 1 is production-like.
+
+**Mechanism.** The layer answers the grazing observer: the electric field along B0 on the curve where field lines touch R_M, which ideality requires to vanish. While the gap responds, the exterior is frozen (prescribed potential, frozen load response, prescribed external field), so the gap alone must cancel that field, with currents on the lines that approach the curve. The field is a point value of the surface Faraday potential on R_M (logarithmic kernel), and the gap's currents approach the field that measures it only logarithmically (B.5, B.6, B.9).
+
+| Test | Result |
+|---|---|
+| Short connector: northern and southern segments of lines crossing R_M within tau_c of grazing tied into one circuit, tau_c = 0.043, 0.12, 0.35 | convergence, rank-one structure and decay rates unchanged (errors to two digits, rates to four); trajectories change by at most 0.3 % away from the separatrix band for tau_c ≤ 0.12, 3.4 % for 0.35 |
+| m = 0 | no observer, no slow mode |
+| Steady states D y = s (no inductance), compatible characteristic and winds | converged everywhere, including the separatrix band: at most 1.5 % at K = 1, below 1e-4 at K = 4 |
+| Slowest decay rate, K = 4, 6, 8, 10 | 0.0035, 0.0025, 0.0019, 0.0016 s^-1, about 0.018/(log(1/tau_min) + 2.1) |
+
+So the layer is caused neither by the change of connectivity nor by the gap equations as such. It is caused by the frozen exterior at a surface that touches the field. Any closed coupling surface has such a tangency curve, because the zero net flux makes B0·n change sign.
+
+**Physical status.** The interface problem has three mathematical singularities at the separatrix: the sheet (finite), the field-aligned current proportional to 1/tau at the footprint (integrable), and, for m ≥ 1, the logarithmic layer, whose decay mode loses its damping in the continuum limit. In a complete MHD description nothing marks the field line that touches an arbitrary coupling sphere. The exterior loops there have vanishing Alfvén transit time, and their plasma takes part in the cancellation. The layer moves with R_M (footprints at 27.6, 34.4 and 44.4 degrees for 1.3, 1.5 and 2.0 R_E). It is not a physical current structure, and its continuum limit is not a target.
+
+**Consequences away from the separatrix footprint** (K = 1 against K = 10; band RMS relative to the global RMS of the reference; periodic responses at 10 s to 6 h, and transients):
+
+| Driver | Ground b_r(R_I) | Ionospheric E |
+|---|---|---|
+| Steady states | ≤ 1.5 % | ≤ 1.5 % |
+| MAGE field-aligned current (compatible characteristic) | ≤ 3 % | ≤ 2 % |
+| Winds | ≤ 7 % | ≤ 10 % |
+| m = 0 | unaffected | unaffected |
+| External field, m ≥ 1, l - m even, isolated, 10 s to 1 h | 64–175 % | 14–74 % |
+| The same with the balancing exterior potential, 10 s to 10 min | 13–31 % | 6–21 % |
+| The same, 1 h and longer | ≤ 2 % | ≤ 2 % |
+
+The balancing potential is the one an ideal exterior carries. It cancels the exterior electric field along B0 at the tangency, and it reduces the loading of the layer two- to threefold (energy-norm difference at K = 1 from 46 to 24 % for m = 1, from 48 to 17 % for m = 2). Within 5 degrees of the footprint 31–61 % of the squared response lies in the interface structure.
+
+**Position of R_M** (m = 1, winds and a uniform external field). The layer's share of the shielding response grows with R_M (K = 1 against K = 10: 39, 46, 53 % for 1.3, 1.5, 2.0 R_E), and its decay rate at K = 10 falls (0.0019, 0.0016, 0.0011 s^-1). At the finest level, moving R_M from 1.5 to 1.3 or 2.0 R_E changes the far-field ground field of PynaMIT's currents by 5–16 % and the ionospheric electric field by 11–38 %.
+
+**Decision.**
+
+- Keep the formulation; no additional physics or machinery.
+- In production, do not grade towards the separatrix: one polynomial interval in tau per cap.
+- Apply MAGE data rule 4 (`docs/source/upper_boundary.rst`) to the total exterior electric field along B0 on the grazing curve, gradient and rotational parts.
+- Document the limitation. Responses within about 5 degrees of the separatrix footprint are interface-dominated. Inductive responses to m ≥ 1 external field changes at periods from seconds to an hour carry a representation uncertainty of 10–30 % away from it. Steady, current-driven, wind-driven and m = 0 responses are robust.
+- A real fix would let the exterior respond at the tangency within the gap's step (tighter two-way coupling); that is outside the present scope.
 
