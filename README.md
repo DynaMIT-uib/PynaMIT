@@ -8,8 +8,16 @@ geometry, numerical basis, array backend, and output storage.
 
 The package is developed as part of the
 [DynaMIT project](https://dynamit-uib.github.io/). The archived software record
-is available on [Zenodo](https://zenodo.org/records/17421994)
+for v1.0.0 is available on [Zenodo](https://zenodo.org/records/17421994)
 ([DOI: 10.5281/zenodo.17421994](https://doi.org/10.5281/zenodo.17421994)).
+
+This development branch also contains an experimental treatment of
+induction between the ionosphere and a finite upper boundary. Use
+`Simulation.evolve_inductive_gap` for this common-current model.
+The published electric-field mapping workflow remains available.
+See the [model assumptions](https://github.com/DynaMIT-uib/PynaMIT/blob/codex/inductive-gap/docs/source/inductive_gap_model.rst),
+[wind example](https://github.com/DynaMIT-uib/PynaMIT/blob/codex/inductive-gap/docs/source/inductive_gap_numerics.rst) and
+[validation limits](https://github.com/DynaMIT-uib/PynaMIT/blob/codex/inductive-gap/docs/source/inductive_gap_status.rst).
 
 ## Installation
 
@@ -30,7 +38,6 @@ conda create -n pynamit -c conda-forge --file requirements/conda-common.txt jax
 conda activate pynamit
 
 pip install -r requirements/pip-common.txt
-pip install "kompe @ git+https://github.com/DynaMIT-uib/kompe.git@main"
 pip install -r requirements/pip-input-models.txt
 pip install --no-deps \
   "pyhwm2014 @ git+https://github.com/rilma/pyHWM14.git@main"
@@ -94,11 +101,10 @@ and run the simulation API. Install `pynamit[plot]` for plotting,
 and `pynamit[mage]` for MAGE HDF5 preparation. The requirements files above
 remain the reproducible development-environment definition.
 
-PynaMIT's spherical and numerical machinery is provided by
-[`kompe`](https://github.com/DynaMIT-uib/kompe), which is installed as an
-ordinary package dependency. Kompe is deliberately not baked into PynaMIT's
-test-container images; CI installs the source revision it is testing so that
-changes in the two repositories can be checked together.
+This branch uses a [specific Kompe revision](https://github.com/DynaMIT-uib/kompe/commit/ebc045f31490b57dedc380bc45a44073ebe15ba0)
+for spherical harmonics, grid quadrature and the description of saved bases.
+The dependency in `pyproject.toml` installs it automatically. Git must be
+available during installation.
 
 ## Interactive use
 

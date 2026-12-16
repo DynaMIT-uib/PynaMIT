@@ -905,12 +905,10 @@ transients need a propagation-timescale check.
 
 ``Simulation(alfven_speed=...)`` evolves this radial system, with both
 magnetic states carried through input events, output and restart. See
-:doc:`boundary_response` for a complete example. **It does not enable
-dynamic FAC in the dipole/MAGE scripts.** Curved geometry still needs compatible gap reconstruction
-and ribbon-flux operators. In particular, a local outgoing load does not
-automatically make the cap/closed-line junction regular at a grazing field
-line. That issue must be resolved explicitly, not by tapering the current,
-shifting the boundary, or applying hidden smoothing.
+:doc:`boundary_response` for a complete example. The radial load
+requires a radial main field. For a dipole or IGRF field, use the
+separate :doc:`inductive_gap_model` with its own treatment of the
+cap and closed-line junction.
 
 One-way coupling to MAGE is distinct from this local absorbing approximation.
 A prescribed linear exterior response can transmit a correction between
@@ -1089,12 +1087,9 @@ not be transverse to the main field. Evolving the outer normal field
 would remove the first overconstraint, but not supply the missing
 longitudinal/compressional response in the second example.
 
-The selected architecture is a reduced magnetic gap coupled to an explicit
-linear boundary response, described in :doc:`boundary_response`. MAGE supplies
-the reference trajectory and local plasma properties; no exterior fluid
-solver is required. A boundary response may have memory and couple ports if
-reflections or conjugate transmission are retained. Independent local
-absorbers do not reproduce the zero-length conjugate-transmission limit.
-The unused native-volume prototype has been removed. The oblique boundary
-closure remains a mathematical implementation requirement, not a reason to
-silently substitute either the radial formula or a full MHD solver.
+The :doc:`inductive_gap_model` closes the upper current through a
+conducting surface. This determines the field of the return current
+and its voltage drop. A separate incident field enters the magnetic
+linkage. The resulting model makes no assumption about connections
+between upper crossings outside the domain. See :doc:`gamera_interface`
+for the corresponding one-way data.

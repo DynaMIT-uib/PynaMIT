@@ -101,8 +101,9 @@ field. Their functions live together by equation in
 With an explicit radial Alfvén load, ribbon induction also evolves the
 toroidal magnetic potential instead of imposing FAC algebraically. This uses
 the same input scheduling, integrators, output and restart objects; no exterior
-fluid simulation is needed. The dipole/MAGE boundary closure remains separate
-unfinished work, not a radial substitution. See :doc:`boundary_response`.
+fluid simulation is needed. For the curved common-current model,
+``Simulation.evolve_inductive_gap`` assembles the gap and saves a
+separate trajectory. See :doc:`inductive_gap_numerics`.
 
 Package and dependency boundaries
 ---------------------------------

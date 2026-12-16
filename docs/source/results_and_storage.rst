@@ -66,10 +66,22 @@ plots use the saved numeric time directly, without a datetime round trip.
 observation matching. Thus datetime rounding cannot move an input change to
 the following plot frame.
 
-Ground magnetic signals use ``evaluate_ground_magnetic_field``. This continues
-induced Br inward, not the background field. Geographic components use
-``(theta, phi) = (south, east)``; radial arrays retain ``grid.shape + (time,)``
+Ground magnetic signals use ``evaluate_ground_magnetic_field``. Conventional
+streams continue the induced radial field inward. For an inductive gap
+trajectory, use ``key="inductive_gap"``. The stored perturbation already
+includes the incident field. Continue it inward once. Geographic components
+use ``(theta, phi) = (south, east)``. Radial arrays retain ``grid.shape + (time,)``
 and tangential arrays prepend a two-component axis. See :doc:`api` for arguments.
+
+For ground curves and station plots choose ``ground_quantity="variation"``
+(**B − mean**) to compare changes in nT. At each site, subtract each
+series' mean over times in the displayed window shared by the enabled
+series. Signed north, east and down use their own valid times. Magnitude
+requires complete vectors and removes all three component means before
+taking the length. Fewer than two shared samples give no variation estimate.
+Changing the window or enabled series can change the means.
+The default ``"dbdt"`` shows centred differences in nT/s. With ``"b"``
+the original fields retain their offsets, including any station background.
 
 ``results.time_series`` owns datetime decoding, observation resampling, and
 physical time units. ``time_derivative`` subtracts an integer-nanosecond origin

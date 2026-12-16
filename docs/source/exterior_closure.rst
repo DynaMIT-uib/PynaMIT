@@ -3,8 +3,8 @@ Deriving a curved exterior boundary
 
 .. note::
 
-   Archived derivation, kept unchanged below this note. The adopted upper
-   boundary is :doc:`upper_boundary`.
+   Archived derivation, kept unchanged below this note. For the current
+   upper boundary see :doc:`inductive_gap_numerics` and :doc:`gamera_interface`.
 
 This is a conditional derivation, not a newly selected MAGE boundary.
 It establishes how exterior magnetic storage enters the existing state

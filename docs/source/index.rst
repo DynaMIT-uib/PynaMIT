@@ -25,13 +25,15 @@ input, response term, or analysis.
    :caption: Inductive gap model (experimental):
 
    inductive_gap_model
-   upper_boundary
+   inductive_gap_numerics
+   gamera_interface
    inductive_gap_status
 
 .. toctree::
    :maxdepth: 1
-   :caption: Archive: validation records
+   :caption: Earlier boundary models and validation records
 
+   upper_boundary
    gap_validation
    igrf_validation
    boundary_response

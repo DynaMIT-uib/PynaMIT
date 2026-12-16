@@ -196,8 +196,8 @@ scripts/visualization/figures
 # Validation data stays on disk, outside Git. Only text sources and records
 # under docs/validation are versioned (Python, rst, shell, txt, md), plus the
 # record of the 4 December 2026 data removal. Evidence data (npz, npy, json,
-# logs, archives, figures) is managed separately; see decision D3 in
-# docs/inductive_gap_review_and_plan_2026-12-04.md.
+# logs, archives, figures) is managed separately. See decision D3 in
+# docs/inductive_gap_review_and_plan_2026-12-04.md at 3ea5b86c.
 /docs/validation/**
 !/docs/validation/**/
 !/docs/validation/**/*.py

@@ -698,8 +698,9 @@ depending on time. This explicit projection loss is separate from internal
 spatial error; the magnetic remainder also contains physically inactive
 normal/gradient parts, so it is not solely unresolved shear.
 
-**A production MAGE response is not yet certified.** The ordinary curved
-``Simulation`` mode stays disabled. Current-space, load/input and local
+These results apply to the earlier MAGE pilot. For the separate
+common-current calculation see :doc:`gamera_interface`. For the
+pilot, current-space, load/input and local
 Faraday convergence, native ionospheric loads, and the inertia-free
 timescale regime must still be established. No additional magnetospheric
 states, artificial sheet width, singularity shift or hidden smoothing has

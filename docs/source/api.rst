@@ -92,23 +92,17 @@ schemas that associate them with physical input and output quantities.
 Magnetic gap and inductive mapping
 ----------------------------------------------
 
-The radial Alfvén model is available through ``Simulation(alfven_speed=...)``;
-this option requires a radial main field and finite outer radius.
-``DipoleGap`` and ``prepare_gap_evolution`` provide an experimental assembled
-curved-gap workflow with prescribed outer normal field. For a freely
-responding outer field, ``DipoleGap(..., outer_normal="dynamic")`` prepares
-full impedance evolution for Kompe's ordinary linear integrators.
-Controlled native MAGE diagnostics exercise both boundary choices, but
-general spatial convergence remains unresolved. The ordinary ``Simulation``
-workflow remains disabled for curved inductive coupling. See
-:ref:`full-impedance-acceptance` for the measured limitations and
-:doc:`numerical_model` for the equations.
+For a dipole or IGRF background, prepare the conductance and drivers
+and call :meth:`~pynamit.Simulation.evolve_inductive_gap` explicitly.
+The gap calculation evolves closed and upper-reaching currents with
+a common upper return. See :doc:`inductive_gap_numerics` for an example.
+Choosing an IGRF field alone leaves the usual evolution unchanged.
 
-The direct-source IGRF induction experiment is a separate validation path,
-documented in :doc:`igrf_validation`; it is not enabled by these constructors.
-Using an IGRF main field in the ordinary MIT model does not enable the new
-evolving-FAC gap formulation. The ordinary input/evolution/results workflow
-and the experimental benchmark must not be treated as interchangeable.
+``Simulation(alfven_speed=...)`` selects the radial Alfvén model and
+requires a radial field and finite upper radius. The lower-level
+``DipoleGap`` and ``prepare_gap_evolution`` implement the earlier
+impedance experiments. See :ref:`full-impedance-acceptance` for their
+limitations and :doc:`igrf_validation` for a separate IGRF benchmark.
 
 .. autoclass:: pynamit.simulation.electrodynamics.dipole_gap.DipoleGap
    :members:
