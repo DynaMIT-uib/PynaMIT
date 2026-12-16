@@ -10,8 +10,9 @@ Use Python 3.12 or newer for the complete development environment. From the
 PynaMIT checkout, with Kompe checked out alongside it:
 
 ```bash
-python -m pip install -e "../kompe[test]"
 python -m pip install -e ".[test,gui,jax,zarr]"
+# Optional, for local development of the pinned Kompe checkout
+python -m pip install --no-deps -e "../kompe"
 ```
 
 Omit `jax` for a NumPy-only environment. The `gui` extra includes plotting,
@@ -77,16 +78,15 @@ sphinx-build -W --keep-going -b html docs/source docs/build
 Run Kompe's tests in its own checkout, with both its default NumPy environment
 and `KOMPE_USE_JAX=1 JAX_ENABLE_X64=1`. Its CI additionally checks supported
 Python versions, minimum NumPy/SciPy versions, wheel packaging, and a scheduled
-PynaMIT consumer run. PynaMIT CI installs current Kompe and the declared test
-extras into the JAX image; native providers are installed only in their separate
-job. Changes to either source repository do not require rebuilding the image.
+PynaMIT consumer run. The development branch pins Kompe in
+`pyproject.toml`. Installation, the wheel check and CI use that commit.
+Before testing a sibling checkout, compare its revision and working
+tree with the pin. Record any differences in the verification report.
 
-For cross-repository API changes, land Kompe first: PynaMIT CI consumes Kompe's
-`main`, not unpublished sibling-checkout changes. Before publishing a PynaMIT
-release, require a Kompe release that actually supplies its APIs; passing tests
-against the sibling checkout does not establish compatibility with the minimum
-version in package metadata. Do not add runtime compatibility fallbacks to hide
-a mismatched installation.
+For cross-repository API changes, publish the tested Kompe commit first,
+then update the dependency in PynaMIT and verify both installed packages
+outside their source checkouts. Before a release, require a published
+Kompe version supplying the APIs and test the minimum supported version.
 
 Update examples and public API documentation together with intentional API
 changes. Keep obsolete-name migration notes in documentation rather than

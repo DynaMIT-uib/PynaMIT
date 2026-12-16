@@ -152,7 +152,7 @@ def chart_quadrature(
 
 
 def current_flux_balance(geometries, *, radial_degree, longitude_degree):
-    """Net outward current of each volume/sheet source on this geometry."""
+    """Return the outward current of each volume or sheet source."""
     z, w = roots_legendre(64)
     v = np.arange(128) * 2 * np.pi / 128
     a, longitude = np.broadcast_arrays((z[:, None] + 1) * np.pi / 4, v)

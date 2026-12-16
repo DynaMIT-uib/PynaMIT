@@ -18,7 +18,7 @@ dependencies = [
     "pandas",
     "ppigrf",
     "scipy",
-    "kompe>=0.2.0",
+    "kompe @ git+https://github.com/DynaMIT-uib/kompe.git@ebc045f31490b57dedc380bc45a44073ebe15ba0",
     "xarray",
 ]
 classifiers = [
@@ -85,7 +85,14 @@ pynamit = ["data/*.json"]
 
 [tool.ruff]
 src = ["src", "tests", "scripts"]
-extend-exclude = ["notebooks/", "scripts/simulation/legacy/"]
+# Keep archived source snapshots and the independent dipole reference
+# reproducible. CI checks those files separately for Python errors.
+extend-exclude = [
+    "notebooks/",
+    "scripts/simulation/legacy/",
+    "docs/validation/igrf_interface_transmission_2026-10-24/",
+    "experiments/gap/",
+]
 line-length = 99
 
 [tool.ruff.lint]

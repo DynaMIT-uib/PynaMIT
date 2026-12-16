@@ -34,12 +34,6 @@ jobs:
       - name: Mark checkout as safe for Git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Install current Kompe
-        run: |
-          python -m pip install --no-cache-dir --no-deps \
-            "kompe @ git+https://github.com/DynaMIT-uib/kompe.git@main"
-          python -c "from kompe.math import get_backend; print('Kompe backend:', get_backend())"
-
       - name: Install PynaMIT
         run: python -m pip install ".[test,gui,zarr]"
 
@@ -47,6 +41,8 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+          ruff check --isolated --select E9,F63,F7,F82 \
+            docs/validation/igrf_interface_transmission_2026-10-24 experiments/gap
 
       - name: Build documentation
         run: sphinx-build -W --keep-going -b html docs/source docs/build
@@ -71,12 +67,6 @@ jobs:
 
       - name: Mark checkout as safe for Git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - name: Install current Kompe
-        run: |
-          python -m pip install --no-cache-dir --no-deps \
-            "kompe @ git+https://github.com/DynaMIT-uib/kompe.git@main"
-          python -c "from kompe.math import get_backend; print('Kompe backend:', get_backend())"
 
       - name: Install PynaMIT
         run: python -m pip install ".[test,gui,zarr]"
@@ -113,12 +103,6 @@ jobs:
       - name: Mark checkout as safe for Git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Install current Kompe
-        run: |
-          python -m pip install --no-cache-dir --no-deps \
-            "kompe @ git+https://github.com/DynaMIT-uib/kompe.git@main"
-          python -c "from kompe.math import get_backend; print('Kompe backend:', get_backend())"
-
       - name: Install PynaMIT and native input models
         run: |
           python -m pip install ".[test,gui,zarr]" -r requirements/pip-input-models.txt
@@ -153,12 +137,8 @@ jobs:
       - name: Mark checkout as safe for Git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Install build tools and current Kompe
-        run: |
-          python -m pip install build twine
-          python -m pip install --no-cache-dir --no-deps \
-            "kompe @ git+https://github.com/DynaMIT-uib/kompe.git@main"
-          python -c "from kompe.math import get_backend; print('Kompe backend:', get_backend())"
+      - name: Install build tools
+        run: python -m pip install build twine
 
       - name: Build and inspect distributions
         run: |
@@ -168,7 +148,7 @@ jobs:
       - name: Test the wheel outside the source tree
         run: |
           python -m venv --system-site-packages /tmp/pynamit-wheel
-          /tmp/pynamit-wheel/bin/pip install --no-deps dist/*.whl
+          /tmp/pynamit-wheel/bin/pip install dist/*.whl
           cd /tmp
           /tmp/pynamit-wheel/bin/python -c "from importlib.resources import files; from pynamit import InputPreparation, Simulation; assert files('pynamit.data').joinpath('fallback_inputs.json').is_file()"
 
