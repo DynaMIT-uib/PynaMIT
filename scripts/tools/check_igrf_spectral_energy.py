@@ -8,6 +8,8 @@ or a truncation of the FAC state. Its convergence must be demonstrated.
 No exterior-current energy, eigenvalue shift or fitted flux is included.
 """
 
+import os
+
 import numpy as np
 from scipy.fft import dct
 from scipy.special import roots_legendre
@@ -76,7 +78,7 @@ def source_pairings(points, basis, values, *, vector=False, method="direct"):
             mmax=basis.max_order,
             loc=location,
             epsilon=3e-13,
-            nthreads=2,
+            nthreads=1 if os.environ.get("OMP_NUM_THREADS") == "1" else 2,
         )[:, packed]
         real = np.concatenate((alm[:, :cosine_count].real, -alm[:, cosine_count:].imag), axis=1)
         result.append(real * factor)
@@ -148,7 +150,7 @@ def source_synthesis(points, basis, coefficients, *, vector=False, method="direc
             mmax=basis.max_order,
             loc=location,
             epsilon=3e-13,
-            nthreads=2,
+            nthreads=1 if os.environ.get("OMP_NUM_THREADS") == "1" else 2,
         )
         result.append(np.einsum("cp,cpi->pi", values, frame) if vector else values[0])
     return np.stack(result, axis=-1)

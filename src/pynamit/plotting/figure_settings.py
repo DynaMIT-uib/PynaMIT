@@ -32,7 +32,7 @@ PLOT_TYPE_OPTIONS = {
 }
 
 GROUND_COMPONENT_OPTIONS = {"Magnitude", "North", "East", "Down", "AbsNorth", "AbsEast", "AbsDown"}
-GROUND_QUANTITY_OPTIONS = {"b", "dbdt"}
+GROUND_QUANTITY_OPTIONS = {"dbdt": "dB/dt", "variation": "B − mean", "b": "B (raw)"}
 CURVE_SCALE_MODE_OPTIONS = {"auto", "manual"}
 COLOR_SCALE_MODE_OPTIONS = {"manual", "percentile"}
 

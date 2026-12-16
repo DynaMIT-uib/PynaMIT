@@ -10,9 +10,10 @@ import numpy as np
 import pandas as pd
 from kompe.cache import BoundedCache
 
-from pynamit.results.time_series import resample_to_times, time_derivative_at_times
+from pynamit.results.magnetic_signals import station_signal_at_times
 
-_STATION_FILE_CACHE = BoundedCache(512)
+# A three-component day at 1 Hz occupies about 2.6 MiB.
+_STATION_FILE_CACHE = BoundedCache(16)
 
 
 def station_component_columns(station_code):
@@ -92,14 +93,22 @@ def load_iaga2002_magnetometer_data(filepath, station_code, *, logger=None):
     """
     Load IAGA2002 data and convert supported components to XYZ.
 
-    Missing IAGA flags are converted to NaN.
+    Missing IAGA flags are converted to NaN. D and I are in arc
+    minutes. A DECBAS header gives the declination offset in
+    tenths of an arc minute east.
     The result uses a datetime index and standardized XYZ columns.
     """
     filepath = Path(filepath)
     station_prefix = str(station_code).upper()
     try:
+        declination_offset = 0.0
         with filepath.open("r") as file:
             for line_number, line in enumerate(file):
+                fields = line.split()
+                if fields[:2] == ["#", "DECBAS"]:
+                    if len(fields) < 3 or not 0 <= float(fields[2]) <= 216000:
+                        raise ValueError("Invalid DECBAS declination baseline.")
+                    declination_offset = float(fields[2]) / 10.0
                 if line.startswith("DATE"):
                     header_line_num = line_number
                     header_content = line.strip().split()
@@ -142,7 +151,7 @@ def load_iaga2002_magnetometer_data(filepath, station_code, *, logger=None):
                 )
                 return None
 
-            d_radians = np.radians(data[f"{station_prefix}D"] / 600.0)
+            d_radians = np.radians((data[f"{station_prefix}D"] + declination_offset) / 60.0)
             h_nt = data[f"{station_prefix}H"]
             data[f"{station_prefix}X"] = h_nt * np.cos(d_radians)
             data[f"{station_prefix}Y"] = h_nt * np.sin(d_radians)
@@ -155,7 +164,7 @@ def load_iaga2002_magnetometer_data(filepath, station_code, *, logger=None):
                         f"Need 'Z' or 'I' column in '{filepath}'.",
                     )
                     return None
-                i_radians = np.radians(data[f"{station_prefix}I"] / 600.0)
+                i_radians = np.radians(data[f"{station_prefix}I"] / 60.0)
                 data[f"{station_prefix}Z"] = h_nt * np.tan(i_radians)
 
         final_cols = station_component_columns(station_prefix)
@@ -175,17 +184,19 @@ def load_iaga2002_magnetometer_data(filepath, station_code, *, logger=None):
         return None
 
 
+def _station_day_path(directory, station_code, day):
+    """Return the local filename for a one-second variation day."""
+    return Path(directory) / f"{str(station_code).lower()}{pd.Timestamp(day):%Y%m%d}vsec.sec"
+
+
 def load_local_iaga2002_station_data(
     data_directory, station_code, display_time, *, data_time_offset_seconds=0.0
 ):
     """Load a local IAGA2002 day in geographic components."""
-    source_time = pd.Timestamp(display_time) - pd.to_timedelta(
-        float(data_time_offset_seconds), unit="s"
+    source_time, _ = station_source_time_window(
+        display_time, display_time, data_time_offset_seconds
     )
-    path = (
-        Path(data_directory)
-        / f"{str(station_code).lower()}{source_time.strftime('%Y%m%d')}vsec.sec"
-    )
+    path = _station_day_path(data_directory, station_code, source_time)
     try:
         file_stat = path.stat()
     except FileNotFoundError:
@@ -229,8 +240,7 @@ def download_and_load_iaga2002_station_data(
     station_code = str(station_code).upper()
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
-    date_str_file = pd.Timestamp(sim_start_time).strftime("%Y%m%d")
-    filename = data_dir / f"{station_code.lower()}{date_str_file}vsec.sec"
+    filename = _station_day_path(data_dir, station_code, sim_start_time)
 
     if not filename.exists():
         _log(logger, f"File '{filename.name}' not found. Downloading from BGS...")
@@ -251,6 +261,41 @@ def download_and_load_iaga2002_station_data(
         _log(logger, "Download complete.")
 
     return load_iaga2002_magnetometer_data(filename, station_code, logger=logger)
+
+
+def load_station_window(
+    data_directory, station_code, start, end, *, data_time_offset_seconds=0.0, download=False
+):
+    """Read the source days covering a display interval in UTC.
+
+    Include both whole seconds bracketing fractional endpoints.
+    The caller supplies the full interval needed for differencing.
+    Missing days leave gaps. Only the single-site view requests
+    downloads, as in the existing plotting workflow.
+    """
+    first, last = station_source_time_window(start, end, data_time_offset_seconds)
+    first, last = first.floor("s"), last.ceil("s")
+    days = pd.date_range(first.normalize(), last.normalize(), freq="D")
+    parts = []
+    for day in days:
+        if download and not _station_day_path(data_directory, station_code, day).exists():
+            raw = download_and_load_iaga2002_station_data(station_code, day, data_directory)
+            if raw is None:
+                continue
+            measured = iaga_xyz_to_geographic_components(raw, station_code)
+        else:
+            measured = load_local_iaga2002_station_data(data_directory, station_code, day)
+            if measured is None:
+                continue
+        part = measured.loc[first:last]
+        if not part.empty:
+            parts.append(part.copy())
+    if not parts:
+        return None
+    measured = pd.concat(parts)
+    measured.index = shift_station_datetime_index(measured.index, data_time_offset_seconds)
+    measured.attrs["cadence_seconds"] = 1.0
+    return measured
 
 
 def station_window_has_nonzero_measurements(
@@ -292,29 +337,21 @@ def station_has_complete_nonzero_components_at_times(
     mag_cols = station_component_columns(station_code)
     if not all(column in mag_df_full.columns for column in mag_cols):
         return False
-    measured_time_index = shift_station_datetime_index(
-        mag_df_full.index, data_time_offset_seconds=data_time_offset_seconds
-    )
-    target_index = pd.DatetimeIndex(pd.to_datetime(target_times))
-    if len(target_index) == 0:
+    if not len(target_times):
         return False
-    for column in mag_cols:
-        if plot_dbdt:
-            values = time_derivative_at_times(
-                measured_time_index,
-                mag_df_full[column].to_numpy(dtype=float),
-                target_index,
-                half_window_points=half_window_points,
-                cadence_seconds=cadence_seconds,
-            )
-        else:
-            values = resample_to_times(
-                measured_time_index, mag_df_full[column].to_numpy(dtype=float), target_index
-            )
-        values = np.asarray(values, dtype=float).reshape(-1)
-        if values.size != len(target_index) or not np.all(np.isfinite(values)):
-            return False
-        if not np.any(values != 0.0):
+    measured = iaga_xyz_to_geographic_components(
+        mag_df_full, station_code, data_time_offset_seconds=data_time_offset_seconds
+    )
+    for component in measured:
+        values = station_signal_at_times(
+            measured,
+            target_times,
+            component=component,
+            quantity="dbdt" if plot_dbdt else "b",
+            half_window_points=1 if half_window_points is None else half_window_points,
+            cadence_seconds=cadence_seconds,
+        )
+        if not np.all(np.isfinite(values)) or not np.any(values != 0.0):
             return False
     return True
 
@@ -325,6 +362,7 @@ __all__ = [
     "load_iaga2002_magnetometer_data",
     "load_local_iaga2002_station_data",
     "load_station_catalog",
+    "load_station_window",
     "normalize_station_catalog",
     "shift_station_datetime_index",
     "station_component_columns",

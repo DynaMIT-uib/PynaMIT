@@ -47,6 +47,27 @@ def test_simulation_reuses_projection_transforms_for_shared_representations(tmp_
     assert transforms["boundary_jr"] is simulation.geometry.horizontal_transform
 
 
+def test_incident_field_and_potential_share_knots(tmp_path):
+    """Interpolate both upper channels in an independent simulation."""
+    from kompe.math import get_array_module
+
+    inputs = _small_simulation(tmp_path, RM=1.5 * EARTH_RADIUS_M).inputs
+    xp = get_array_module()
+    e = xp.ones((2, inputs.geometry.poloidal_basis.coefficient_count))
+    e = e * xp.asarray([0.0, 2e-9])[:, None]
+    inputs.set_coefficients(
+        "gap_boundary", {"external_Br": e, "incoming_potential": e * 1e12}, time=[0, 10]
+    )
+    sim = Simulation.from_inputs(inputs)
+    inputs.set_coefficients(
+        "gap_boundary", {"external_Br": e * 0, "incoming_potential": e * 0}, time=[0, 10]
+    )
+    drive = sim.results.input_series.get_entry("gap_boundary", 5.0, interpolation=True)
+    np.testing.assert_allclose(drive["external_Br"], 1e-9)
+    np.testing.assert_allclose(drive["incoming_potential"], 1000)
+    assert inputs.input_series.get_entry("gap_boundary", 10)["external_Br"].sum() == 0
+
+
 def test_boundary_jr_coefficients_are_stored_directly(tmp_path):
     """Radial current coefficients are stored directly."""
     simulation = _small_simulation(tmp_path)

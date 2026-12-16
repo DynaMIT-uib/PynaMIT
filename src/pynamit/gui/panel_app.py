@@ -27,6 +27,7 @@ from pynamit.gui.figure_settings_binding import (
 from pynamit.plotting.figure_builder import render_figure
 from pynamit.plotting.figure_settings import (
     FIGURE_DEFAULTS_FILENAME,
+    GROUND_QUANTITY_OPTIONS,
     MAP_FILL_OPTIONS,
     MAP_LINE_OPTIONS,
     PLOT_TYPE_OPTIONS,
@@ -335,7 +336,7 @@ class PynamitGUI:
         )
         self.ground_quantity = pn.widgets.Select(
             name="Signal",
-            options={"dB/dt": "dbdt", "B": "b"},
+            options={name: key for key, name in GROUND_QUANTITY_OPTIONS.items()},
             value=self.figure_settings.ground_quantity,
             width=110,
         )
@@ -866,18 +867,24 @@ class PynamitGUI:
             settings = FigureSettings.from_simulation_directory(directory)
             plot_data = get_plot_data(settings)
             datasets = plot_data.results.datasets
-            has_dynamic = "dynamic" in datasets
+            has_gap = "inductive_gap" in datasets
+            has_dynamic = "dynamic" in datasets or has_gap
             has_equilibrium = "equilibrium" in datasets
             available_plots = set(PLOT_TYPE_OPTIONS)
             if not plot_data.has_model_output:
                 available_plots = {"input_summary"}
+                if has_gap:
+                    available_plots.update(GROUND_PLOT_TYPES)
             elif not has_dynamic:
                 available_plots -= GROUND_PLOT_TYPES
             if not plot_data.available_inputs:
                 available_plots.discard("input_summary")
             plot_type = settings.plot_type
             if plot_type not in available_plots:
-                plot_type = "global" if plot_data.has_model_output else "input_summary"
+                if plot_data.has_model_output:
+                    plot_type = "global"
+                else:
+                    plot_type = "ground_curve_map" if has_gap else "input_summary"
             maximum = max(0, plot_data.n_time - 1)
             start = min(settings.time_range[0], maximum)
             end = max(start, min(settings.time_range[1], maximum))
@@ -1296,7 +1303,7 @@ class PynamitGUI:
         self.script_download.disabled = self._rendered_settings is None
         self.figure_settings_download.disabled = self._rendered_settings is None
         datasets = self.plot_data.results.datasets if loaded else {}
-        self.show_dynamic.disabled = "dynamic" not in datasets
+        self.show_dynamic.disabled = not ("dynamic" in datasets or "inductive_gap" in datasets)
         self.show_equilibrium.disabled = "equilibrium" not in datasets
         self.show_difference.disabled = (
             self.show_dynamic.disabled or self.show_equilibrium.disabled

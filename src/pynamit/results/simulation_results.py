@@ -156,8 +156,52 @@ class SimulationResults:
 
     @property
     def outputs(self) -> dict[str, xr.Dataset]:
-        """Return all persisted output datasets, loading them once."""
-        return self.load_output_series().datasets
+        """Return live or saved output datasets, loading them once."""
+        streams = self.output_series.datasets
+        gap = self.inductive_gap
+        # Linkage fields have their own grid and circuit coordinates.
+        # Keep them outside the coefficient time series.
+        return streams if gap is None else {**streams, "inductive_gap": gap}
+
+    @property
+    def inductive_gap(self) -> xr.Dataset | None:
+        """Linkage history and fields on the gap integration grid."""
+        if "inductive_gap" not in self._loaded_streams:
+            if self.artifact_store is not None and "inductive_gap" not in self._other_datasets:
+                self._load_requested_dataset("inductive_gap", required=False, print_info=False)
+            self._loaded_streams.add("inductive_gap")
+        return self._other_datasets.get("inductive_gap")
+
+    def reconstruct_gap(self, *, potential_degree="auto"):
+        """Rebuild field operators from the saved common-current run.
+
+        Call ``gap.at(seconds)`` for the two sheets, then
+        ``snapshot.volume(radius_m, grid)`` for local fields. Reuse
+        the reconstruction across times. Radii are geocentric and
+        grids use the model frame. The dense solve runs on the CPU.
+
+        Recover one continuous potential with independent slopes
+        across the last closed line. ``"auto"`` uses half the latitude
+        rows of the least sampled region. Set a positive degree to
+        check convergence or ``None`` to use the magnetic harmonics.
+        This changes the voltage and the derived volume electric
+        field, leaving the currents and magnetic field unchanged.
+        """
+        from pynamit.results.gap_fields import GapReconstruction
+
+        if self.inductive_gap is None:
+            raise ValueError("No inductive gap trajectory. Run evolve_inductive_gap first.")
+        return GapReconstruction(
+            self.inputs, self.inductive_gap, potential_degree=potential_degree
+        )
+
+    def record_inductive_gap(self, trajectory):
+        """Record one complete linkage trajectory."""
+        if self.inductive_gap is not None:
+            raise ValueError("This simulation already has an inductive gap trajectory.")
+        if self.artifact_store is not None:
+            self.artifact_store.save_dataset(trajectory, "inductive_gap")
+        self._other_datasets["inductive_gap"] = trajectory
 
     @property
     def times(self) -> np.ndarray:
@@ -182,7 +226,7 @@ class SimulationResults:
 
     @property
     def output_series(self):
-        """Return output streams, loading saved datasets once."""
+        """Return coefficient streams, loading saved datasets once."""
         return self.load_output_series()
 
     def load_input_series(self, *keys) -> FieldTimeSeries:
@@ -190,7 +234,7 @@ class SimulationResults:
         return self.inputs.load_input_series(*keys)
 
     def load_output_series(self, *keys) -> FieldTimeSeries:
-        """Load named output streams, or all outputs by default."""
+        """Load named or all output coefficient streams."""
         series = self._output_series
         for key in keys or OUTPUT_DATASET_KEYS:
             if key not in series.variables:
@@ -236,7 +280,12 @@ class SimulationResults:
 
     @property
     def boundary_jr_to_gap_Br_matrix(self):
-        """Return the stored gap-field response, loading it once."""
+        """Return the effective incident field map, loading it once.
+
+        The stored label 'unshielded_gap_Br_at_RI' refers to the
+        field before applying the ionospheric shielding current.
+        It already includes the finite outer boundary correction.
+        """
         self._load_gap_response()
         return self._gap_response
 
@@ -245,6 +294,7 @@ class SimulationResults:
         original_directory = self.simulation_directory
         # Read unloaded streams before rebinding the original store.
         outputs = self.output_series
+        gap = self.inductive_gap
         self._load_gap_response()
         self.inputs._save_input_package(
             self.simulation_directory if directory is None else directory,
@@ -255,12 +305,18 @@ class SimulationResults:
         self.artifact_storage = self.inputs.artifact_storage
         for key in outputs.datasets:
             outputs.save(key, self.artifact_store, incremental=False)
+        if gap is not None:
+            self.artifact_store.save_dataset(gap, "inductive_gap")
         if self._gap_response is not None:
             self.artifact_store.save_dataarray(self._gap_response, "gap_Br_response")
         if original_directory is not None and original_directory != self.simulation_directory:
             # Rebind lazy Zarr arrays to the new store too.
             for key in outputs.datasets:
                 outputs.load(key, self.artifact_store)
+            if gap is not None:
+                self._other_datasets["inductive_gap"] = self.artifact_store.load_dataset(
+                    "inductive_gap"
+                )
             if self._gap_response is not None:
                 self._gap_response = self.artifact_store.load_dataarray("gap_Br_response")
 

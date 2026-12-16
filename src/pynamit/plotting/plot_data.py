@@ -232,7 +232,7 @@ class PlotData:
         geometry-dependent operators are cached, not evaluated fields.
         """
         results.load_input_series()
-        results.load_output_series()
+        outputs = results.outputs
         schema = results.schema
         output_basis = schema.output_field_spaces["dynamic"]["boundary_jr"].basis
         lat, lon, grid = regular_geographic_grid(nlat=nlat, nlon=nlon)
@@ -243,8 +243,7 @@ class PlotData:
         transform_cache = {(output_basis.signature, grid.signature): output_transform}
         input_transforms = _build_input_transforms(schema, grid, wind_grid, transform_cache)
 
-        time_datasets = _time_datasets(results.datasets)
-        if not time_datasets:
+        if not outputs and not _time_datasets(results.datasets):
             raise ValueError(
                 "No saved input or output time series exists in "
                 f"{results.simulation_directory!r}. "
@@ -266,8 +265,8 @@ class PlotData:
     @property
     def geometry(self):
         """Return the saved simulation geometry."""
-        if not self.has_model_output:
-            raise ValueError("Saved simulation geometry requires dynamic or equilibrium output.")
+        if not self.has_model_output and "inductive_gap" not in self.results.datasets:
+            raise ValueError("Saved simulation geometry requires simulation output.")
         return self.results.geometry
 
     def __repr__(self):
@@ -383,7 +382,7 @@ class PlotData:
 
     @property
     def has_model_output(self):
-        """Return whether any model output is present."""
+        """Return whether conventional field maps can be evaluated."""
         return "dynamic" in self.results.datasets or "equilibrium" in self.results.datasets
 
     def _time_dataset(self):
@@ -392,6 +391,8 @@ class PlotData:
             return self.results.datasets["dynamic"]
         if "equilibrium" in self.results.datasets:
             return self.results.datasets["equilibrium"]
+        if "inductive_gap" in self.results.datasets:
+            return self.results.datasets["inductive_gap"]
         time_datasets = _time_datasets(self.results.datasets)
         if not time_datasets:
             raise ValueError("No saved time-dependent artifacts are available.")
@@ -409,17 +410,21 @@ class PlotData:
         return dataset[stored_name].values
 
     def ground_magnetic_fields(self, site_lat, site_lon):
-        """Return induced ground magnetic fields at geographic sites.
+        """Return ground magnetic perturbations at geographic sites.
 
         ``site_lat`` and ``site_lon`` are geocentric geographic degrees.
-        The returned mapping separates dynamic and, when available,
-        equilibrium fields into ``radial`` and ``tangential`` arrays in
+        The returned mapping contains either the inductive gap or
+        the conventional dynamic and optional equilibrium fields.
+        Each has ``radial`` and ``tangential`` arrays in
         tesla. Radial arrays have shape ``(site, time)``. Tangential
         arrays have shape ``(component, site, time)``. Their component
         order is ``(theta, phi)``, equivalent to ``(south, east)``.
         """
+        streams = ("dynamic", "equilibrium")
         if "dynamic" not in self.results.datasets:
-            raise ValueError("Ground magnetic fields require saved dynamic output.")
+            if "inductive_gap" not in self.results.datasets:
+                raise ValueError("Ground fields require dynamic or inductive gap output.")
+            streams = ("inductive_gap",)
         lat = np.asarray(site_lat, dtype=float).reshape(-1)
         lon = np.asarray(site_lon, dtype=float).reshape(-1)
         if lat.size != lon.size:
@@ -434,7 +439,7 @@ class PlotData:
             )
             self._ground_magnetic_operator_cache.store(key, operators)
         fields = {}
-        for stream in ("dynamic", "equilibrium"):
+        for stream in streams:
             if stream not in self.results.datasets:
                 continue
             evaluated = evaluate_ground_magnetic_field(

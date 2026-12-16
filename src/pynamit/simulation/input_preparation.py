@@ -524,6 +524,20 @@ class InputPreparation(Mapping):
         One field has the schema's coefficient shape; multiple fields
         have a leading time axis. Helmholtz coefficients use curl-free
         then divergence-free potentials, not theta/phi components.
+
+        Conventional ``boundary_Br`` includes the field from shielding
+        the incident flux at the ionosphere. To impose a separated
+        regular source e at RM, supply (1 - (RI/RM)**(2*n+1)) * e
+        for each degree n. Do this only for an incident source.
+        The magnetic_boundary_shielding option separately controls
+        the image of the evolving field.
+
+        For ``evolve_inductive_gap``, supply ``gap_boundary`` as a pair
+        of mean-free poloidal-basis histories at RM, ``external_Br``
+        (incident radial field in T) and ``incoming_potential`` (V).
+        For the common sheet, exclude its field from the incident
+        signal. Supply the generator voltage at zero load current.
+        Its derivative along B must vanish at the upper tangency.
         """
         projector = self._input_projector
         if key not in self.schema.input_variables:

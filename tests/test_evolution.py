@@ -48,6 +48,7 @@ class _FakeResponse:
 
 class _FakeSimulation:
     evolve_to_time = Simulation.evolve_to_time
+    _require_ordinary_state = Simulation._require_ordinary_state
     _evolution_state = Simulation._evolution_state
     _set_evolution_state = Simulation._set_evolution_state
 
@@ -78,7 +79,9 @@ class _FakeSimulation:
 
         output_series = SimpleNamespace(datasets={}, save=save_output, add_entries=add_entries)
         self.results = SimpleNamespace(
+            inductive_gap=None,
             input_series=SimpleNamespace(
+                datasets={},
                 variables={"conductance": ()},
                 get_field_space=lambda _key: None,
                 iter_intervals=lambda start, stop, **_kwargs: iter(

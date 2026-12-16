@@ -326,3 +326,166 @@ def test_input_summary_keeps_polar_jr_model_aligned(monkeypatch):
         )
     finally:
         plt.close(figure)
+
+
+def test_gap_station_plot_over_utc_midnight(tmp_path):
+    """Two display offsets align all three signed derivatives."""
+    from types import SimpleNamespace
+
+    import matplotlib.pyplot as plt
+
+    from pynamit.plotting.figure_settings import FigureSettings
+    from pynamit.plotting.ground_figures import GroundFigureRenderer
+
+    (tmp_path / "stations_full_list.csv").write_text("IAGA,GEOLAT,GEOLON\nAAA,60,15\n")
+    midnight = pd.Timestamp("2020-01-02")
+    for day, seconds in (("20200101", range(-3, 0)), ("20200102", range(4))):
+        lines = ["Format IAGA-2002", "DATE TIME AAAX AAAY AAAZ"]
+        for t in seconds:
+            stamp = midnight + pd.Timedelta(seconds=t)
+            b = 4 + t + t**2
+            lines.append(f"{stamp}.000 {b} {-2 * b} {3 * b}")
+        (tmp_path / f"aaa{day}vsec.sec").write_text("\n".join(lines) + "\n")
+
+    times = pd.date_range("2020-01-02 00:00:03", periods=5, freq="s")
+    t = np.arange(-1, 4)
+    field = (4 + t + t**2)[None, :] * 1e-9
+    gap = {"radial": -3 * field, "tangential": np.stack((-field, -2 * field))}
+    view = SimpleNamespace(
+        time_index=times,
+        n_time=len(times),
+        ground_magnetic_fields=lambda lat, lon: {"inductive_gap": gap},
+    )
+    settings = FigureSettings(
+        plot_type="ground_timeseries",
+        station_data_directory=str(tmp_path),
+        ground_station="AAA",
+        time_range=(0, 4),
+        include_station_data=True,
+        ground_quantity="dbdt",
+        simulation_time_offset_seconds=1,
+        data_time_offset_seconds=5,
+    )
+    figure = GroundFigureRenderer(settings, view).render_timeseries()
+    try:
+        for axis, sign in zip(figure.axes, (1, -2, 3), strict=True):
+            measured, predicted = axis.lines
+            assert [measured.get_label(), predicted.get_label()] == ["Measured", "Inductive gap"]
+            np.testing.assert_allclose(measured.get_ydata(), sign * np.arange(-3, 6, 2))
+            expected = [np.nan, np.nan, sign, 3 * sign, 5 * sign]
+            np.testing.assert_allclose(predicted.get_ydata(), expected)
+    finally:
+        plt.close(figure)
+
+
+def test_ground_variation_across_midnight(tmp_path):
+    """Compare the same perturbation above two different backgrounds."""
+    from types import SimpleNamespace
+
+    import matplotlib.pyplot as plt
+
+    from pynamit.plotting.figure_settings import FigureSettings
+    from pynamit.plotting.ground_figures import GroundFigureRenderer
+
+    (tmp_path / "stations_full_list.csv").write_text("IAGA,GEOLAT,GEOLON\nAAA,60,15\nBBB,55,18\n")
+    # BBB reports several signed components but only one full vector.
+    (tmp_path / "bbb20200102vsec.sec").write_text(
+        "Format IAGA-2002\nDATE TIME BBBX BBBY BBBZ\n"
+        "2020-01-02 00:00:00.000 23001 862 41000\n"
+        "2020-01-02 00:00:01.000 23002 864 99999\n"
+    )
+    midnight = pd.Timestamp("2020-01-02")
+    for day, seconds in (("20200101", [-2, -1]), ("20200102", [0, 1, 2])):
+        lines = ["Format IAGA-2002", "DATE TIME AAAX AAAY AAAZ"]
+        for t in seconds:
+            stamp = midnight + pd.Timedelta(seconds=t)
+            x = 99999 if t == -1 else 23000 + t
+            lines.append(f"{stamp}.000 {x} {860 - 2 * t} {41000 + 3 * t}")
+        (tmp_path / f"aaa{day}vsec.sec").write_text("\n".join(lines) + "\n")
+
+    times = pd.date_range("2020-01-01 23:59:58", periods=5, freq="s")
+    # The model clock is one second ahead of its unshifted samples.
+    field = (np.arange(-1, 4) + 20)[None, :] * 1e-9
+    gap = {"radial": -3 * field, "tangential": np.stack((-field, -2 * field))}
+    view = SimpleNamespace(
+        time_index=times,
+        n_time=len(times),
+        ground_magnetic_fields=lambda lat, lon: {"inductive_gap": gap},
+    )
+    settings = FigureSettings(
+        plot_type="ground_timeseries",
+        station_data_directory=str(tmp_path),
+        ground_station="AAA",
+        time_range=(0, 4),
+        include_station_data=True,
+        ground_quantity="variation",
+        simulation_time_offset_seconds=1,
+        show_reference_line=True,
+        reference_time_of_day_utc="00:00:00",
+    )
+    renderer = GroundFigureRenderer(settings, view)
+    figure = renderer.render_timeseries()
+    try:
+        for axis, sign in zip(figure.axes, (1, -2, 3), strict=True):
+            measured, predicted, marker = axis.lines
+            expected = [np.nan, np.nan, -1, 0, 1] if sign == 1 else [np.nan, -1.5, -0.5, 0.5, 1.5]
+            for line in (measured, predicted):
+                np.testing.assert_allclose(line.get_ydata(), sign * np.array(expected), atol=1e-10)
+            assert marker.get_xdata()[0] == midnight
+        assert renderer._ground_reference_line(times, 1)["position"] == 0.5
+    finally:
+        plt.close(figure)
+    # A vector length needs all three components at the same times.
+    _, _, labels, measured = renderer._curve_sites_and_measurements(times)
+    assert labels == ["AAA"]
+    layers = renderer._curve_layers(
+        {"inductive_gap": gap}, "Magnitude", times + pd.Timedelta(seconds=1), times, 1, measured
+    )
+    assert len(layers) == 2
+    for layer in layers:
+        expected = np.sqrt(14) * np.array([[np.nan, np.nan, 1, 0, 1]])
+        np.testing.assert_allclose(layer["values"], expected, atol=1e-10)
+
+
+def test_ground_map_uses_elapsed_seconds(monkeypatch):
+    """Place a reference line on an irregularly sampled model curve."""
+    from types import SimpleNamespace
+
+    import matplotlib.pyplot as plt
+
+    from pynamit.plotting import ground_figures
+    from pynamit.plotting.figure_settings import FigureSettings
+
+    times = pd.Timestamp("2020-01-01 23:59:59") + pd.to_timedelta([0, 1, 4], unit="s")
+    field = np.array([[0, 1, 4]]) * 1e-9
+    output = {"dynamic": {"radial": -field, "tangential": np.stack((field, field))}}
+    view = SimpleNamespace(
+        time_index=times, n_time=3, ground_magnetic_fields=lambda lat, lon: output
+    )
+    settings = FigureSettings(
+        plot_type="ground_curve_map",
+        ground_quantity="b",
+        ground_component="Down",
+        time_range=(0, 2),
+        show_reference_line=True,
+        show_equilibrium=False,
+        show_dip_equator_curve=False,
+        show_low_latitude_curve=False,
+    )
+    renderer = ground_figures.GroundFigureRenderer(settings, view)
+    site = np.array([5.0])
+    monkeypatch.setattr(
+        renderer, "_curve_sites_and_measurements", lambda *args, **kwargs: (site, site, [], None)
+    )
+    monkeypatch.setattr(renderer, "_site_magnetic_latitude", lambda lat, lon: lat)
+    captured = {}
+    monkeypatch.setattr(
+        ground_figures, "draw_timeseries_curve_map", lambda ax, **kwargs: captured.update(kwargs)
+    )
+    figure = renderer.render_curve_map()
+    try:
+        np.testing.assert_allclose(captured["normalized_time"], [0, 0.25, 1])
+        assert captured["reference_line"]["position"] == 0.25
+        np.testing.assert_allclose(captured["layers"][0]["values"], [[0, 1, 4]])
+    finally:
+        plt.close(figure)

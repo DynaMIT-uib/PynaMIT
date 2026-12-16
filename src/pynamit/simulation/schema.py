@@ -13,6 +13,7 @@ from pynamit.storage import FieldTimeSeries
 INPUT_VARIABLES = {
     "boundary_jr": ("boundary_jr",),
     "boundary_Br": ("boundary_Br",),
+    "gap_boundary": ("external_Br", "incoming_potential"),
     "conductance": ("log_conductance_magnitude", "log_hall_to_pedersen_ratio"),
     "u": ("u",),
     "Q_eff": ("Q_eff",),
@@ -31,6 +32,10 @@ INPUT_VARIABLE_ATTRS = {
     },
     "boundary_Br": {
         "boundary_Br": {"units": "T", "long_name": "outer-boundary outward radial magnetic field"}
+    },
+    "gap_boundary": {
+        "external_Br": {"units": "T", "long_name": "incident outward radial field at RM"},
+        "incoming_potential": {"units": "V", "long_name": "incoming gap potential at RM"},
     },
     "conductance": {
         "log_conductance_magnitude": {
@@ -99,7 +104,7 @@ OUTPUT_VARIABLE_ATTRS = {
 INPUT_DATASET_KEYS = tuple(INPUT_VARIABLES)
 OUTPUT_DATASET_KEYS = tuple(OUTPUT_VARIABLES)
 SIMULATION_ARTIFACT_NAMES = frozenset(
-    {"settings", "gap_Br_response", *INPUT_DATASET_KEYS, *OUTPUT_DATASET_KEYS}
+    {"settings", "gap_Br_response", "inductive_gap", *INPUT_DATASET_KEYS, *OUTPUT_DATASET_KEYS}
 )
 
 
@@ -179,6 +184,10 @@ def build_simulation_schema(geometry, config, *, full_vector_wind=True) -> Simul
         "E_neutral_wind": tangential_space,
     }
     input_variables = dict(INPUT_VARIABLES)
+    if config.RM is not None and config.alfven_speed is None:
+        input_field_spaces["gap_boundary"] = poloidal_space
+    else:
+        input_variables.pop("gap_boundary")
     if config.alfven_speed is None:
         input_variables.pop("incoming_alfven_voltage")
     else:

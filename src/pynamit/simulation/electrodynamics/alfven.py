@@ -521,13 +521,30 @@ def alfven_surface_admittance_operator(
     Omit the constant voltage gauge before inverting this operator.
     """
     gradient = as_linear_map(potential_gradient)
+    lift, conductance_weight = alfven_surface_form(
+        B_ref, mass_density, outward_normal, area_weights, boris_speed=boris_speed
+    )
+    xp = get_array_module(lift, *gradient.backend_operands)
+    if gradient.output_shape != (3, lift.shape[-1]):
+        raise ValueError("potential_gradient must return (3,N) vectors at the boundary points.")
+    perpendicular_gradient = pointwise_component_map(lift) @ gradient
+    weighted = pointwise_component_map(xp.eye(3)[:, :, None] * conductance_weight)
+    return perpendicular_gradient.adjoint() @ weighted @ perpendicular_gradient
+
+
+def alfven_surface_form(B_ref, mass_density, outward_normal, area_weights, *, boris_speed=None):
+    """Return the ideal lift and weighted Alfvén conductance.
+
+    For (3,N) vectors in an orthonormal frame, L extends each
+    tangential field perpendicular to B. The weak sheet response
+    is L.T w L with w = dS |b.n|/(mu0 v_A). The same factors
+    pair voltage gradients and magnetic test currents.
+    """
     B_ref, _, magnetic_scale = _alfven_coefficients(
         B_ref, mass_density, outward_normal, boris_speed=boris_speed
     )
-    xp = get_array_module(B_ref, area_weights, *gradient.backend_operands)
+    xp = get_array_module(B_ref, area_weights)
     normal = xp.asarray(outward_normal)
-    if gradient.output_shape != B_ref.shape:
-        raise ValueError("potential_gradient must return (3,N) vectors at the boundary points.")
     area_weights = xp.asarray(area_weights, dtype=float)
     if area_weights.shape != B_ref.shape[1:] or not bool(
         xp.all(xp.isfinite(area_weights) & (area_weights > 0))
@@ -537,11 +554,9 @@ def alfven_surface_admittance_operator(
     B_squared = xp.sum(B_ref**2, axis=0)
     # Extend tangential grad(V) to a full gradient perpendicular to B0.
     lift = xp.eye(3)[:, :, None] - normal[:, None] * B_ref[None, :] / B_normal
-    perpendicular_gradient = pointwise_component_map(lift) @ gradient
     speed = xp.sqrt(B_squared) * xp.abs(magnetic_scale)
     conductance_weight = area_weights * xp.abs(B_normal) / (MU0 * speed * xp.sqrt(B_squared))
-    weighted = pointwise_component_map(xp.eye(3)[:, :, None] * conductance_weight)
-    return perpendicular_gradient.adjoint() @ weighted @ perpendicular_gradient
+    return lift, conductance_weight
 
 
 def dipole_boundary_voltage_embedding(basis):

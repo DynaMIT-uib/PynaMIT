@@ -33,13 +33,19 @@ def datetime_index_to_epoch_ns(index):
     return pd.DatetimeIndex(pd.to_datetime(index)).to_numpy(dtype="datetime64[ns]").astype("int64")
 
 
-def resample_to_times(index, values, target_times):
+def resample_to_times(index, values, target_times, *, max_gap_seconds=None):
     """Interpolate along the last axis, preserving all leading axes.
 
     Missing samples are skipped per series. Duplicate timestamps use
     the first finite sample; values outside each finite span are NaN.
-    Datetime conversion and ordering are shared across the whole batch.
+    With max_gap_seconds set, interpolate only between finite
+    samples separated by at most this interval. Keep exact samples
+    on either side of a gap.
     """
+    if max_gap_seconds is not None:
+        if not np.isfinite(max_gap_seconds) or max_gap_seconds <= 0:
+            raise ValueError("max_gap_seconds must be finite and positive.")
+        gap_ns = round(max_gap_seconds * 1e9)
     values = np.asarray(values, dtype=float)
     source_ns = datetime_index_to_epoch_ns(index)
     target_ns = datetime_index_to_epoch_ns(target_times)
@@ -61,6 +67,10 @@ def resample_to_times(index, values, target_times):
             continue
         coordinates, first = np.unique(x[finite], return_index=True)
         result[:] = np.interp(target, coordinates, row[finite][first], left=np.nan, right=np.nan)
+        if max_gap_seconds is not None and np.any(np.diff(coordinates) > gap_ns):
+            right = coordinates.searchsorted(target).clip(1, len(coordinates) - 1)
+            a, b = coordinates[right - 1], coordinates[right]
+            result[(a < target) & (target < b) & (b - a > gap_ns)] = np.nan
     return output.reshape(shape)
 
 
@@ -77,7 +87,13 @@ def median_cadence_seconds(time_index):
 
 
 def time_derivative_at_times(
-    source_index, source_values, target_times, half_window_points=1, cadence_seconds=None
+    source_index,
+    source_values,
+    target_times,
+    half_window_points=1,
+    cadence_seconds=None,
+    *,
+    max_gap_seconds=None,
 ):
     """Evaluate a centered finite difference on target datetimes."""
     source_values = np.asarray(source_values, dtype=float)
@@ -101,8 +117,12 @@ def time_derivative_at_times(
 
     half_window_seconds = float(half_window_points) * float(cadence_seconds)
     delta = pd.to_timedelta(half_window_seconds, unit="s")
-    left_values = resample_to_times(source_index, source_values, target_index - delta)
-    right_values = resample_to_times(source_index, source_values, target_index + delta)
+    left_values = resample_to_times(
+        source_index, source_values, target_index - delta, max_gap_seconds=max_gap_seconds
+    )
+    right_values = resample_to_times(
+        source_index, source_values, target_index + delta, max_gap_seconds=max_gap_seconds
+    )
     return (right_values - left_values) / (2.0 * half_window_seconds)
 
 

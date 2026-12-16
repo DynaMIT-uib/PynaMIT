@@ -475,7 +475,7 @@ class SimulationGeometry:
 
     @cached_property
     def boundary_jr_to_gap_Br_operator(self) -> LinearMap:
-        """Map boundary radial current to unshielded gap ``Br(RI)``."""
+        """Map radial current to effective incident gap ``Br(RI)``."""
         return as_linear_map(
             self.boundary_jr_to_gap_Br_matrix,
             input_shape=(self.horizontal_basis.coefficient_count,),
@@ -629,13 +629,14 @@ class SimulationGeometry:
 
     @property
     def boundary_jr_to_gap_Br_matrix(self) -> np.ndarray:
-        """Return the unshielded gap-field response at the ionosphere.
+        """Return the incident field used for ionospheric shielding.
 
-        The matrix maps radial current at the upper ionospheric
-        boundary to the poloidal radial magnetic field created by its
-        field-aligned continuation through the gap. The result is the
-        external-source field incident on the ionosphere, before the
-        ionospheric shielding sheet current is applied.
+        Map radial current at RI to effective poloidal Br at RI.
+        The field-aligned continuation includes the image needed
+        to keep Br at RM fixed during the shielding response. The
+        ionospheric sheet response itself is still to be applied.
+        The magnetic_boundary_shielding flag independently controls
+        reflection of the evolving lower magnetic field.
         """
         if self._boundary_jr_to_gap_Br_matrix is None:
             self._build_boundary_jr_to_gap_Br_matrix()

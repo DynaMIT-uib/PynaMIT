@@ -381,6 +381,27 @@ def test_gui_uses_available_streams_and_reloads_smaller_data(tmp_path, monkeypat
     assert "Unreadable artifacts" in app.status.object
 
 
+def test_gap_offers_ground_plots_and_uses_its_own_times(tmp_path, monkeypatch):
+    """Expose a gap trajectory only in compatible views."""
+    from pynamit.gui import panel_app
+
+    data = _plot_data(streams=("inductive_gap",))
+    data.has_model_output = False
+    monkeypatch.setattr(panel_app, "get_plot_data", lambda settings: data)
+    monkeypatch.setattr(panel_app.PynamitGUI, "_redraw", lambda self: None)
+    app = panel_app.PynamitGUI(tmp_path)
+    assert set(app.plot_type.options.values()) == {
+        "ground_curve_map",
+        "ground_timeseries",
+        "input_summary",
+    }
+    assert app.plot_type.value == "ground_curve_map"
+    assert app.ground_quantity.options["B − mean"] == "variation"
+    assert not app.show_dynamic.disabled
+    assert app.show_equilibrium.disabled
+    assert app.time_index.end == data.n_time - 1
+
+
 def test_gui_starts_empty_and_handles_bad_defaults(tmp_path, monkeypatch):
     """Empty launches are normal; malformed defaults are visible."""
     from pynamit.gui.panel_app import PynamitGUI

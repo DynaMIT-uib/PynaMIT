@@ -11,6 +11,28 @@ from scripts.tools.check_igrf_mapping import igrf_snapshot, mapping_check_data
 from pynamit.simulation.electrodynamics.field_line_induction import ribbon_electric_field_operators
 
 
+@pytest.mark.parametrize(("backend", "data_source"), [("numpy", "fallback")])
+def test_igrf_tracing_batches(monkeypatch):
+    """Keep provider work bounded for broadcast tracing coordinates."""
+    from pynamit.geomagnetism import MainField
+
+    field = MainField(kind="igrf", epoch=2020)
+    theta = np.array([11.0, 63.0, 126.0])[:, None]
+    radii = np.array([6500e3, 9567e3])
+    expected = np.asarray(field.field_components(radii, theta, -37.0))
+    provider = ppigrf.igrf_gc
+    calls = []
+
+    def sample(r, theta, phi, date):
+        calls.append(r.size)
+        return provider(r, theta, phi, date)
+
+    monkeypatch.setattr(ppigrf, "igrf_gc", sample)
+    result = field.field_components(np.tile(radii, 700), theta, -37.0)
+    assert max(calls) <= 2048
+    np.testing.assert_allclose(result, np.tile(expected, (1, 1, 700)), atol=1e-18)
+
+
 @pytest.fixture(scope="module")
 def igrf_field():
     """Prepare the CPU field once, independently of the map backend."""

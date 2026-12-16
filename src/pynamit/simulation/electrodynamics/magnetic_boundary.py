@@ -174,6 +174,13 @@ def boundary_jr_to_gap_Br_matrix(
     Field-aligned continuation gives each shell's horizontal current;
     its shielding potential determines the incident gap field.
 
+    With boundary_radius=None the matrix gives the volume current
+    contribution alone. When RM is specified, let bI and bM be the
+    volume contributions on the two spheres, q = RI / RM and n the
+    harmonic degree. Return (bI - q**(n-1) bM) / (1 - q**(2*n+1)).
+    Shielding this effective incident field at RI holds Br fixed
+    on both spheres for this contribution.
+
     This one-time construction returns a NumPy matrix for reuse and
     storage. Intermediate shell maps are materialized on the CPU and
     are excluded from the persistent basis-evaluation cache.

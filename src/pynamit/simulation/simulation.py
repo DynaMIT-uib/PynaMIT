@@ -15,7 +15,7 @@ from pynamit.simulation.evolution import (
     DEFAULT_RTOL,
     _boolean_option,
     _EvolutionOptions,
-    _positive_integer,
+    _integer_option,
     _TimeEvolution,
 )
 from pynamit.simulation.input_manifest import (
@@ -209,13 +209,27 @@ class Simulation:
         self.model_grid = self.inputs.model_grid
         self.operator_cache = self.inputs.operator_cache
         self._response = None
-        self.outputs = self.results.output_series.datasets
         self.current_time = 0.0
         self.induced_Br = None
         self.toroidal_magnetic_potential = None
         self._time_evolution = _TimeEvolution(self)
         if "dynamic" in self.outputs:
             self.restore_state()
+        elif self.results.inductive_gap is not None:
+            self.current_time = float(self.results.inductive_gap.time.values[-1])
+
+    def _require_ordinary_state(self):
+        """Keep linkage histories separate from radial evolution."""
+        if (
+            self.results.inductive_gap is not None
+            or "gap_boundary" in self.results.input_series.datasets
+        ):
+            raise ValueError("Use evolve_inductive_gap on a fresh simulation for gap inputs.")
+
+    @property
+    def outputs(self):
+        """Return the live output datasets on their native grids."""
+        return self.results.outputs
 
     @property
     def geometry(self):
@@ -235,6 +249,7 @@ class Simulation:
         written; the next evolution starts here, not at a saved row.
         Use a new simulation to branch before existing dynamic output.
         """
+        self._require_ordinary_state()
         time = FieldTimeSeries._time_value(self.current_time if time is None else time)
         if time < 0:
             raise ValueError("State time must be non-negative.")
@@ -267,6 +282,7 @@ class Simulation:
     @property
     def _evolution_state(self):
         """Pack the evolved magnetic degrees of freedom."""
+        self._require_ordinary_state()
         if self.induced_Br is None or self.config.alfven_speed is None:
             return self.induced_Br
         xp = get_array_module(self.induced_Br, self.toroidal_magnetic_potential)
@@ -352,6 +368,7 @@ class Simulation:
         potentials. Unlike sampling ``results``, this sees an edited
         live field even when no output has been recorded at this time.
         """
+        self._require_ordinary_state()
         if self.induced_Br is None:
             raise ValueError("Initialize the live state before evaluating its output.")
         series = self.results.input_series
@@ -379,6 +396,7 @@ class Simulation:
         required. Consecutive cases with equal conductance share one
         batched closure solve.
         """
+        self._require_ordinary_state()
         time = self.current_time if time is None else time
         series = self.results.input_series
         conductance = series.get_entry("conductance", time, interpolation)
@@ -479,7 +497,7 @@ class Simulation:
             or np.any(times[1:] <= times[:-1] + time_roundoff(times[1:]))
         ):
             raise ValueError("times must be a nonempty, increasing array of non-negative times.")
-        size = _positive_integer(samples_per_write, name="samples_per_write")
+        size = _integer_option(samples_per_write, name="samples_per_write")
         for start in range(0, times.size, size):
             batch_times = times[start : start + size]
             fields = self.equilibrium_coefficients(batch_times, interpolation=interpolation)
@@ -638,6 +656,99 @@ class Simulation:
             simulation.save()
         return simulation
 
+    def evolve_inductive_gap(
+        self,
+        output_times,
+        *,
+        alfven_speed,
+        cap_degree=6,
+        closed_count=6,
+        load_degree=24,
+        max_order=None,
+        load_order=None,
+        ionosphere_refinement=1,
+        radial_nodes_per_piece=None,
+        stream_degree=None,
+        stream_order=None,
+        current_basis="legendre",
+    ):
+        """Evolve one quiet-start linkage trajectory from t=0 (seconds).
+
+        Use a fresh simulation, finite RM, fixed conductance, and
+        piecewise-linear wind and/or paired gap_boundary histories.
+        Supply the upper Alfvén speed in m/s here. The ordinary radial
+        evolution settings do not apply. The dense SciPy solve runs
+        on the CPU. Check resolution for each driver. A positive
+        integer ``ionosphere_refinement`` multiplies the latitude
+        and longitude counts on the lower boundary only. Compare
+        with 2 at fixed inputs and current space to check sampling.
+        Set ``radial_nodes_per_piece`` to check integration of the
+        magnetic energy through the gap. By default this increases
+        with the polynomial degree of the closed currents.
+
+        Set stream_degree to the number of independent ionospheric
+        slopes per cap and on the closed belt. The stream is
+        continuous at each footprint. Its tangential current can
+        jump with Hall coupling. Only the magnetic moments evolve.
+        The default stream_order is the retained magnetic order.
+        Increase it to resolve variation along a traced footprint.
+        Omit stream_degree to retain the smooth harmonic stream.
+
+        With current_basis="local", expand the aligned currents
+        in local splines. closed_count and cap_degree + 1 count
+        profiles on the belt and each cap. The original Legendre
+        expansion remains available with current_basis="legendre".
+
+        The same upper current determines the electrical work
+        and magnetic return. In gap_boundary,
+        external_Br is incident radial field at RM (T), excluding
+        that return. incoming_potential is generator voltage at
+        zero load current (V). Its slope along B must vanish at
+        upper grazing. The crossing current responds to the load.
+        The output upper_Br is total radial perturbation at RM (T).
+        The gap trajectory assumes an insulating Earth. Load order
+        defaults to max_order plus two with IGRF,
+        otherwise max_order. Refine the load independently.
+        In IGRF, current_basis="local" also uses voltage splines
+        on the common sheet to resolve derivatives at grazing.
+        Keep global polynomials with Legendre currents. In both
+        cases each leg has load_degree - 1 free coefficients per
+        phase, plus the shared rim value for nonzero orders.
+        Results record the voltage basis in load_basis.
+
+        closed_joule_power integrates both closed footprints.
+
+        Return ``results.inductive_gap``. Use ``Simulation.from_inputs``
+        for a different trajectory.
+        """
+        from kompe.math import backend_context
+
+        from pynamit.simulation.inductive_gap import evolve_gap
+
+        if self.outputs or self.induced_Br is not None:
+            raise ValueError("Use a fresh simulation for inductive gap evolution.")
+        # The traced shells, factorization and xarray histories share
+        # one CPU boundary. Either backend can prepare the inputs.
+        with backend_context("numpy"):
+            trajectory = evolve_gap(
+                self.inputs,
+                output_times,
+                alfven_speed=alfven_speed,
+                cap_degree=cap_degree,
+                closed_count=closed_count,
+                load_degree=load_degree,
+                load_order=load_order,
+                max_order=max_order,
+                ionosphere_refinement=ionosphere_refinement,
+                radial_nodes_per_piece=radial_nodes_per_piece,
+                stream_degree=stream_degree,
+                stream_order=stream_order,
+                current_basis=current_basis,
+            )
+        self.results.record_inductive_gap(trajectory)
+        self.current_time = float(trajectory.time.values[-1])
+        return trajectory
+
     def iter_evolve_to_time(
         self,
         t,
@@ -735,7 +846,7 @@ class Simulation:
         config = simulation.config
         output_series = simulation.results.output_series
         quiet = _boolean_option(quiet, name="quiet")
-        samples_per_write = _positive_integer(samples_per_write, name="samples_per_write")
+        samples_per_write = _integer_option(samples_per_write, name="samples_per_write")
         options = _EvolutionOptions.from_values(
             config,
             t=t,

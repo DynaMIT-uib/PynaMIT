@@ -22,14 +22,15 @@ DEFAULT_ATOL = induction.DEFAULT_ATOL
 DEFAULT_BATCH_SIZE = 32
 
 
-def _positive_integer(value, *, name):
-    """Return a positive integer without silent truncation."""
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be an integer >= 1.")
-    integer = int(value)
-    if integer != value or integer < 1:
-        raise ValueError(f"{name} must be an integer >= 1.")
-    return integer
+def _integer_option(value, *, name, minimum=1):
+    """Check integer counts and orders without silent truncation."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{name} must be an integer >= {minimum}.")
+    if not np.isfinite(value) or int(value) != value or value < minimum:
+        raise ValueError(f"{name} must be an integer >= {minimum}.")
+    return int(value)
 
 
 def _boolean_option(value, *, name):
@@ -127,7 +128,7 @@ class _EvolutionOptions:
             dt=dt,
             output_interval=output_interval,
             output_times=output_times,
-            batch_size=_positive_integer(batch_size, name="batch_size"),
+            batch_size=_integer_option(batch_size, name="batch_size"),
             rtol=float(rtol),
             atol=float(atol),
             initialize_from_equilibrium=_boolean_option(

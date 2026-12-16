@@ -9,13 +9,8 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 from pynamit.coordinates import local_time_hours_to_longitude
-from pynamit.magnetometers import (
-    download_and_load_iaga2002_station_data,
-    iaga_xyz_to_geographic_components,
-    load_local_iaga2002_station_data,
-    load_station_catalog,
-)
-from pynamit.plotting.figure_settings import as_figure_settings
+from pynamit.magnetometers import load_station_catalog, load_station_window
+from pynamit.plotting.figure_settings import GROUND_QUANTITY_OPTIONS, as_figure_settings
 from pynamit.plotting.map_coordinates import (
     MapCoordinateContext,
     geographic_local_time_mask,
@@ -31,8 +26,12 @@ from pynamit.plotting.map_curves import (
     split_wrapped_curve,
 )
 from pynamit.plotting.plot_data import get_plot_data
-from pynamit.results.magnetic_signals import ground_signal_at_times, station_signal_at_times
-from pynamit.results.time_series import median_cadence_seconds, time_derivative_at_times
+from pynamit.results.magnetic_signals import (
+    field_variations,
+    ground_signal_at_times,
+    station_signal_at_times,
+)
+from pynamit.results.time_series import median_cadence_seconds
 
 
 class GroundFigureRenderer:
@@ -51,11 +50,12 @@ class GroundFigureRenderer:
     def render_curve_map(self):
         """Render a ground magnetic time-curve map."""
         target_times = self._ground_plot_times()
-        source_times = self._time_index + pd.to_timedelta(
-            float(self.settings.simulation_time_offset_seconds), unit="s"
-        )
+        source_times = self._time_index + self._simulation_offset
         dbdt_cadence_seconds = median_cadence_seconds(source_times)
-        normalized_time = np.linspace(0.0, 1.0, len(target_times))
+        elapsed = target_times - target_times[0]
+        normalized_time = (
+            elapsed / elapsed[-1] if elapsed[-1] > pd.Timedelta(0) else np.zeros(len(elapsed))
+        )
         lon, lat, station_labels, measured_values = self._curve_sites_and_measurements(
             target_times, dbdt_cadence_seconds=dbdt_cadence_seconds
         )
@@ -66,20 +66,13 @@ class GroundFigureRenderer:
             )
 
         ground_fields = self.plot_data.ground_magnetic_fields(lat, lon)
-        br_dynamic = ground_fields["dynamic"]["radial"]
-        bh_dynamic = ground_fields["dynamic"]["tangential"]
-        equilibrium = ground_fields.get("equilibrium")
-        br_equilibrium = None if equilibrium is None else equilibrium["radial"]
-        bh_equilibrium = None if equilibrium is None else equilibrium["tangential"]
         layers = self._curve_layers(
-            br_dynamic,
-            bh_dynamic,
-            br_equilibrium,
-            bh_equilibrium,
+            ground_fields,
+            self.settings.ground_component,
             source_times,
             target_times,
+            dbdt_cadence_seconds,
             measured_values,
-            dbdt_cadence_seconds=dbdt_cadence_seconds,
         )
         if not layers:
             raise ValueError("Enable at least one model series for the ground curve map.")
@@ -97,7 +90,7 @@ class GroundFigureRenderer:
             if self.settings.curve_scale_mode == "manual"
             else self._ground_value_scale(layers, fallback=self.settings.curve_scale_value)
         )
-        signal_label = self._ground_signal_label(self.settings.ground_quantity)
+        signal_label = GROUND_QUANTITY_OPTIONS[self.settings.ground_quantity]
         unit = "nT/s" if self.settings.ground_quantity == "dbdt" else "nT"
         reference_line = self._ground_reference_line(target_times, display_scale)
         curve_center_lon, curve_center_lat = reference_aligned_curve_centers(
@@ -113,7 +106,7 @@ class GroundFigureRenderer:
         )
 
         fig = plt.figure(figsize=(13, 7), constrained_layout=True)
-        fig.set_constrained_layout_pads(w_pad=0.08, h_pad=0.08, hspace=0.02, wspace=0.02)
+        fig.get_layout_engine().set(w_pad=0.08, h_pad=0.08, hspace=0.02, wspace=0.02)
         central_longitude = float(
             np.asarray(local_time_hours_to_longitude(12.0, target_times[0])).reshape(-1)[0]
         )
@@ -220,89 +213,74 @@ class GroundFigureRenderer:
         ground_fields = self.plot_data.ground_magnetic_fields(
             [station["GEOLAT"]], [station["GEOLON"]]
         )
-        br_dynamic = ground_fields["dynamic"]["radial"]
-        bh_dynamic = ground_fields["dynamic"]["tangential"]
-        equilibrium = ground_fields.get("equilibrium")
-        br_equilibrium = None if equilibrium is None else equilibrium["radial"]
-        bh_equilibrium = None if equilibrium is None else equilibrium["tangential"]
-        source_times = self._time_index + pd.to_timedelta(
-            float(self.settings.simulation_time_offset_seconds), unit="s"
-        )
+        source_times = self._time_index + self._simulation_offset
         dbdt_cadence_seconds = median_cadence_seconds(source_times)
         target_times = self._ground_plot_times()
         measured = None
         if self.settings.include_station_data:
-            _, stations_path = self._station_catalog()
-            station_values = download_and_load_iaga2002_station_data(
-                station_code, target_times[0], stations_path.parent, logger=None
+            measured = self._station_window(
+                station_code, target_times, dbdt_cadence_seconds, download=True
             )
-            if station_values is not None:
-                measured = iaga_xyz_to_geographic_components(
-                    station_values,
-                    station_code,
-                    data_time_offset_seconds=self.settings.data_time_offset_seconds,
-                )
 
         components = ["North", "East", "Down"]
         fig, axes = plt.subplots(3, 1, figsize=(11, 7), sharex=True, constrained_layout=True)
         x_start = target_times[0]
         x_end = target_times[-1]
+        reference_time = self._reference_time(target_times)
         for axis, component in zip(axes, components, strict=True):
-            if measured is not None and self.settings.include_station_data:
-                values = measured.loc[x_start:x_end, component]
-                if self.settings.ground_quantity == "dbdt":
-                    values = pd.Series(
-                        time_derivative_at_times(
-                            measured.index,
-                            measured[component].to_numpy(dtype=float),
-                            values.index,
-                            half_window_points=self.settings.dbdt_window_points,
-                            cadence_seconds=dbdt_cadence_seconds,
-                        ),
-                        index=values.index,
-                    )
-                axis.plot(values.index, values, color="black", label="Measured")
-            for br_values, bh_values, label, color, linestyle, enabled in [
-                (br_dynamic, bh_dynamic, "Dynamic", "#D55E00", "-", self.settings.show_dynamic),
-                (
-                    br_equilibrium,
-                    bh_equilibrium,
-                    "Equilibrium",
-                    "#009E73",
-                    "-",
-                    self.settings.show_equilibrium,
-                ),
-            ]:
-                if not enabled:
-                    continue
-                if br_values is None or bh_values is None:
-                    raise ValueError(
-                        "This simulation has no equilibrium output. Disable Equilibrium "
-                        "ground curves, or rerun with save_equilibria=True."
-                    )
-                values = ground_signal_at_times(
-                    component,
-                    br_values,
-                    bh_values,
-                    source_times,
+            values = None
+            if measured is not None:
+                values = station_signal_at_times(
+                    measured, target_times, **self._sampling(component, dbdt_cadence_seconds)
+                )
+                values = values[None, :]
+            layers = self._curve_layers(
+                ground_fields, component, source_times, target_times, dbdt_cadence_seconds, values
+            )
+            for layer in layers:
+                axis.plot(
                     target_times,
-                    quantity=self.settings.ground_quantity,
-                    cadence_seconds=dbdt_cadence_seconds,
-                    half_window_points=self.settings.dbdt_window_points,
-                )[0]
-                axis.plot(target_times, values, color=color, linestyle=linestyle, label=label)
-            self._draw_reference_line_on_axis(axis, target_times)
+                    layer["values"][0],
+                    color=layer["color"],
+                    linestyle=layer.get("linestyle", "-"),
+                    label=layer["label"],
+                )
+            if reference_time is not None:
+                axis.axvline(reference_time, color="#0072B2", linestyle=(0, (1, 1)), zorder=20)
             axis.set_xlim(x_start, x_end)
             axis.set_ylabel("nT/s" if self.settings.ground_quantity == "dbdt" else "nT")
             axis.set_title(component)
             axis.grid(True, linestyle="--", alpha=0.5)
             axis.legend(loc="best")
-        axes[-1].set_xlabel(f"Time on {target_times[0].strftime('%Y-%m-%d')}")
+        dates = str(x_start.date())
+        if x_start.date() != x_end.date():
+            dates += f" to {x_end.date()}"
+        axes[-1].set_xlabel(f"UTC on {dates}")
         fig.suptitle(
-            f"Ground {self._ground_signal_label(self.settings.ground_quantity)} at {station_code}",
+            f"Ground {GROUND_QUANTITY_OPTIONS[self.settings.ground_quantity]} at {station_code}",
             fontsize=14,
         )
         return fig
+
+    @property
+    def _simulation_offset(self):
+        """Display time minus the time of the simulation sample."""
+        return pd.to_timedelta(self.settings.simulation_time_offset_seconds, unit="s")
+
+    def _station_window(self, station, times, cadence, *, download=False):
+        """Include both derivative endpoints in the station lookup."""
+        _, catalog_path = self._station_catalog()
+        half_window = pd.Timedelta(0)
+        if self.settings.ground_quantity == "dbdt":
+            half_window = pd.to_timedelta(self.settings.dbdt_window_points * cadence, unit="s")
+        return load_station_window(
+            catalog_path.parent,
+            station,
+            times[0] - half_window,
+            times[-1] + half_window,
+            data_time_offset_seconds=self.settings.data_time_offset_seconds,
+            download=download,
+        )
 
     def _target_times(self):
         """Return the selected target time interval."""
@@ -332,40 +310,32 @@ class GroundFigureRenderer:
         measured_values = None
         if self.settings.include_station_data:
             station_sites = self._ground_curve_station_sites(target_times)
-            _, stations_path = self._station_catalog()
             station_lon = station_sites["GEOLON"].to_numpy(dtype=float)
             station_lat = station_sites["GEOLAT"].to_numpy(dtype=float)
             candidate_labels = station_sites["IAGA"].astype(str).to_list()
             lon_values = []
             lat_values = []
             measured_rows = []
+            sampling = self._sampling(self.settings.ground_component, dbdt_cadence_seconds)
+            minimum_samples = 2 if self.settings.ground_quantity == "variation" else 1
             for station_code, site_lon, site_lat in zip(
                 candidate_labels, station_lon, station_lat, strict=True
             ):
-                measured = load_local_iaga2002_station_data(
-                    stations_path.parent,
-                    station_code,
-                    target_times[0],
-                    data_time_offset_seconds=self.settings.data_time_offset_seconds,
-                )
+                measured = self._station_window(station_code, target_times, dbdt_cadence_seconds)
                 if measured is None:
                     continue
-                station_values = station_signal_at_times(
-                    measured,
-                    target_times,
-                    component=self.settings.ground_component,
-                    quantity=self.settings.ground_quantity,
-                    cadence_seconds=dbdt_cadence_seconds,
-                    half_window_points=self.settings.dbdt_window_points,
-                )
-                if station_values.size == len(target_times) and np.isfinite(station_values[0]):
+                station_values = station_signal_at_times(measured, target_times, **sampling)
+                complete = np.isfinite(station_values)
+                if sampling["component"] is None:
+                    complete = complete.all(axis=0)
+                if np.count_nonzero(complete) >= minimum_samples:
                     station_labels.append(station_code)
                     lon_values.append(site_lon)
                     lat_values.append(site_lat)
                     measured_rows.append(station_values)
             lon = np.asarray(lon_values, dtype=float)
             lat = np.asarray(lat_values, dtype=float)
-            measured_values = np.vstack(measured_rows) if measured_rows else None
+            measured_values = np.stack(measured_rows, axis=-2) if measured_rows else None
             return lon, lat, station_labels, measured_values
 
         lon, lat = build_even_global_sites(
@@ -386,79 +356,71 @@ class GroundFigureRenderer:
         )
         return lon[site_mask], lat[site_mask], station_labels, measured_values
 
+    def _sampling(self, component, cadence):
+        """Keep signed fields until all time windows can be matched."""
+        if self.settings.ground_quantity == "variation":
+            signed = None if component == "Magnitude" else component.removeprefix("Abs")
+            return dict(component=signed, quantity="b")
+        return dict(
+            component=component,
+            quantity=self.settings.ground_quantity,
+            cadence_seconds=cadence,
+            half_window_points=self.settings.dbdt_window_points,
+        )
+
     def _curve_layers(
-        self,
-        br_dynamic,
-        bh_dynamic,
-        br_equilibrium,
-        bh_equilibrium,
-        source_times,
-        target_times,
-        measured_values,
-        *,
-        dbdt_cadence_seconds=None,
+        self, fields, component, source_times, target_times, cadence, measured_values
     ):
-        """Return curve-map layer dictionaries."""
+        """Sample ground signals for map and station panels."""
         layers = []
         if measured_values is not None and np.any(np.isfinite(measured_values)):
             layers.append(
-                {
-                    "series_key": "measured",
-                    "label": "Measured",
-                    "values": measured_values,
-                    "color": "black",
-                    "linewidth": 1.0,
-                    "alpha": 0.82,
-                    "zorder": 8,
-                }
+                dict(
+                    series_key="measured",
+                    label="Measured",
+                    values=measured_values,
+                    color="black",
+                    linewidth=1.0,
+                    alpha=0.82,
+                    zorder=8,
+                )
             )
+        gap = "inductive_gap" in fields
+        series = []
         if self.settings.show_dynamic:
-            layers.append(
-                {
-                    "series_key": "dynamic",
-                    "label": "Dynamic",
-                    "values": ground_signal_at_times(
-                        self.settings.ground_component,
-                        br_dynamic,
-                        bh_dynamic,
-                        source_times,
-                        target_times,
-                        quantity=self.settings.ground_quantity,
-                        cadence_seconds=dbdt_cadence_seconds,
-                        half_window_points=self.settings.dbdt_window_points,
-                    ),
-                    "color": "#D55E00",
-                    "linewidth": 1.0,
-                    "linestyle": "-",
-                    "zorder": 7,
-                }
-            )
-        if self.settings.show_equilibrium:
-            if br_equilibrium is None or bh_equilibrium is None:
+            key, label = ("inductive_gap", "Inductive gap") if gap else ("dynamic", "Dynamic")
+            series.append((key, label, "#D55E00", "-"))
+        if self.settings.show_equilibrium and not gap:
+            if "equilibrium" not in fields:
                 raise ValueError(
                     "This simulation has no equilibrium output. Disable Equilibrium "
                     "ground curves, or rerun with save_equilibria=True."
                 )
-            layers.append(
-                {
-                    "series_key": "equilibrium",
-                    "label": "Equilibrium",
-                    "values": ground_signal_at_times(
-                        self.settings.ground_component,
-                        br_equilibrium,
-                        bh_equilibrium,
-                        source_times,
-                        target_times,
-                        quantity=self.settings.ground_quantity,
-                        cadence_seconds=dbdt_cadence_seconds,
-                        half_window_points=self.settings.dbdt_window_points,
-                    ),
-                    "color": "#009E73",
-                    "linewidth": 1.0,
-                    "linestyle": "-",
-                    "zorder": 6,
-                }
+            series.append(("equilibrium", "Equilibrium", "#009E73", "-"))
+        for key, label, color, style in series:
+            field = fields[key]
+            values = ground_signal_at_times(
+                radial=field["radial"],
+                tangential=field["tangential"],
+                source_times=source_times,
+                target_times=target_times,
+                **self._sampling(component, cadence),
             )
+            layers.append(
+                dict(
+                    series_key="dynamic" if key == "inductive_gap" else key,
+                    label=label,
+                    values=values,
+                    color=color,
+                    linestyle=style,
+                    linewidth=1.0,
+                    zorder=6 if key == "equilibrium" else 7,
+                )
+            )
+        if layers and self.settings.ground_quantity == "variation":
+            variations = field_variations([layer["values"] for layer in layers], component)
+            for layer, values in zip(layers, variations, strict=True):
+                layer["values"] = values
         return layers
 
     def _station_catalog(self):
@@ -544,24 +506,29 @@ class GroundFigureRenderer:
             return f"{value:.2g} {unit}"
         return f"{value:.1f} {unit}"
 
-    @staticmethod
-    def _ground_signal_label(quantity):
-        """Return a reader-facing ground signal label."""
-        return "dB/dt" if str(quantity) == "dbdt" else "B"
+    def _reference_time(self, target_times):
+        """Find the first occurrence of the chosen UTC time in view."""
+        if not self.settings.show_reference_line:
+            return None
+        first = target_times[0]
+        if first.tz is not None:
+            first = first.tz_convert("UTC")
+        marker = pd.Timestamp(
+            f"{first.date()} {self.settings.reference_time_of_day_utc}", tz=first.tz
+        )
+        if marker < first:
+            marker += pd.Timedelta(days=1)
+        return marker if marker <= target_times[-1] else None
 
     def _ground_reference_line(self, target_times, display_scale):
         """Return the reference line payload for curve maps."""
-        if not self.settings.show_reference_line or len(target_times) < 2:
+        reference_time = self._reference_time(target_times)
+        if reference_time is None:
             return None
-        reference_time = pd.Timestamp(
-            f"{target_times[0].date()} {self.settings.reference_time_of_day_utc}"
-        )
         total_seconds = (target_times[-1] - target_times[0]).total_seconds()
         if total_seconds <= 0.0:
             return None
         position = (reference_time - target_times[0]).total_seconds() / total_seconds
-        if position < 0.0 or position > 1.0:
-            return None
         return {
             "position": position,
             "time": reference_time,
@@ -571,15 +538,6 @@ class GroundFigureRenderer:
             "linestyle": (0, (1, 1)),
             "value_span": (2.0 / 3.0) * float(display_scale),
         }
-
-    def _draw_reference_line_on_axis(self, axis, target_times):
-        if not self.settings.show_reference_line:
-            return
-        ref_time = pd.Timestamp(
-            f"{target_times[0].date()} {self.settings.reference_time_of_day_utc}"
-        )
-        if target_times[0] <= ref_time <= target_times[-1]:
-            axis.axvline(ref_time, color="#0072B2", linestyle=(0, (1, 1)), zorder=20)
 
     @staticmethod
     def _style_ground_map_axis(axis, data_projection, reference_time):
@@ -609,7 +567,9 @@ class GroundFigureRenderer:
             return handles
 
         model_time = (
-            pd.Timestamp(target_time) - pd.Timestamp(self.plot_data.results.config.t0)
+            pd.Timestamp(target_time)
+            - self._simulation_offset
+            - pd.Timestamp(self.plot_data.results.config.t0)
         ) / pd.Timedelta(seconds=1)
         fields = self.plot_data.input_plot_data_at_time(model_time)
 
