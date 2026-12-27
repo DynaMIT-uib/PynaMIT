@@ -69,6 +69,80 @@ I fixed degree 16 with the full radial basis and independently restricted the vo
 
 Each triplet is ordered by 60, 10 and 5 s. The reference retains order six in both spaces with 1916 unknowns. This comparison tests sensitivity on a fixed grid. It gives no continuum error bound. Adding sheet orders alone helps the broad field but barely changes the local FAC discrepancy. Adding volume orders helps the FAC at short periods. Both spaces matter. Even successive orders have large and nonmonotone differences on undriven lines. A cheap estimate of the dominant map is defensible in this example. For weak local signals, report resolution changes in physical units alongside the map. There is no evidence here for a universal fixed truncation or a smoothing law.
 
+## Full IGRF angular test
+
+The reference uses IGRF 2020 and all 288 nonconstant real spherical harmonics through degree 16, with seven radial coefficients each, six radial monopoles and 210 cap coefficients. The sheet has 35 cubic splines at each of 33 Fourier phases, less the zonal gauge. This gives 3386 global unknowns. The test keeps the same Dong mass input, symmetric incoming generator and exterior response as the earlier order sweep. It is a frequency response to a synthetic voltage. The three periods specify complex Laplace probes.
+
+Use 48 longitudes, 42 nominal latitude nodes, 48 cells and ten polarization profiles per component on each leg. A second calculation uses 24 longitudes and stops at order ten. The map always uses the same 37 by 24 footprints, with exact Fourier integration and differencing on the two pairs of longitude edges. Compare outward current density with field-normal area weights. The ground diagnostic uses the reciprocal magnetic moments through degree eight at 216 stations. The unobserved higher degrees and induction in Earth remain outside that diagnostic.
+
+### Which coefficients can we remove?
+
+Write the physical plasma field as \(H=h-\nabla\psi\). For a scalar \(f\) constant on each closed line and zero outside the closed band, the change
+
+\[
+ h' = h+\nabla f,\qquad \psi'=\psi+f,\qquad \chi'=\chi-f_I
+\]
+
+preserves the plasma field and the interior trace \(\chi+\psi_I\). In the two outward leg orientations the increment of the current vector is
+\(\pm (\partial_\phi f,-\partial_q f)\).
+The two increments cancel at the apex. They have no derivative along the leg and add no polarization current. The sheet jump of the increment cancels the change in the sheet stream.
+
+The numerical check takes the even part of compact mirrored splines. The retained basis \(R\) keeps the odd differences and continues the adjacent mean through the closed band. The complementary even columns \(E\) supply five functions per Fourier phase. For the complete change of coordinates, solve the original work equations with the same trial and test map \(T=\mathrm{diag}(1,[R\ E])\). Both the forcing and the two Hall coupling blocks must be transformed. Independently, reconstruct the current increment from the sheet jump and evaluate its volume field against the chain rule in \((\log L,\phi)\) at the curved IGRF cells.
+
+On the three IGRF solutions the two constructions of the volume field agree within 4.5 × 10⁻¹⁴ in relative magnetic norm. The signed apex currents cancel to within 5.0 × 10⁻¹⁶ relative to one leg. This verifies the continuum transfer in the traced geometry. It does not imply that an arbitrary gradient is already in the truncated volume space.
+
+The deletion control uses \(R\) alone. It saves 165 unknowns. This would be a pure gauge choice if the magnetic space already contained all the compensating gradients. A finite spherical basis need not contain them. Small successive differences after deletion are insufficient evidence of accuracy.
+
+### Numerical comparisons
+
+All entries below compare complex responses on the same 48-longitude grid against the full degree-16 result. The order restriction acts on the geographic harmonics and the sheet together. The degree restriction and the three Green functions per degree act on the volume alone with the whole sheet retained. The cap enrichment is fixed. These are resolution differences. The comparison does not establish continuum accuracy.
+
+| Change from full order | Unknowns | Closed FAC, 60 s | 10 s | 5 s |
+|---|---:|---:|---:|---:|
+| Order 14 | 3204 | 18.402% | 8.671% | 15.183% |
+| Order 10 | 2672 | 72.160% | 22.016% | 38.525% |
+| Order 6 | 1916 | 91.457% | 33.273% | 51.539% |
+| Delete compact even modes | 3221 | 92.317% | 30.502% | 47.739% |
+| Volume through degree 14 | 2938 | 89.561% | 40.880% | 78.576% |
+| Three radial columns above 12 | 2906 | 46.788% | 32.679% | 37.296% |
+| Three radial columns above 8 | 2554 | 108.645% | 61.939% | 55.300% |
+
+In period order 60, 10 and 5 s, the full closed FAC has RMS 31.227, 8.937, 5.630 pA/m². The driven cap has 1258.284, 301.837, 284.877 pA/m². The order-14 differences in that driven region are 0.0054, 0.0153, 0.1427 percent. The corresponding closed differences are 5.746, 0.775, 0.855 pA/m².
+
+At fixed order ten, changing the native longitude count from 24 to 48 changes the closed FAC by 64.50, 27.09, 32.71 percent of the finer result. Both the traced chart and quadrature change. The full order-16 calculation uses 48 longitudes. Its longitude convergence remains unverified. Do not interpret a large last increment as physical amplification or a small increment as an error bound.
+
+The maximum relative work residual over the two sweeps is 2e-13. Restoring the entire even complement by a change of coordinates reproduces the full closed FAC to a relative difference below 10⁻⁸. The projected calculations reuse full matrices, so smaller dimensions do not measure an end-to-end speedup.
+
+The retained kinetic fraction of magnetic plus kinetic work is 0.675, 5.234, 16.417 percent. This ratio excludes remote propagation memory. It does not measure the error of removing inertia.
+
+### A cheap correction for the inferred ground field
+
+Two contributions to the reciprocal magnetic moment should cancel exactly when the representation is changed. Cell quadrature along a leg and projection of a spline on the physical sphere approximate the same moment differently. The error is particularly visible in weak fields.
+
+Let \(J\) map the compact even coefficients to constant ray currents using the inverse of the physical sheet jump. Stack the two legs and let \(W\) contain their quadrature weights times the inductance of constant currents. Compute the left inverse \(P=(J^T W J)^{-1}J^T W\). With \(U\) the sheet moment of \(E\) and \(V\) the line moment of \(J\), use
+
+\[
+ c_{\mathrm{fixed}} = c_{\mathrm{raw}} + (U-V) P I_{\mathrm{apex}} .
+\]
+
+Under \(I\mapsto I+Jv,\ \chi\mapsto\chi-Ev\), the raw moment changes by \((V-U)v\). The correction cancels this because \(PJ=1\). The inductance metric selects one extension off the compact gradient subspace. This identity is exact on that subspace. It supplies no guarantee for the remaining current patterns. The real matrix can be prepared once for each geometry. No density, fitted width, state variable or frequency-dependent solve is added. The effect is confined to the inferred interior field.
+
+| Ground diagnostic through degree 8 | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Corrected component RMS (pT) | 59.3060 | 3.9820 | 1.6416 |
+| Order 14 vs 16, raw | 0.10971% | 0.59422% | 1.26195% |
+| Order 14 vs 16, corrected | 0.00691% | 0.05614% | 0.08950% |
+| Order 10 vs 16, raw | 0.51811% | 3.27364% | 7.51298% |
+| Order 10 vs 16, corrected | 0.03271% | 0.25828% | 0.39602% |
+| Order 6 vs 16, raw | 1.16198% | 6.17833% | 9.86567% |
+| Order 6 vs 16, corrected | 0.82454% | 1.52061% | 1.64144% |
+
+The smaller differences support the corrected low-degree observable. They do not establish pointwise ground-field accuracy or cure the local FAC errors. Retain the complete even sector when solving. Report weak local currents with a resolution comparison. The ordinary solver and the default reciprocal output are unchanged.
+
+For an independent quadrature check, transfer the compact even part of each solved sheet to the volume, keeping the physical field fixed. The raw degree-eight ground field changes by 0.84%, 5.33% and 8.97%. With 96 cells instead of 48 in the moment integral alone these fall to 0.21%, 1.33% and 2.24%. Doubling the latitude rows alone gives 0.84%, 5.34% and 8.98%. This is a midpoint integration error in a cancellation, quite distinct from the angular truncation of the response. The correction enforces this cancellation algebraically on the original grid.
+
+In a separate output check the same projection removed the compact gradient from the ray contribution to the FAC integral. The change in the full closed map was only 0.26%, 0.32% and 0.40% in period order. The order-14 comparisons remained within 0.01 percentage point of their original values. The FAC sensitivity is a property of the numerical solution beyond this readout effect.
+
 ## Test using the Dong MAGE archive
 
 The native GAMERA face near 1.99 Earth radii is slightly aspherical. Contract the jump field with the actual surface normal, subtracting the decaying potential continuation of its normal component. With positive electric gradient coordinates in this diagnostic, outward normal \(n\), labels \(a=(L,\phi)\) and area per label pair \(A_s\), the power-conjugate current is
@@ -103,7 +177,7 @@ Run from the repository root with the PynaMIT dependencies and Kompe revision in
 export PYTHONPATH=src:../kompe/src:.:tests
 export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 python -m experiments.gap_native.axis_surface
-for case in full green core large longitude order orders summary
+for case in full green core large longitude order orders summary geo sphere gradients full-summary
 do
     python -m experiments.gap_native.igrf_sweep "$case"
 done
@@ -113,3 +187,6 @@ python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests
 ~~~
 
 The scripts write to directories under output. The first archive command produces budget.npy and budget-inputs.npz for the second. The optional arguments surface_modes and trace_modes belong to experiments.gap_native.global_induction.assemble. The regular Simulation path is unchanged by this study.
+
+
+The two new sweeps share one angular assembly per grid. The 48-longitude calculation condenses 320 columns at a time, then reconstructs each solution by applying its combined load on the rays. This retains all cap interactions. The 24-longitude control stores the complete ray responses. The files in `igrf-angular` contain the raw reciprocal field and the corrected field for the order comparisons. Run `gradients` after `sphere`. The `full-summary` command reads both grids. In other experiments, pass the map from `closed_trace_correction(model, even)` to `current_trace` with the optional `correction` keyword. The even columns come from `stream_coordinates` for the assembled sheet.
