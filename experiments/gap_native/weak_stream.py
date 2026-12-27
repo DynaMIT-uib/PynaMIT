@@ -15,8 +15,13 @@ from pynamit.simulation.electrodynamics.gap_inductance import _unit_gauss
 from pynamit.simulation.electrodynamics.gap_tubes import _direction
 
 
-def sheet_splines(space, separatrix, panels):
-    """Build cubic splines with a C⁰ join at the remote null."""
+def sheet_splines(space, separatrix, panels, *, regular_current=False):
+    """Build cubic splines with a C⁰ join at the remote null.
+
+    For smooth local currents use a single cubic across the equator.
+    A knot there admits |y|³. Its even gradient in the natural line
+    label y² has a cusp, visible after dividing a flux by |b_r|.
+    """
     if (
         not isinstance(panels, tuple)
         or len(panels) != 4
@@ -35,7 +40,11 @@ def sheet_splines(space, separatrix, panels):
         ]
     )
     positive = np.sort(np.r_[np.sin(x), [np.sin(angle[3])] * 2, np.ones(3)])
-    knots = np.r_[-positive[::-1], 0.0, positive]
+    knots = (
+        np.r_[-positive[::-1], positive]
+        if regular_current
+        else np.r_[-positive[::-1], 0.0, positive]
+    )
     return BSpline(knots, np.eye(len(knots) - 4), 3, extrapolate=False)
 
 
@@ -89,7 +98,7 @@ def sheet_projection(chart, space, spline, order):
             side: tuple(resample(x, cols, axis=0) for x in tab)
             for side, tab in chart["tables"].items()
         }
-    angles = np.arcsin(np.unique(spline.t[spline.t >= 0]))
+    angles = np.arcsin(np.unique(np.r_[0.0, spline.t[spline.t > 0]]))
     q, w = _unit_gauss(max(6, int(np.ceil(degree * np.max(np.diff(angles)))) + 3))
     angle = (angles[:-1, None] + np.diff(angles)[:, None] * q).reshape(-1, 1)
     weight = (np.diff(angles)[:, None] * w).reshape(-1, 1) * (2 * np.pi / cols)
@@ -128,21 +137,21 @@ def stream_coordinates(spline, rim, order):
         0 < rim < 1
         and np.array_equal(t, -t[::-1])
         and spline.k == 3
-        and np.count_nonzero(t == 0) == 1
+        and np.count_nonzero(t == 0) <= 1
         and np.all(t[:4] == -1)
     ):
-        raise ValueError("Supply symmetric cubic knots, one equator knot and 0 < rim < 1.")
+        raise ValueError("Supply symmetric cubic knots, at most one equator knot and 0 < rim < 1.")
     edge = min(np.nextafter(1.0, 0.0), rim + 8 * np.finfo(float).eps)
     closed = np.flatnonzero((t[:-4] >= -edge) & (t[4:] <= edge))
     middle = n // 2
-    left = closed[closed <= middle]
+    left = closed[closed < n - middle]
     retained = np.eye(n)
     even = np.zeros((n, len(left)))
     if len(left):
         i, j = closed[0], closed[-1]
         retained[closed] = 0
         retained[i : j + 1, [i - 1, j + 1]] = 0.5
-        odd = left[:-1]
+        odd = left[left < middle]
         retained[odd, odd] = 1
         retained[n - 1 - odd, odd] = -1
         retained = np.delete(retained, np.s_[middle : j + 1], axis=1)

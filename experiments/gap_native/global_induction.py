@@ -174,6 +174,7 @@ def assemble(
     fast_modes=None,
     surface_modes=None,
     trace_modes=None,
+    regular_current=False,
 ):
     """Build the reciprocal magnetic and inertial forms in SI.
 
@@ -198,6 +199,9 @@ def assemble(
     separatrix (m) divides the cap quadrature at the remote rim.
     sheet_panels=(closed, overlap, returning, escaping) assigns
     independent spline intervals per hemisphere to the RI stream.
+    regular_current=True uses one cubic across the magnetic equator
+    and matches the IGRF derivatives for a smooth through current.
+    Supply the original chart from global_fields.background.
     magnetic_labels=True evaluates the global magnetic harmonics
     at signed apex angle and longitude in place of geographic angles.
     vacuum_degree controls their continuation outside the plasma.
@@ -217,6 +221,13 @@ def assemble(
     It is independent of the numerical and magnetic boundaries.
     """
     max_order = degree if max_order is None else max_order
+    if regular_current:
+        if sheet_panels is None:
+            raise ValueError("Use local sheet panels for regular equatorial currents.")
+        if chart["field"].kind == "igrf":
+            from experiments.gap_native.weak_fold import match_fold
+
+            chart = match_fold(chart, regular_current=True)
     if sample_apex is not None and pressure_pa > 0:
         raise ValueError("Off-grid samples require the cold apex junction.")
     if cut is not None and not RI <= cut <= rm:
@@ -296,7 +307,8 @@ def assemble(
             raise ValueError(
                 "Use a matched flux basis with a remote separatrix for local sheet tests."
             )
-        spline = sheet_splines(space, separatrix, sheet_panels)
+        spline = sheet_splines(space, separatrix, sheet_panels, regular_current=regular_current)
+        space["sheet_spline"] = spline
         Q = sheet_projection(chart, space, spline, max_order)
         space["stream_projection"] = Q
         k = Q.shape[1]
@@ -412,7 +424,12 @@ def assemble(
             R = foot["R"] * foot["area"][:, None, None]
             wind = foot["emf"] * foot["area"][:, None]
             w = leg["weight"]
-            R0 += np.einsum("i,ijk->jk", w, _tr(S) @ R @ S)
+            if regular_current:
+                # Contract the rays first. A matrix per ray would cost
+                # more than 25 GB for the full degree-16 IGRF study.
+                R0 += S.reshape(-1, k).T @ ((w[:, None, None] * R) @ S).reshape(-1, k)
+            else:
+                R0 += np.einsum("i,ijk->jk", w, _tr(S) @ R @ S)
             f0 += np.einsum("i,ijk,ij->k", w, S, wind)
             D = _tr(X) @ R @ X
             drive = (_tr(X) @ wind[..., None])[..., 0]

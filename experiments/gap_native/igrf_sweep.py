@@ -148,10 +148,10 @@ def angular_trials(model, options, *, complete):
 
     from experiments.gap_native.global_fields import RI
     from experiments.gap_native.surface_modes import radial_columns
-    from experiments.gap_native.weak_stream import sheet_splines, stream_coordinates
+    from experiments.gap_native.weak_stream import stream_coordinates
 
     space = model["space"]
-    spline = sheet_splines(space, options["separatrix"], options["sheet_panels"])
+    spline = space["sheet_spline"]
     rim = np.sqrt(1 - RI / space["rm"])
     phase = np.tile(np.asarray(space["basis"].m), space["radial"] + 1)
     m = space["low"].shape[1]
@@ -190,7 +190,7 @@ def full_order(complete=True):
     )
     from experiments.gap_native.matched_study import delays, smooth_wave
     from experiments.gap_native.surface_modes import closed_trace_correction, current_trace
-    from experiments.gap_native.weak_stream import sheet_splines, stream_coordinates
+    from experiments.gap_native.weak_stream import stream_coordinates
     from experiments.gap_native.weak_study import closed_moments
 
     name, cols, order = ("sphere", 48, 16) if complete else ("geo", 24, 10)
@@ -217,7 +217,7 @@ def full_order(complete=True):
     )
     delay = delays(model)
     space = model["space"]
-    spline = sheet_splines(space, options["separatrix"], COARSE)
+    spline = space["sheet_spline"]
     _, even = stream_coordinates(spline, np.sqrt(1 - RI / space["rm"]), order)
     correction = closed_trace_correction(model, even)
     lat, lon = np.meshgrid(np.arange(-40, 41, 10), np.arange(0, 360, 15), indexing="ij")
@@ -264,6 +264,135 @@ def full_order(complete=True):
             print(period, case, n, trial.shape[1], v["error"], flush=True)
         if not complete:
             del currents, apex, terminal
+
+
+def equatorial_study(case):
+    """Compare fold regularity, angular order, degree and quadrature.
+
+    All three grids use the same physical input and the same map cells.
+    Restrict the full system to n=10, m=8 for the two independent grids.
+    Additional short probes have exactly zero work weight.
+    """
+    from scipy.sparse import eye
+
+    from experiments.gap_native.angular_maps import map_values, probes
+    from experiments.gap_native.continuity_return import RM
+    from experiments.gap_native.global_fields import RI
+    from experiments.gap_native.global_induction import (
+        angular_state,
+        angular_system,
+        assemble,
+        diagnose,
+    )
+    from experiments.gap_native.matched_study import delays, smooth_wave
+    from experiments.gap_native.weak_fold import fold_currents
+
+    cols, rows, cells, degree, order = {
+        "equator": (48, 42, 48, 16, 16),
+        "equator-coarse": (24, 42, 48, 10, 8),
+        "equator-fine": (48, 60, 72, 10, 8),
+    }[case]
+    options = dict(
+        grid_options("cap6"),
+        sheet_panels=COARSE,
+        degree=degree,
+        max_order=order,
+        rows=rows,
+        cells=cells,
+        radial=6,
+        vacuum_degree=48,
+        fast_modes=(7, 4),
+        trace_modes=(8, 8),
+        regular_current=True,
+    )
+    q = np.arange(1, 13) * 0.00025
+    apex = RI / (1 - q**2 * (1 - RI / RM))
+    model = assemble(
+        background("igrf", cols),
+        **options,
+        speed=0,
+        snapshot=tie_snapshot(),
+        sample_apex=np.r_[probes(), apex],
+        incoming=smooth_wave,
+    )
+    delay = delays(model)
+    space = model["space"]
+    width = space["low"].shape[1]
+    count = len(space["sheet_spline"].c)
+    phase = np.tile(np.asarray(space["basis"].m), 1 + space["radial"])
+    degrees = np.tile(np.asarray(space["basis"].n), 1 + space["radial"])
+    folder = ROOT / "igrf-equator"
+    folder.mkdir(parents=True, exist_ok=True)
+    pairs = [(8, 10)]
+    if case == "equator":
+        pairs = [(16, 16), (14, 16), (16, 14), (16, 15), (12, 16), (16, 12), *pairs]
+    for period in (60, 10, 5):
+        s = (1 + 2j * np.pi) / period
+        A, h = angular_system(model, s, delay)
+        for m, n in pairs:
+            # Keep all cap columns and drop just the chosen volume
+            # harmonics and complete Fourier phases of the sheet.
+            keep = np.ones(len(h), dtype=bool)
+            keep[: len(phase)] = (phase <= m) & (degrees <= n)
+            keep[width + (2 * m + 1) * count - 1 :] = False
+            z = projected_solution(A, h, eye(len(h), format="csr")[:, keep])
+            state = angular_state(model, s, delay, z)
+            d = diagnose(model, state, s)
+            values = map_values(model, state, s, sample_rim=False)
+            residual, j = fold_currents(model, state, s, d["sheet"], q)
+            _, near = fold_currents(model, state, s, d["sheet"], q[:6])
+            north, south = (x[:, :2] for x in state["current"][:2])
+            jump = np.linalg.norm(north + south) / np.linalg.norm(north)
+            path = folder / f"{case}-{m}-{n}-{period}.npz"
+            np.savez(
+                path,
+                **values,
+                residual=residual,
+                j=j,
+                near=near,
+                work=d["error"],
+                jump=jump,
+                unknowns=keep.sum(),
+                z=z,
+            )
+            print(path.name, keep.sum(), d["error"], jump, flush=True)
+
+
+def equatorial_summary():
+    """Compare one-sided limits and finite-area maps separately."""
+    folder = ROOT / "igrf-equator"
+
+    def rms(x):
+        return np.sqrt(np.mean(abs(x) ** 2))
+
+    for period in (60, 10, 5):
+
+        def read(case, m, n, period=period):
+            with np.load(folder / f"{case}-{m}-{n}-{period}.npz") as result:
+                return dict(result)
+
+        full = read("equator", 16, 16)
+        print(
+            period,
+            "s, residual A, limit pA/m², change on halving q (%)",
+            rms(full["residual"]),
+            1e12 * rms(full["j"]),
+            100 * rms(full["near"] - full["j"]) / rms(full["j"]),
+        )
+        common = read("equator", 8, 10)
+        for name, a, b in [
+            ("order", read("equator", 14, 16), full),
+            ("degree", read("equator", 16, 14), full),
+            ("longitude", read("equator-coarse", 8, 10), common),
+            ("quadrature", common, read("equator-fine", 8, 10)),
+        ]:
+            absolute = []
+            for ix in (slice(8, 29), np.r_[0:7, 30:37]):
+                area = b["area"][ix]
+                scale = np.sqrt(np.average(abs(b["fac"][ix]) ** 2, weights=area))
+                change = np.sqrt(np.average(abs(a["fac"][ix] - b["fac"][ix]) ** 2, weights=area))
+                absolute.extend((1000 * scale, 100 * change / scale))
+            print(name, "closed pA/m², change %, driven pA/m², change %", *np.round(absolute, 5))
 
 
 def gradient_check(chart, space, spline, order, chi, *, rows, cells):
@@ -433,11 +562,19 @@ if __name__ == "__main__":
             "geo",
             "full-summary",
             "gradients",
+            "equator",
+            "equator-coarse",
+            "equator-fine",
+            "equator-summary",
         ],
     )
     case = parser.parse_args().case
     if case in ("sphere", "geo"):
         full_order(complete=case == "sphere")
+    elif case == "equator-summary":
+        equatorial_summary()
+    elif case.startswith("equator"):
+        equatorial_study(case)
     elif case == "gradients":
         verify_gradients()
     elif case == "full-summary":

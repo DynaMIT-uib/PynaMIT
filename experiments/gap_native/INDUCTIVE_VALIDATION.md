@@ -143,6 +143,57 @@ For an independent quadrature check, transfer the compact even part of each solv
 
 In a separate output check the same projection removed the compact gradient from the ray contribution to the FAC integral. The change in the full closed map was only 0.26%, 0.32% and 0.40% in period order. The order-14 comparisons remained within 0.01 percentage point of their original values. The FAC sensitivity is a property of the numerical solution beyond this readout effect.
 
+## Weak equatorial currents on short closed lines
+
+Use the optional `regular_current=True` in `global_induction.assemble` with local sheet panels and the original chart from `global_fields.background`. This is a regularity condition for the smooth, cold, incoming-wave experiment. It assumes smooth material properties and no imposed singular source at the magnetic equator. The regularity of these shrinking lines at the ionosphere is a separate question from matching a short *exterior* arc at \(R_M\).
+
+### A singular term that can be removed
+
+Write \(q=|\sin\lambda_I|/\sqrt{1-R_I/R_M}\) and \(y=\operatorname{sign}(\lambda_I)q\sqrt{1-R_I/R_M}\). The natural line label \(1-R_I/L\) is \(y^2\). Let \(F,G\) be the two outward leg currents at the foot, in the \(q,\phi\) coordinates. For the physical sheet current the free stream has identically zero divergence. With footprint area density \(A\), \(\alpha=\rho/B_0^2+\epsilon_0\) and outward positive parallel current, conservation gives
+
+\[
+ A |b_r| j_{\rm out} = N(q) =
+ -\partial_q F-\partial_\phi G-s A\alpha E_r .
+\]
+
+Use the **total** sheet for \(E_r\). At a nondegenerate fold \(A|b_r|\) has a simple zero. A bounded, smooth parallel current requires \(N(0)=0\), and then its one-sided outward value is \(N'(0)/(A|b_r|)'(0)\). The two outward signs reverse for a smooth through current. A finite integral over a cell straddling the equator does not test this condition.
+
+A cubic spline knot at zero admits the even term \(c|q|^3\). Differentiation with respect to \(q^2\) gives \(3c|q|/2\). Thus the magnetic gradient can be finite yet have a cusp. The paired through impedance in the \(q\) direction vanishes as \(q^2\). In the paired sheet and inductance matrices take out \(\operatorname{diag}(q,1)\) on both sides and denote the finite matrices by \(D_*,L_*\). Inserting the even cubic into the through equation gives a linear term in \(F\) with coefficient \(3c[(D_*+sL_*)^{-1}D_*]_{q\phi}\), up to orientation. It leaves a constant in \(N\) and hence a false \(1/q\) in \(j_{\rm out}\). At 60 s the cubic alone predicts 3319 A RMS against 3317 A from the original fluxes. Reconstructing the original order change independently from the total sheet and polarization flux agreed within 0.0002 percentage points.
+
+Use a single cubic across zero. This retains the ordinary odd cubic and all other spline knots. There is one fewer coefficient per Fourier phase, reducing the full solve from 3386 to 3353 unknowns. The constrained space gives the same work matrices as exact knot insertion and congruence on the original matrices. Both Hall couplings are included. The vacuum projection still integrates each hemisphere all the way to zero.
+
+The two interpolated IGRF legs can create a second cusp. In the scaled sheet term the perpendicular footprint tangent is divided by \(q\). Pairing its cross term with the azimuthal current introduces a second division by \(q\). The first variation then sees the fourth angular derivative of position. The volume field also uses the radial derivative of the apex tangent. Keep the existing physical tangent and curvature, match the odd third and even fourth angular derivatives across the fold, and make the mixed radial and angular derivative odd. Only the parity errors are removed by minimum-norm polynomial corrections. The apex, pole and polar slope stay fixed. Neither a latitude filter nor a new dynamical variable is involved.
+
+### Full IGRF check
+
+The comparison uses the same Dong plasma input, generator, terminations and 37 by 24 map as the full angular experiment. For the limit test add twelve zero-weight probes at \(q=0.00025,0.00050,\ldots,0.003\). Fit the individual fluxes and area in a scaled quartic basis before differentiation, and differentiate in longitude by Fourier modes. The first two rows below are local re-evaluations of the old solution and its knot-constrained re-solve on the old chart. The remaining rows use the new global solve.
+
+| Diagnostic | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Original RMS of \(N(0)\) (A) | 3316.6 | 182.86 | 114.71 |
+| Remove central knot only (A) | 119.81 | 1.088 | 0.792 |
+| Remove knot and match chart (A) | 0.000505 | 0.000058 | 0.000051 |
+| Change of extrapolated current using only the nearest six probes | 0.130% | 0.170% | 0.165% |
+| Change of extrapolated current with volume degree 14 to 16 | 103.70% | 121.25% | 117.78% |
+| Closed-band FAC RMS (pA/m²) | 15.256 | 8.784 | 5.596 |
+| Original closed map, order 14 to 16 | 18.402% | 8.671% | 15.183% |
+| Corrected closed map, order 14 to 16 | 5.539% | 6.167% | 8.115% |
+| Corrected closed map, volume degree 14 to 16 | 38.619% | 37.531% | 77.638% |
+| Same degree change in absolute units (pA/m²) | 5.891 | 3.297 | 4.345 |
+| Corrected closed map, volume degree 15 to 16 | 32.639% | 25.474% | 50.509% |
+| Driven cap, order 14 to 16 | 0.0049% | 0.0115% | 0.1411% |
+| Driven cap, volume degree 14 to 16 | 0.0535% | 0.3152% | 1.0342% |
+
+The order comparison restricts the volume and sheet together. The degree comparison retains every sheet phase and all cap functions. All relative map changes use the finer solution as denominator and field-normal area weights. Among 27 solves the largest relative work error was \(1.26\times10^{-13}\) or less and the relative apex current mismatch stayed below \(7.5\times10^{-16}\). The magnetic stationarity residual in the three unrestricted degree-16 solves was below \(2.6\times10^{-11}\).
+
+For independent quadrature checks, reduce the 48-longitude system to degree 10 and order 8. Reassemble at the same angular resolution on two other grids and solve again. Changing 24 to 48 native longitudes at 42 rows and 48 line cells changed the closed map by 15.67%, 32.56% and 25.07%. This changes both the chart and the quadrature. At 48 longitudes increasing rows and cells together from 42 and 48 to 60 and 72 gave 1.38%, 4.44% and 7.07%. These controls do not check longitude convergence of the unrestricted degree-16 solution.
+
+### What the correction establishes
+
+For these smooth inputs the singular part is a discretization artefact. **The finite equatorial amplitude is unresolved.** The extrapolation test checks one discrete solution. For example, just increasing the polynomial space available to enforce chart parity from 32 to 40 latitude coefficients at fixed global coefficients changed the 60 s one-sided estimate from about 31 to 87 pA/m². Increasing the number of smooth compact even flux polynomials from five to eight in a separate control changed the 60 s closed map by 33%. Neither control supports a unique point value. The solver keeps the original chart degree and uses the simpler spline restriction.
+
+The remaining error extends beyond the innermost cells. Omitting the five central latitude rows still gives 18.8%, 33.9% and 36.5% changes under the volume degree 14 to 16 comparison. There is no basis here for a fixed equatorial mask or empirical damping. Use the driven cap for quantitative comparisons at the stated resolutions. Report absolute errors and separate degree, order and longitude checks with weak maps. A convincing pointwise result also needs independent field-line geometry derivatives. The next numerical test is higher magnetic degree with simultaneous longitude refinement and the same conservative bin fluxes. The existing MAGE archive supplies the background in this experiment and a separate broad exchange check below.
+
 ## Test using the Dong MAGE archive
 
 The native GAMERA face near 1.99 Earth radii is slightly aspherical. Contract the jump field with the actual surface normal, subtracting the decaying potential continuation of its normal component. With positive electric gradient coordinates in this diagnostic, outward normal \(n\), labels \(a=(L,\phi)\) and area per label pair \(A_s\), the power-conjugate current is
@@ -177,13 +228,13 @@ Run from the repository root with the PynaMIT dependencies and Kompe revision in
 export PYTHONPATH=src:../kompe/src:.:tests
 export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 python -m experiments.gap_native.axis_surface
-for case in full green core large longitude order orders summary geo sphere gradients full-summary
+for case in full green core large longitude order orders summary geo sphere gradients full-summary equator equator-coarse equator-fine equator-summary
 do
     python -m experiments.gap_native.igrf_sweep "$case"
 done
 python -m experiments.gap_native.mage_lateral_budget
 python -m experiments.gap_native.mage_validation
-python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_mage_validation.py
+python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_weak_fold.py tests/test_gap_weak_response.py tests/test_gap_mage_validation.py
 ~~~
 
 The scripts write to directories under output. The first archive command produces budget.npy and budget-inputs.npz for the second. The optional arguments surface_modes and trace_modes belong to experiments.gap_native.global_induction.assemble. The regular Simulation path is unchanged by this study.

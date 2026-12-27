@@ -310,3 +310,37 @@ def test_exact_interior_moment_of_moved_gradient():
     np.testing.assert_allclose(direct, moved, atol=2e-10, rtol=2e-12)
     with pytest.raises(ValueError, match="columns"):
         closed_trace_correction(model, E[:-1])
+
+
+def test_regular_stream_is_a_variational_restriction():
+    """Remove only the cubic cusp, retaining the odd part and work."""
+    from experiments.gap_native.weak_stream import stream_coordinates
+    from scipy.sparse import block_diag, eye, hstack
+
+    chart = background("dipole", 8)
+    full = assemble(chart, **SMALL, incoming=smooth_wave)
+    regular = assemble(chart, **SMALL, incoming=smooth_wave, regular_current=True)
+    spline = regular["space"]["sheet_spline"]
+    assert 0 not in spline.t
+    k = spline.insert_knot(0.0).c
+    np.testing.assert_array_equal(spline.insert_knot(0.0).t, full["space"]["sheet_spline"].t)
+    # The zonal gauge omits the first coefficient in both spaces.
+    U = block_diag([k[1:, 1:]] + [k] * (2 * SMALL["max_order"]), format="csr")
+    T = block_diag((eye(full["space"]["low"].shape[1]), U), format="csr")
+    np.testing.assert_allclose(T.T @ full["H"] @ T, regular["H"], rtol=1e-11, atol=1e-12)
+    np.testing.assert_allclose(U.T @ full["R"] @ U, regular["R"], atol=1e-12)
+    for old, new in zip(full["legs"], regular["legs"], strict=True):
+        for key in ("forward", "back"):
+            a = old[key] if key == "forward" else old[key].swapaxes(1, 2)
+            b = new[key] if key == "forward" else new[key].swapaxes(1, 2)
+            np.testing.assert_allclose(
+                a.reshape(-1, U.shape[0]) @ U, b.reshape(-1, U.shape[1]), atol=1e-12
+            )
+    R, E = stream_coordinates(spline, np.sqrt(1 - RI / RM), SMALL["max_order"])
+    assert E.shape[1] == 1 + 2 * SMALL["max_order"]
+    basis = hstack((R, E)).toarray()
+    assert np.linalg.matrix_rank(basis) == basis.shape[0] == basis.shape[1]
+    # y close to zero is on exactly one polynomial, with an unrestricted
+    # cubic odd term and no third derivative jump.
+    assert np.max(abs(spline(0, 3))) > 0
+    np.testing.assert_array_equal(spline(-1e-7, 3), spline(1e-7, 3))
