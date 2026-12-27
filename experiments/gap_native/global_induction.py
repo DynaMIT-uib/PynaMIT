@@ -686,6 +686,8 @@ def angular_system(model, s, return_time, *, columns=320):
 
 def angular_state(model, s, return_time, z):
     """Recover currents and voltages for a solved z=(ψ,χ)."""
+    if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
+        raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
     if np.shape(z) != (len(model["H"]),):
         raise ValueError("Supply the full magnetic and stream vector.")
     if "arc_top" in model["space"] and return_time is None:

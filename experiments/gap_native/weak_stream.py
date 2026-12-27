@@ -122,7 +122,15 @@ def stream_coordinates(spline, rim, order):
 
     t = spline.t
     n = len(t) - 4
-    if not (0 < rim < 1 and np.array_equal(t, -t[::-1]) and spline.k == 3 and n % 2):
+    if not isinstance(order, int) or order < 0:
+        raise ValueError("Supply a nonnegative integer azimuthal order.")
+    if not (
+        0 < rim < 1
+        and np.array_equal(t, -t[::-1])
+        and spline.k == 3
+        and np.count_nonzero(t == 0) == 1
+        and np.all(t[:4] == -1)
+    ):
         raise ValueError("Supply symmetric cubic knots, one equator knot and 0 < rim < 1.")
     edge = min(np.nextafter(1.0, 0.0), rim + 8 * np.finfo(float).eps)
     closed = np.flatnonzero((t[:-4] >= -edge) & (t[4:] <= edge))

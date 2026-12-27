@@ -180,6 +180,7 @@ def angular_trials(model, options, *, complete):
 def full_order(complete=True):
     """Use all orders through n=16 or the 24-longitude control."""
     from experiments.gap_native.angular_maps import map_values, probes
+    from experiments.gap_native.global_fields import RI
     from experiments.gap_native.global_induction import (
         angular_state,
         angular_system,
@@ -188,7 +189,8 @@ def full_order(complete=True):
         diagnose,
     )
     from experiments.gap_native.matched_study import delays, smooth_wave
-    from experiments.gap_native.surface_modes import current_trace
+    from experiments.gap_native.surface_modes import closed_trace_correction, current_trace
+    from experiments.gap_native.weak_stream import sheet_splines, stream_coordinates
     from experiments.gap_native.weak_study import closed_moments
 
     name, cols, order = ("sphere", 48, 16) if complete else ("geo", 24, 10)
@@ -214,6 +216,10 @@ def full_order(complete=True):
         incoming=smooth_wave,
     )
     delay = delays(model)
+    space = model["space"]
+    spline = sheet_splines(space, options["separatrix"], COARSE)
+    _, even = stream_coordinates(spline, np.sqrt(1 - RI / space["rm"]), order)
+    correction = closed_trace_correction(model, even)
     lat, lon = np.meshgrid(np.arange(-40, 41, 10), np.arange(0, 360, 15), indexing="ij")
     ground = SphericalGrid(theta=90.0 - lat.ravel(), phi=lon.ravel())
     for period in (60, 10, 5):
@@ -238,12 +244,15 @@ def full_order(complete=True):
             fac = map_values(model, state, s, longitude_bins=24)
             weak = closed_moments(model, state, s, v["sheet"])
             c = current_trace(model, state)
-            B = 1e9 * regular_field(model["space"]["trace_basis"], c, ground)
+            B = 1e9 * regular_field(space["trace_basis"], c, ground)
+            fixed = current_trace(model, state, correction=correction)
+            corrected_B = 1e9 * regular_field(space["trace_basis"], fixed, ground)
             np.savez_compressed(
                 folder / f"{name}-{case}-{cols}-16-{n}-{period}.npz",
                 **fac,
                 **{k: w[:, :: cols // 24] for k, w in weak.items()},
                 B=B,
+                corrected_B=corrected_B,
                 c=c,
                 z=z,
                 unknowns=trial.shape[1],
@@ -257,24 +266,89 @@ def full_order(complete=True):
             del currents, apex, terminal
 
 
+def gradient_check(chart, space, spline, order, chi, *, rows, cells):
+    """Test the gradient of the compact even stream inside the plasma.
+
+    Reassign the even part f of χ to ψ and add the current generating
+    its gradient to the two legs. Test the field obtained from the
+    sheet jump against an independent chain rule in (log L, φ).
+    The kinetic energy is unchanged because the increment is constant
+    along each leg. The interior trace χ + ψ_I is unchanged as well.
+    """
+    from scipy.sparse import hstack
+    from scipy.sparse.linalg import spsolve
+
+    from experiments.gap_native.global_fields import RI, geometry
+    from experiments.gap_native.weak_stream import shapes, sheet_stream, stream_coordinates
+
+    rim = np.sqrt(1 - RI / space["rm"])
+    R, E = stream_coordinates(spline, rim, order)
+    coordinates = spsolve(hstack((R, E), format="csc"), chi)
+    moved = E @ coordinates[R.shape[1] :]
+    defect = norm = 0.0
+    currents = []
+    for side in (1, -1):
+        leg = geometry(
+            chart,
+            space["rm"],
+            rows,
+            cells,
+            False,
+            side,
+            arc_top=space["arc_top"],
+            magnetic_labels=True,
+        )
+        jump = sheet_stream(chart, leg, spline, order) @ moved
+        current = np.linalg.solve(leg["sheet"]["jump"], jump[..., None])[..., 0]
+        currents.append(current)
+        # y² = 1 - RI/L at the foot. Use this same y throughout the leg.
+        y = side * np.sqrt(1 - RI / leg["apex"])
+        phi = np.radians(leg["label_phi"])
+        _, dy, dp = (shapes(spline, y, phi, order) @ moved).T
+        df = np.stack((dy * (1 - y**2) / (2 * y), dp), axis=1)
+        gradient = (leg["dual"][..., :2] @ df[:, None, :, None])[..., 0]
+        field = (leg["H"] @ current[:, None, :, None])[..., 0]
+        weight = (leg["weight"][:, None] * leg["area"] * leg["length"])[..., None]
+        defect += np.sum(weight * abs(field - gradient) ** 2)
+        norm += np.sum(weight * abs(gradient) ** 2)
+    mismatch = np.linalg.norm(currents[0] + currents[1])
+    scale = np.linalg.norm(currents[0])
+    return np.sqrt(defect / norm) if norm else 0.0, mismatch / scale if scale else 0.0
+
+
+def verify_gradients():
+    """Verify the transfer on the three full IGRF solutions."""
+    from experiments.gap_native.continuity_return import RM, SEP
+    from experiments.gap_native.matched_study import TOP
+    from experiments.gap_native.weak_stream import sheet_splines
+
+    chart = match_fold(background("igrf", 48))
+    space = dict(rm=RM, arc_top=TOP)
+    spline = sheet_splines(space, SEP, COARSE)
+    width = (2 * 16 + 1) * len(spline.c) - 1
+    for period in (60, 10, 5):
+        with np.load(ROOT / "igrf-angular" / f"sphere-full-48-16-16-{period}.npz") as solution:
+            chi = solution["z"][-width:]
+        print(period, *gradient_check(chart, space, spline, 16, chi, rows=42, cells=48))
+
+
 def full_summary():
     """Compare physical observables on the same 37 by 24 cells."""
     folder = ROOT / "igrf-angular"
     for name, cols, top in (("sphere", 48, 16), ("geo", 24, 10)):
 
         def read(prefix):
+            fields = ["fac", "area", "weak", "K", "B", "rim", "work", "unknowns"]
+            if "-full-" in prefix:
+                fields.append("corrected_B")
             values = []
             for period in (60, 10, 5):
                 with np.load(folder / f"{prefix}-{period}.npz") as result:
-                    values.append(
-                        {
-                            k: result[k]
-                            for k in ("fac", "area", "weak", "K", "B", "rim", "work", "unknowns")
-                        }
-                    )
+                    values.append({k: result[k] for k in fields})
             return {k: np.stack([d[k] for d in values]) for k in values[0]}
 
         b = read(f"{name}-full-{cols}-16-{top}")
+        print("Relative RMS % for closed FAC, driven FAC, raw B, weak moments")
         for path in sorted(folder.glob(f"{name}-*-{cols}-16-*-60.npz")):
             prefix = path.stem.removesuffix("-60")
             a = read(prefix)
@@ -287,6 +361,14 @@ def full_summary():
                 "pA/m²",
                 np.round(d["closed"]["absolute"] * 1000, 4),
             )
+
+            if "corrected_B" in a:
+                x = a["corrected_B"].reshape(3, -1)
+                y = b["corrected_B"].reshape(3, -1)
+                print(
+                    "    corrected B %",
+                    np.round(100 * np.linalg.norm(x - y, axis=1) / np.linalg.norm(y, axis=1), 5),
+                )
 
 
 def summary():
@@ -350,11 +432,14 @@ if __name__ == "__main__":
             "sphere",
             "geo",
             "full-summary",
+            "gradients",
         ],
     )
     case = parser.parse_args().case
     if case in ("sphere", "geo"):
         full_order(complete=case == "sphere")
+    elif case == "gradients":
+        verify_gradients()
     elif case == "full-summary":
         full_summary()
     elif case == "orders":

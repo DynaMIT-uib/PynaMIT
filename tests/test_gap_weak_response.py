@@ -262,3 +262,51 @@ def test_green_columns_reproduce_independent_assembly():
     for x, y in zip(state["current"], direct["current"], strict=True):
         np.testing.assert_allclose(x, y, rtol=2e-8, atol=2e-6)
     assert diagnose(full, state, S)["error"] < 1e-10
+
+
+def test_closed_gradient_in_igrf():
+    """Carry an even stream through the volume on the curved rays."""
+    from experiments.gap_native.igrf_sweep import gradient_check
+    from experiments.gap_native.weak_fold import match_fold
+    from experiments.gap_native.weak_stream import stream_coordinates
+
+    chart = match_fold(background("igrf", 12))
+    space = dict(rm=RM, arc_top=TOP)
+    spline = sheet_splines(space, SEP, SMALL["sheet_panels"])
+    order = 3
+    chi = np.random.default_rng(194).normal(size=(2 * order + 1) * len(spline.c) - 1)
+    defect, jump = gradient_check(chart, space, spline, order, chi, rows=20, cells=16)
+    assert defect < 1e-12 and jump < 1e-12
+    with pytest.raises(ValueError, match="order"):
+        stream_coordinates(spline, 0.8, -1)
+    with pytest.raises(ValueError, match="symmetric"):
+        stream_coordinates(spline.insert_knot(0, 2), 0.8, 2)
+
+
+def test_exact_interior_moment_of_moved_gradient():
+    """Shifting a compact gradient cannot change the ground field."""
+    from experiments.gap_native.surface_modes import closed_trace_correction, current_trace
+    from experiments.gap_native.weak_stream import stream_coordinates
+
+    options = dict(SMALL, trace_modes=(8, 4), sample_apex=np.array([1.2 * RI, 1.5 * RI]))
+    model = assemble(background("dipole", 12), **options, incoming=smooth_wave)
+    solution = solve(model, S, return_time=delays(model))
+    spline = sheet_splines(model["space"], SEP, SMALL["sheet_panels"])
+    _, E = stream_coordinates(spline, np.sqrt(1 - RI / RM), SMALL["max_order"])
+    correction = closed_trace_correction(model, E)
+    # Apply the exact change to the two sources for the reciprocal
+    # diagnostic only. Neither state is re-solved.
+    stream = E @ (np.arange(1, 1 + E.shape[1]) * (123.0 + 250j))
+    shifted = dict(z=solution["z"].copy(), current=[x.copy() for x in solution["current"]])
+    shifted["z"][-len(stream) :] -= stream
+    for leg, x in zip(model["legs"][:2], shifted["current"][:2], strict=True):
+        f = leg["foot"]
+        K = f["stream"] @ stream
+        x[:, :2] += np.linalg.solve(f["jump"], K[..., None])[..., 0]
+    raw = current_trace(model, solution) - current_trace(model, shifted)
+    assert np.linalg.norm(raw) > 1e-4
+    direct = current_trace(model, solution, correction=correction)
+    moved = current_trace(model, shifted, correction=correction)
+    np.testing.assert_allclose(direct, moved, atol=2e-10, rtol=2e-12)
+    with pytest.raises(ValueError, match="columns"):
+        closed_trace_correction(model, E[:-1])

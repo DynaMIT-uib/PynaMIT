@@ -127,7 +127,44 @@ def line_moments(leg, mean, basis):
     return moments
 
 
-def current_trace(model, solution):
+def closed_trace_correction(model, even):
+    """Enforce the exact reciprocal moment of closed gradients.
+
+    A compact even stream E v and its constant ray current J v
+    produce identical interior fields. Their two quadratures differ.
+    Replace the latter moment by the former on this subspace only.
+    Use the through-current inductance to project the apex currents
+    onto J. The resulting map is real and frequency independent.
+    """
+    space = model["space"]
+    n = np.asarray(space["trace_basis"].n)
+    k = len(model["f"])
+    if even.shape[0] != k:
+        raise ValueError("Supply even columns of the assembled stream.")
+    # U tests the sheet against the regular vacuum harmonics.
+    # V tests the corresponding volume gradient against their
+    # decaying continuation above the sheet.
+    U = (space["trace_projection"] @ even) * ((n + 1) / (2 * n + 1))[:, None]
+    V = np.zeros_like(U)
+    gram = np.zeros((even.shape[1], even.shape[1]))
+    lifts = []
+    for leg in model["legs"][:2]:
+        take = leg["w"] > 0
+        foot = leg["foot"]
+        K = (foot["stream"][take].reshape(-1, k) @ even).reshape(take.sum(), 2, -1)
+        J = np.linalg.solve(foot["jump"][take], K)
+        weighted = leg["w"][take, None, None] * leg["L"][take, :2, :2]
+        lift = (weighted @ J).reshape(2 * take.sum(), -1).T
+        trial = J.reshape(2 * take.sum(), -1)
+        gram += lift @ trial
+        V += leg["moments"][:, :2].reshape(len(trial), len(n)).T @ trial
+        lifts.append(lift)
+    scale = np.sqrt(gram.diagonal())
+    dual = np.linalg.solve(gram / np.outer(scale, scale), (U - V).T / scale[:, None])
+    return [(dual / scale[:, None]).T @ lift for lift in lifts]
+
+
+def current_trace(model, solution, *, correction=None):
     """Recover regular magnetic potential coefficients at RI (A)."""
     space = model["space"]
     if "trace_basis" not in space:
@@ -137,6 +174,11 @@ def current_trace(model, solution):
     value = (n + 1) / (2 * n + 1) * (space["trace_projection"] @ chi)
     for leg, x in zip(model["legs"], solution["current"], strict=True):
         value += np.einsum("rik,ri->k", leg["moments"], x[leg["w"] > 0])
+    if correction is not None:
+        for leg, x, delta in zip(
+            model["legs"][:2], solution["current"][:2], correction, strict=True
+        ):
+            value += delta @ x[leg["w"] > 0, :2].ravel()
     return value
 
 
