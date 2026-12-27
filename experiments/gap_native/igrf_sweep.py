@@ -134,6 +134,161 @@ def order_sweep():
                 )
 
 
+def projected_solution(matrix, rhs, trial):
+    """Use the same projection on the trial and test functions."""
+    form = trial.T @ (matrix @ trial)
+    scale = np.sqrt(abs(form.diagonal()))
+    x = np.linalg.solve(form / np.outer(scale, scale), (trial.T @ rhs) / scale)
+    return trial @ (x / scale)
+
+
+def angular_trials(model, options, *, complete):
+    """Compare nested angular spaces and the even stream control."""
+    from scipy.sparse import block_diag, eye, hstack
+
+    from experiments.gap_native.global_fields import RI
+    from experiments.gap_native.surface_modes import radial_columns
+    from experiments.gap_native.weak_stream import sheet_splines, stream_coordinates
+
+    space = model["space"]
+    spline = sheet_splines(space, options["separatrix"], options["sheet_panels"])
+    rim = np.sqrt(1 - RI / space["rm"])
+    phase = np.tile(np.asarray(space["basis"].m), space["radial"] + 1)
+    m = space["low"].shape[1]
+    magnetic = eye(m, format="csr")
+    sheet = eye(len(model["f"]), format="csr")
+    orders = (16, 14, 12, 10, 8, 6, 5) if complete else range(10, 4, -1)
+    for order in orders:
+        keep = np.ones(m, dtype=bool)
+        keep[: len(phase)] = phase <= order
+        low = magnetic[:, keep]
+        R, E = stream_coordinates(spline, rim, order)
+        stream = sheet[:, : R.shape[0]]
+        yield "full", order, block_diag((low, stream), format="csr")
+        if not complete or order in (16, 10, 6):
+            yield "drop", order, block_diag((low, stream @ R), format="csr")
+        if complete and order == 16:
+            yield "transfer0", order, block_diag((low, hstack((R, E))), format="csr")
+    if complete:
+        # Keep all sheet orders fixed for these two volume controls.
+        for core, count in ((14, 0), (12, 0), (8, 0), (8, 3), (12, 3), (8, 1)):
+            volume = radial_columns(space, core, count)
+            name = f"green{count}" if count else "shell0"
+            yield name, core, block_diag((volume, sheet), format="csr")
+
+
+def full_order(complete=True):
+    """Use all orders through n=16 or the 24-longitude control."""
+    from experiments.gap_native.angular_maps import map_values, probes
+    from experiments.gap_native.global_induction import (
+        angular_state,
+        angular_system,
+        assemble,
+        condense,
+        diagnose,
+    )
+    from experiments.gap_native.matched_study import delays, smooth_wave
+    from experiments.gap_native.surface_modes import current_trace
+    from experiments.gap_native.weak_study import closed_moments
+
+    name, cols, order = ("sphere", 48, 16) if complete else ("geo", 24, 10)
+    folder = ROOT / "igrf-angular"
+    folder.mkdir(parents=True, exist_ok=True)
+    options = dict(
+        grid_options("cap6"),
+        sheet_panels=COARSE,
+        degree=16,
+        max_order=order,
+        rows=42,
+        radial=6,
+        vacuum_degree=48,
+        fast_modes=(7, 4),
+        trace_modes=(8, 8),
+    )
+    model = assemble(
+        match_fold(background("igrf", cols)),
+        **options,
+        speed=0,
+        snapshot=tie_snapshot(),
+        sample_apex=probes(),
+        incoming=smooth_wave,
+    )
+    delay = delays(model)
+    lat, lon = np.meshgrid(np.arange(-40, 41, 10), np.arange(0, 360, 15), indexing="ij")
+    ground = SphericalGrid(theta=90.0 - lat.ravel(), phi=lon.ravel())
+    for period in (60, 10, 5):
+        s = (1 + 2j * np.pi) / period
+        if complete:
+            A, h = angular_system(model, s, delay)
+        else:
+            A, h, currents, apex, terminal = condense(model, s, return_time=delay)
+        for case, n, trial in angular_trials(model, options, complete=complete):
+            z = projected_solution(A, h, trial)
+            if complete:
+                state = angular_state(model, s, delay, z)
+            else:
+                y = np.r_[-z, 1.0]
+                state = dict(
+                    z=z,
+                    current=[x @ y for x in currents],
+                    apex=apex @ y,
+                    return_voltage=[v @ y for v in terminal],
+                )
+            v = diagnose(model, state, s)
+            fac = map_values(model, state, s, longitude_bins=24)
+            weak = closed_moments(model, state, s, v["sheet"])
+            c = current_trace(model, state)
+            B = 1e9 * regular_field(model["space"]["trace_basis"], c, ground)
+            np.savez_compressed(
+                folder / f"{name}-{case}-{cols}-16-{n}-{period}.npz",
+                **fac,
+                **{k: w[:, :: cols // 24] for k, w in weak.items()},
+                B=B,
+                c=c,
+                z=z,
+                unknowns=trial.shape[1],
+                work=v["error"],
+                joule=v["joule"],
+                magnetic=v["magnetic"],
+                kinetic=v["kinetic"],
+            )
+            print(period, case, n, trial.shape[1], v["error"], flush=True)
+        if not complete:
+            del currents, apex, terminal
+
+
+def full_summary():
+    """Compare physical observables on the same 37 by 24 cells."""
+    folder = ROOT / "igrf-angular"
+    for name, cols, top in (("sphere", 48, 16), ("geo", 24, 10)):
+
+        def read(prefix):
+            values = []
+            for period in (60, 10, 5):
+                with np.load(folder / f"{prefix}-{period}.npz") as result:
+                    values.append(
+                        {
+                            k: result[k]
+                            for k in ("fac", "area", "weak", "K", "B", "rim", "work", "unknowns")
+                        }
+                    )
+            return {k: np.stack([d[k] for d in values]) for k in values[0]}
+
+        b = read(f"{name}-full-{cols}-16-{top}")
+        for path in sorted(folder.glob(f"{name}-*-{cols}-16-*-60.npz")):
+            prefix = path.stem.removesuffix("-60")
+            a = read(prefix)
+            d = compare(a, b)
+            print(
+                prefix,
+                a["unknowns"][0],
+                a["work"].max(),
+                *[np.round(d[key]["relative"] * 100, 4) for key in ("closed", "cap", "B", "weak")],
+                "pA/m²",
+                np.round(d["closed"]["absolute"] * 1000, 4),
+            )
+
+
 def summary():
     """Separate solve, station and broad current errors."""
     basis = SHBasis(48, 8)
@@ -183,10 +338,26 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "case",
-        choices=["green", "full", "core", "large", "longitude", "order", "orders", "summary"],
+        choices=[
+            "green",
+            "full",
+            "core",
+            "large",
+            "longitude",
+            "order",
+            "orders",
+            "summary",
+            "sphere",
+            "geo",
+            "full-summary",
+        ],
     )
     case = parser.parse_args().case
-    if case == "orders":
+    if case in ("sphere", "geo"):
+        full_order(complete=case == "sphere")
+    elif case == "full-summary":
+        full_summary()
+    elif case == "orders":
         order_sweep()
     elif case == "summary":
         summary()

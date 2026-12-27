@@ -108,3 +108,41 @@ def sheet_projection(chart, space, spline, order):
         )[:, 0]
         Q += Y.T @ ((weight * area).reshape(-1, 1) * values)
     return Q * ((2 * n + 1) / (4 * np.pi))[:, None]
+
+
+def stream_coordinates(spline, rim, order):
+    """Split the cubic stream into retained and compact even columns.
+
+    Even functions supported on closed rays are constant on each
+    conjugate pair. Continue the mean of the first exterior coefficients
+    through this band and retain every odd difference. The omitted even
+    complement must also be tested to preserve the magnetic work.
+    """
+    from scipy.sparse import block_diag
+
+    t = spline.t
+    n = len(t) - 4
+    if not (0 < rim < 1 and np.array_equal(t, -t[::-1]) and spline.k == 3 and n % 2):
+        raise ValueError("Supply symmetric cubic knots, one equator knot and 0 < rim < 1.")
+    edge = min(np.nextafter(1.0, 0.0), rim + 8 * np.finfo(float).eps)
+    closed = np.flatnonzero((t[:-4] >= -edge) & (t[4:] <= edge))
+    middle = n // 2
+    left = closed[closed <= middle]
+    retained = np.eye(n)
+    even = np.zeros((n, len(left)))
+    if len(left):
+        i, j = closed[0], closed[-1]
+        retained[closed] = 0
+        retained[i : j + 1, [i - 1, j + 1]] = 0.5
+        odd = left[:-1]
+        retained[odd, odd] = 1
+        retained[n - 1 - odd, odd] = -1
+        retained = np.delete(retained, np.s_[middle : j + 1], axis=1)
+        even[left, np.arange(len(left))] = 1
+        even[n - 1 - left, np.arange(len(left))] = 1
+    # The first zonal spline is absent in weak_stream.shapes.
+    R = block_diag([retained[1:, 1:]] + [retained] * (2 * order), format="csr")
+    E = block_diag([even[1:]] + [even] * (2 * order), format="csr")
+    R.eliminate_zeros()
+    E.eliminate_zeros()
+    return R, E

@@ -228,22 +228,30 @@ def geometry(
         from experiments.gap_native.angular_basis import label_gradients
 
         leg["sigma"] = side * np.sin(angle[:, ix])
-        leg["dual"] = label_gradients(e, er, ea, ep, axes, r, angle, side)[:, ix]
+        dual = label_gradients(e, er, ea, ep, axes, r, angle, side)
+        leg["dual"] = dual[:, ix]
     if magnetic_labels:
         leg["label_phi"] = np.tile(chart["phi"], len(q) // cols)
+        leg["sheet"].update(
+            sigma=side * np.sin(start), label_phi=leg["label_phi"], dual=dual[:, 0, 1:]
+        )
     return leg
+
+
+def label_pullback(r, sigma, dual):
+    """Convert apex angular gradients to physical components."""
+    cos = np.sqrt(1 - sigma**2)
+    return np.stack(
+        (-r[..., None] / cos[..., None] * dual[..., 2], (r * cos)[..., None] * dual[..., 1]),
+        axis=-1,
+    )
 
 
 def label_harmonics(space, r, sigma, phi, dual):
     """Evaluate gradients in the signed apex-angle chart."""
     theta = np.degrees(np.arccos(sigma))
     g = gradients(space, r, theta, np.broadcast_to(phi[:, None], r.shape))
-    cos = np.sqrt(1 - sigma**2)
-    J = np.stack(
-        (-r[..., None] / cos[..., None] * dual[..., 2], (r * cos)[..., None] * dual[..., 1]),
-        axis=-1,
-    )
-    result = J @ g[..., 1:, :]
+    result = label_pullback(r, sigma, dual) @ g[..., 1:, :]
     result[..., 0, :] += g[..., 0, :]
     return result
 
@@ -313,13 +321,23 @@ def medium(
     )
 
 
-def sheet(basis, foot, *, pedersen=5.0, hall=8.0, speed=100.0, wind_order=1):
+def sheet(basis, foot, *, pedersen=5.0, hall=8.0, speed=100.0, wind_order=1, stream=None):
     """R_I K, Ohm tensor and R_I u x B in south and east components."""
     if not (np.isfinite([pedersen, hall, speed]).all() and pedersen > 0):
         raise ValueError("Supply positive Pedersen and finite Hall conductances and wind.")
-    grid = SphericalGrid(theta=foot["theta"], phi=foot["phi"])
-    _, grad = _basis_values(basis, grid)
-    stream = np.stack((-grad[1], grad[0]), axis=1)
+    if stream is None:
+        if "sigma" in foot:
+            # The sheet jump must use the same scalar as its vacuum
+            # continuation. Pull the gradient back before rotating it.
+            y = foot["sigma"]
+            grid = SphericalGrid(theta=np.degrees(np.arccos(y)), phi=foot["label_phi"])
+            _, grad = _basis_values(basis, grid)
+            J = label_pullback(np.ones_like(y), y, foot["dual"])
+            grad = (J @ grad.swapaxes(0, 1)).swapaxes(0, 1)
+        else:
+            grid = SphericalGrid(theta=foot["theta"], phi=foot["phi"])
+            _, grad = _basis_values(basis, grid)
+        stream = np.stack((-grad[1], grad[0]), axis=1)
     eta = np.ones(len(foot["field"])) / (pedersen**2 + hall**2)
     resistance, _ = gap_sheet_tensors(foot["field"].T, eta * pedersen, eta * hall)
     east = (

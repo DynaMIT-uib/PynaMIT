@@ -56,10 +56,16 @@ def footprint_grid(model, latitude_bins=37, longitude_bins=24):
     rim = np.arccos(np.sqrt(RI / model["space"]["rm"]))
     if np.min(abs(abs(latitude) - rim)) < 1.0e-12:
         raise ValueError("Choose latitude bins with no edge on the cap rim.")
-    phi = np.linspace(0, 2 * np.pi, cols + 1)
-    periodic = CubicSpline(phi, np.eye(cols)[np.arange(cols + 1) % cols], bc_type="periodic")
-    H = np.diff(periodic.antiderivative()(longitude), axis=0)
-    P = -np.diff(periodic(longitude), axis=0)
+    # Integrate and difference the same periodic modes on both pairs
+    # of edges. A resolved Fourier stream must give zero net flux.
+    # The real part selects the cosine at an even grid's Nyquist.
+    m = np.fft.fftfreq(cols, 1 / cols)
+    jump = np.diff(np.exp(1j * np.outer(longitude, m)), axis=0)
+    P = -np.fft.fft(jump, axis=1).real / cols
+    integral = np.empty_like(jump)
+    integral[:, 0] = np.diff(longitude)
+    integral[:, 1:] = jump[:, 1:] / (1j * m[1:])
+    H = np.fft.fft(integral, axis=1).real / cols
     surface = 0.0
     normal = 0.0
     rules = []

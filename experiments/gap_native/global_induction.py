@@ -399,11 +399,12 @@ def assemble(
                 hall=hall,
                 speed=speed,
                 wind_order=wind_order,
+                stream=sheet_stream(chart, leg, spline, max_order)
+                if sheet_panels is not None
+                else None,
             )
             foot["polar"] = line["polar"]
-            if sheet_panels is not None:
-                foot["stream"] = sheet_stream(chart, leg, spline, max_order)
-            elif cap_modes or flux_modes is not None:
+            if sheet_panels is None and (cap_modes or flux_modes is not None):
                 foot["stream"] = np.concatenate((foot["stream"], extra), axis=-1)
             S = foot["stream"]
             end = mean[:, 0] + 0.5 * slope[:, 0]
@@ -585,21 +586,8 @@ def _paired_terminals(legs, s, return_time, *, fast=None):
     return currents, voltages
 
 
-def condense(model, s, *, return_time=None):
-    """Eliminate local currents, retaining the maps back to the rays.
-
-    Optional return_time gives one-way seconds between paired caps,
-    in the order of the northern cap rays. It only adds propagation
-    beyond the retained legs. Without a matched arc, the default
-    has both caps radiate independently.
-    """
-    if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
-        raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
-    if "arc_top" in model["space"] and return_time is None:
-        raise ValueError("Supply the residual travel time beyond the matched legs.")
-    s = complex(s)
-    legs = model["legs"]
-    k, m = len(model["f"]), model["space"]["low"].shape[1]
+def _ray_responses(model, legs, s, return_time):
+    """Solve apex and exterior junctions for the load columns."""
     Y = 0
     if model["sound"] is not None:
         from experiments.gap_native.global_sound import apex_admittance
@@ -617,6 +605,25 @@ def condense(model, s, *, return_time=None):
     else:
         paired, voltage = _paired_terminals(legs[2:], s, return_time, fast=model.get("fast"))
         responses.extend(paired)
+    return responses, V, voltage if return_time is not None else None
+
+
+def condense(model, s, *, return_time=None):
+    """Eliminate local currents, retaining the maps back to the rays.
+
+    Optional return_time gives one-way seconds between paired caps,
+    in the order of the northern cap rays. It only adds propagation
+    beyond the retained legs. Without a matched arc, the default
+    has both caps radiate independently.
+    """
+    if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
+        raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
+    if "arc_top" in model["space"] and return_time is None:
+        raise ValueError("Supply the residual travel time beyond the matched legs.")
+    s = complex(s)
+    legs = model["legs"]
+    k, m = len(model["f"]), model["space"]["low"].shape[1]
+    responses, V, voltage = _ray_responses(model, legs, s, return_time)
     global_form = s * model["H"]
     global_form[m:, m:] += model["R"]
     rhs = np.r_[np.zeros(m), model["f"]].astype(complex)
@@ -630,7 +637,70 @@ def condense(model, s, *, return_time=None):
         work[:m] *= s
         global_form -= work[:, :-1]
         rhs -= work[:, -1]
-    return global_form, rhs, responses, V, voltage if return_time is not None else None
+    return global_form, rhs, responses, V, voltage
+
+
+def angular_system(model, s, return_time, *, columns=320):
+    """Assemble global work and forcing without saving ray maps.
+
+    The two real load blocks act on magnetic coefficients ψ and sheet
+    coefficients χ. Each batch also solves for the source column. All
+    rays remain coupled through the fast and shear return at each solve.
+    """
+    if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
+        raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
+    if not isinstance(columns, int) or columns < 1:
+        raise ValueError("Use a positive number of columns.")
+    if "arc_top" in model["space"] and return_time is None:
+        raise ValueError("Supply the residual travel time beyond the matched legs.")
+    s = complex(s)
+    m = model["space"]["low"].shape[1]
+    matrix = s * model["H"]
+    matrix[m:, m:] += model["R"]
+    rhs = np.r_[np.zeros(m), model["f"]].astype(complex)
+    for i in range(0, len(rhs), columns):
+        j = min(i + columns, len(rhs))
+        batch = slice(i, j)
+        stream = slice(max(0, i - m), max(0, j - m))
+        legs = [
+            dict(leg, B=leg["B"][:, :, batch], forward=leg["forward"][:, :, stream])
+            for leg in model["legs"]
+        ]
+        response, _, _ = _ray_responses(model, legs, s, return_time)
+        for leg, x in zip(model["legs"], response, strict=True):
+            # Both test matrices are real. Apply them to real and
+            # imaginary parts together without copying all the tests.
+            y = x * leg["w"][:, None, None]
+            y = y.reshape(-1, j - i + 1).view(float)
+            for rows, test, factor in (
+                (slice(0, m), leg["B"], s),
+                (slice(m, None), leg["back"].swapaxes(-1, -2), 1.0),
+            ):
+                work = (test.reshape(len(y), -1).T @ y).view(complex)
+                matrix[rows, batch] -= factor * work[:, :-1]
+                if i == 0:
+                    rhs[rows] -= factor * work[:, -1]
+        del response
+    return matrix, rhs
+
+
+def angular_state(model, s, return_time, z):
+    """Recover currents and voltages for a solved z=(ψ,χ)."""
+    if np.shape(z) != (len(model["H"]),):
+        raise ValueError("Supply the full magnetic and stream vector.")
+    if "arc_top" in model["space"] and return_time is None:
+        raise ValueError("Supply the residual travel time beyond the matched legs.")
+    m = model["space"]["low"].shape[1]
+    legs = []
+    for leg in model["legs"]:
+        # Reapply only the solved linear combination of the loads.
+        f = leg["f"] - s * (leg["B"] @ z[:m]) - leg["forward"] @ z[m:]
+        legs.append(dict(leg, f=f, B=leg["B"][:, :, :0], forward=leg["forward"][:, :, :0]))
+    response, apex, voltage = _ray_responses(model, legs, s, return_time)
+    state = dict(z=z, current=[x[..., 0] for x in response], apex=apex[..., 0])
+    if voltage is not None:
+        state["return_voltage"] = [v[..., 0] for v in voltage]
+    return state
 
 
 def recover(global_form, rhs, responses, V, voltage, *, keep=None):

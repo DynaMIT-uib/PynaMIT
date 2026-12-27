@@ -138,3 +138,31 @@ def current_trace(model, solution):
     for leg, x in zip(model["legs"], solution["current"], strict=True):
         value += np.einsum("rik,ri->k", leg["moments"], x[leg["w"] > 0])
     return value
+
+
+def radial_columns(space, core, count):
+    """Use fewer radial functions above the core degree.
+
+    Use count=0 to omit the higher degrees. The full Legendre series
+    is stored by radial index first. Keep the monopoles and cap tests.
+    """
+    from scipy.sparse import coo_matrix, eye, hstack
+
+    n = np.asarray(space["basis"].n)
+    r = space["radial"]
+    width = space["low"].shape[1]
+    if "surface_count" in space or not 0 <= count <= r + 1 or not 1 <= core <= n.max():
+        raise ValueError("Start with a full radial basis and select its core and radial count.")
+    ix = np.flatnonzero(n > core)
+    rows = ix[:, None] + np.arange(r + 1) * len(n)
+    keep = np.ones(width, bool)
+    keep[rows] = False
+    low = eye(width, format="csr")[:, keep]
+    if count == 0 or not len(ix):
+        return low
+    top = space.get("arc_top", space["rm"]) / RI
+    columns = radial_green(n[ix], top, r, count)
+    col = np.arange(count * len(ix)).reshape(len(ix), 1, count)
+    i, j = np.broadcast_arrays(rows[:, :, None], col)
+    high = coo_matrix((columns.ravel(), (i.ravel(), j.ravel())), shape=(width, col.size))
+    return hstack([low, high], format="csr")

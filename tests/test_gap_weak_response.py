@@ -149,3 +149,116 @@ def test_independent_stream_vacuum():
     target = np.zeros_like(trace)
     target[space["interior_basis"].cosine_index_pairs.index((1, 0))] = 1.0
     np.testing.assert_allclose(trace, target, atol=1e-9)
+
+
+def test_igrf_stream_uses_the_projected_coordinates():
+    """A degree-one magnetic stream has a known edge flux on RI.
+
+    With y = sin(label latitude), the zonal harmonic is exactly y.
+    Check the jump in the physical south and east frame on both
+    patches without using the volume gradient pullback as reference.
+    """
+    from experiments.gap_native.weak_fold import match_fold
+
+    chart = match_fold(background("igrf", 12))
+    options = dict(SMALL, sheet_panels=None, magnetic_labels=True)
+    model = assemble(chart, **options)
+    basis = model["space"]["basis"]
+    i = basis.cosine_index_pairs.index((1, 0))
+    for leg in model["legs"]:
+        foot = leg["foot"]
+        q = leg["q"]
+        side = leg["side"]
+        if leg["terminal"] is None:
+            dy = side * np.sqrt(1 - RI / RM)
+        else:
+            y = side * np.sqrt(1 - RI / leg["apex"])
+            dy = np.pi * np.sin(np.pi * q) * RI / (4 * y * RM)
+        expected = -side * foot["jump"][:, :, 1] * np.asarray(dy).reshape(-1, 1)
+        np.testing.assert_allclose(foot["stream"][:, :, i], expected, atol=1e-10)
+
+
+def test_batched_global_induction():
+    """Split a batch across ψ and χ and recover both caps."""
+    from experiments.gap_native.global_induction import angular_state, angular_system
+
+    model = assemble(background("dipole", 8), **SMALL, incoming=smooth_wave, fast_modes=(3, 1))
+    delay = delays(model)
+    system = condense(model, S, return_time=delay)
+    direct = recover(*system)
+    A, b = angular_system(model, S, delay, columns=31)
+    np.testing.assert_allclose(A, system[0], atol=1e-12, rtol=1e-11)
+    np.testing.assert_allclose(b, system[1], atol=1e-10, rtol=1e-11)
+    state = angular_state(model, S, delay, direct["z"])
+    for key in ("current", "return_voltage", "apex"):
+        for x, y in zip(state[key], direct[key], strict=True):
+            np.testing.assert_allclose(x, y, atol=2e-9, rtol=1e-10)
+    assert diagnose(model, state, S)["error"] < 1e-11
+    with pytest.raises(ValueError, match="positive"):
+        angular_system(model, S, delay, columns=0)
+    with pytest.raises(ValueError, match="travel time"):
+        angular_system(model, S, None)
+    with pytest.raises(ValueError, match="full magnetic"):
+        angular_state(model, S, delay, direct["z"][:-1])
+
+
+def test_completed_closed_stream():
+    """Check compact gradients, apex balance and work."""
+    from experiments.gap_native.global_induction import angular_state
+    from experiments.gap_native.igrf_sweep import projected_solution
+    from experiments.gap_native.weak_stream import stream_coordinates
+    from scipy.sparse import block_diag, eye, hstack
+
+    model = assemble(background("dipole", 8), **SMALL, incoming=smooth_wave)
+    space = model["space"]
+    spline = sheet_splines(space, SEP, SMALL["sheet_panels"])
+    R, E = stream_coordinates(spline, np.sqrt(1 - RI / RM), SMALL["max_order"])
+    assert E.shape[1] == 6
+    T = block_diag((eye(space["low"].shape[1]), hstack((R, E))), format="csr")
+    assert T.shape == model["H"].shape
+    coeff = E @ np.arange(1.0, 1 + E.shape[1])
+    moves = []
+    for leg in model["legs"]:
+        foot = leg["foot"]
+        K = foot["stream"] @ coeff
+        if leg["terminal"] is None:
+            moves.append(np.linalg.solve(foot["jump"], K[..., None])[..., 0])
+        else:
+            np.testing.assert_allclose(K, 0, atol=1e-12)
+    np.testing.assert_allclose(moves[0], -moves[1], atol=1e-12)
+    assert np.linalg.norm(moves[0]) > 1
+    delay = delays(model)
+    system = condense(model, S, return_time=delay)
+    direct = recover(*system)
+    z = projected_solution(system[0], system[1], T)
+    state = angular_state(model, S, delay, z)
+    check = diagnose(model, state, S)
+    expected = diagnose(model, direct, S)
+    for key in ("magnetic", "kinetic", "joule"):
+        np.testing.assert_allclose(check[key], expected[key], rtol=1e-10)
+    for x, y in zip(check["sheet"], expected["sheet"], strict=True):
+        np.testing.assert_allclose(x, y, atol=1e-12, rtol=1e-9)
+
+
+def test_green_columns_reproduce_independent_assembly():
+    """Check volume, trace and mutual work after reduction."""
+    from experiments.gap_native.global_induction import angular_state, angular_system
+    from experiments.gap_native.igrf_sweep import projected_solution
+    from experiments.gap_native.surface_modes import radial_columns
+    from scipy.sparse import block_diag, eye
+
+    chart = background("dipole", 8)
+    full = assemble(chart, **SMALL, incoming=smooth_wave)
+    options = dict(SMALL, degree=2, surface_modes=(4, 2))
+    reduced = assemble(chart, **options, incoming=smooth_wave)
+    delay = delays(full)
+    A, b = angular_system(full, S, delay, columns=37)
+    low = radial_columns(full["space"], 2, 2)
+    trial = block_diag((low, eye(len(full["f"]))), format="csr")
+    assert trial.shape == (len(A), len(reduced["H"]))
+    z = projected_solution(A, b, trial)
+    state = angular_state(full, S, delay, z)
+    direct = solve(reduced, S, return_time=delay)
+    for x, y in zip(state["current"], direct["current"], strict=True):
+        np.testing.assert_allclose(x, y, rtol=2e-8, atol=2e-6)
+    assert diagnose(full, state, S)["error"] < 1e-10

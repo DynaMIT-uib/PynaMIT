@@ -68,27 +68,28 @@ def test_rim_current_in_bin(model, n):
     assert (flux[:, 0] > 0).sum() == 2
 
 
-def test_longitude_divergence_and_stream(model):
+@pytest.mark.parametrize("order", [1, 6, 7])
+def test_longitude_divergence_and_stream(model, order):
     """Apply the other pair of edges and a curl with zero divergence."""
-    grid = footprint_grid(model, 19, 8)
+    grid = footprint_grid(model, 19, 13)
     phi = 2 * np.pi * np.arange(16) / 16
     azimuthal = []
     curl = []
     for g in model["legs"]:
         q = g["q"]
-        p = np.tile(phi, len(q) // len(phi))
+        p = order * np.tile(phi, len(q) // len(phi))
         weight = np.zeros_like(q) if g["terminal"] is None else np.ones_like(q)
         for dest, pair in [
             (azimuthal, np.column_stack((0 * q, np.sin(p)))),
-            (curl, np.column_stack((q * (1 - q) * np.cos(p), -(1 - 2 * q) * np.sin(p)))),
+            (curl, np.column_stack((order * q * (1 - q) * np.cos(p), -(1 - 2 * q) * np.sin(p)))),
         ]:
             dest.append((g["foot"]["jump"] @ pair[..., None])[..., 0] * weight[:, None] / RI)
     flux, _ = current_integrals(grid, azimuthal)
     np.testing.assert_allclose(
-        flux.sum(axis=0), -2 * np.diff(np.sin(np.radians(grid["longitude"]))), atol=1e-12
+        flux.sum(axis=0), -2 * np.diff(np.sin(order * np.radians(grid["longitude"]))), atol=1e-12
     )
     zero, _ = current_integrals(grid, curl)
-    assert np.max(abs(zero)) < 2e-5
+    assert np.max(abs(zero)) < 1e-13
 
 
 def test_ideal_polarization_and_recut(dipole, model):
