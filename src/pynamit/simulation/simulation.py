@@ -15,7 +15,7 @@ from pynamit.simulation.evolution import (
     DEFAULT_RTOL,
     _boolean_option,
     _EvolutionOptions,
-    _positive_integer,
+    _integer_option,
     _TimeEvolution,
 )
 from pynamit.simulation.input_manifest import (
@@ -209,13 +209,27 @@ class Simulation:
         self.model_grid = self.inputs.model_grid
         self.operator_cache = self.inputs.operator_cache
         self._response = None
-        self.outputs = self.results.output_series.datasets
         self.current_time = 0.0
         self.induced_Br = None
         self.toroidal_magnetic_potential = None
         self._time_evolution = _TimeEvolution(self)
         if "dynamic" in self.outputs:
             self.restore_state()
+        elif self.results.inductive_gap is not None:
+            self.current_time = float(self.results.inductive_gap.time.values[-1])
+
+    def _require_ordinary_state(self):
+        """Keep linkage histories separate from radial evolution."""
+        if (
+            self.results.inductive_gap is not None
+            or "gap_boundary" in self.results.input_series.datasets
+        ):
+            raise ValueError("Use evolve_inductive_gap on a fresh simulation for gap inputs.")
+
+    @property
+    def outputs(self):
+        """Return the live output datasets on their native grids."""
+        return self.results.outputs
 
     @property
     def geometry(self):
@@ -235,6 +249,7 @@ class Simulation:
         written; the next evolution starts here, not at a saved row.
         Use a new simulation to branch before existing dynamic output.
         """
+        self._require_ordinary_state()
         time = FieldTimeSeries._time_value(self.current_time if time is None else time)
         if time < 0:
             raise ValueError("State time must be non-negative.")
@@ -267,6 +282,7 @@ class Simulation:
     @property
     def _evolution_state(self):
         """Pack the evolved magnetic degrees of freedom."""
+        self._require_ordinary_state()
         if self.induced_Br is None or self.config.alfven_speed is None:
             return self.induced_Br
         xp = get_array_module(self.induced_Br, self.toroidal_magnetic_potential)
@@ -352,6 +368,7 @@ class Simulation:
         potentials. Unlike sampling ``results``, this sees an edited
         live field even when no output has been recorded at this time.
         """
+        self._require_ordinary_state()
         if self.induced_Br is None:
             raise ValueError("Initialize the live state before evaluating its output.")
         series = self.results.input_series
@@ -379,6 +396,7 @@ class Simulation:
         required. Consecutive cases with equal conductance share one
         batched closure solve.
         """
+        self._require_ordinary_state()
         time = self.current_time if time is None else time
         series = self.results.input_series
         conductance = series.get_entry("conductance", time, interpolation)
@@ -479,7 +497,7 @@ class Simulation:
             or np.any(times[1:] <= times[:-1] + time_roundoff(times[1:]))
         ):
             raise ValueError("times must be a nonempty, increasing array of non-negative times.")
-        size = _positive_integer(samples_per_write, name="samples_per_write")
+        size = _integer_option(samples_per_write, name="samples_per_write")
         for start in range(0, times.size, size):
             batch_times = times[start : start + size]
             fields = self.equilibrium_coefficients(batch_times, interpolation=interpolation)
@@ -638,6 +656,151 @@ class Simulation:
             simulation.save()
         return simulation
 
+    def evolve_inductive_gap(
+        self,
+        output_times,
+        *,
+        alfven_speed,
+        open_flux=None,
+        driver_times=None,
+        generator=None,
+        incident_flux=None,
+        cap_degree=6,
+        closed_count=6,
+        load_degree=24,
+        max_order=None,
+        load_order=None,
+        ionosphere_refinement=1,
+        radial_nodes_per_piece=None,
+        radial_pieces=None,
+        geometric_radial=False,
+        radial_coordinate="crossing",
+        cap_profile=None,
+        ocb_half_widths=None,
+        stream_degree=None,
+        stream_order=None,
+        current_basis=None,
+        upper_closure="shear",
+        coupling_radius=None,
+        coupling_interval=0.0,
+        arc_speed=None,
+        chart=None,
+    ):
+        """Evolve one quiet-start linkage trajectory from t=0 (seconds).
+
+        Use fixed conductance and optional piecewise-linear winds.
+        Supply alfven_speed in m/s. Each cap has its own outgoing
+        shear load. Include the normal component of the shear field
+        and a decaying potential remainder in the magnetic linkage.
+        The same moments give the inductive voltage correction.
+
+        On a dipole or IGRF set coupling_radius (m) below RM to expose
+        crossing closed lines. Set coupling_interval (s) and
+        arc_speed (m/s) to tie arcs shorter than one interval.
+        With no interval every crossing goes to a wave port.
+        For sampled open-circuit voltages pass a generator dict
+        with potential and edge_potential in V, point by time,
+        ordered as in assemble_gap(...)["interface"]. Each is
+        twice the incoming wave. The two OCB values may differ.
+        Incident flux is on the cut and must admit regular
+        continuation through the tied arcs. For IGRF or an
+        asymmetric OCB use one regular transit-time contour
+        at all longitudes. The return stays at fixed apex
+        longitude on the cut. crossing_apex_tau and edge_apex_tau
+        give sqrt(1-r_c/L) using each physical apex radius L.
+        Reuse assemble_gap(...)["crossing_chart"] as chart for
+        the same field, RI and longitude grid on a lower cut.
+
+        Pass open_flux as a positive scalar in Wb per cap for a
+        sphere, or a 1D array in Wb per radian of apex longitude
+        sampled uniformly from zero, excluding 360 degrees. The
+        latter fixes the last returning apex at each longitude.
+        The linear continuation has a common polar radius equal
+        to the mean apex radius. Use a dipole or a regular IGRF
+        chart, with one transition per longitude. The geometry is
+        stationary. No prepared RM is needed for this workflow.
+
+        Supply generator (V) and incident_flux (Wb) independently,
+        as (coefficient, time) arrays on driver_times in seconds.
+        Default times are the assembly knots from zero through the
+        last output. The generator is twice the incident voltage
+        in the two-cap load basis with a shared resolved rim value
+        up to constants. Incident perturbation coefficients use
+        the magnetic flux basis in poloidal harmonic order. On a
+        sphere c_lm = RM² Br_lm / [l(l+1)]. Self flux is added by
+        the solve. See the inductive gap numerics for basis order.
+
+        The current primitive keeps separate open, closed and line
+        measures. Pass ocb_half_widths in degrees of label latitude
+        for the signed integrals in A/rad. Zero isolates the line.
+        The open-flux solve uses normalized flux labels on the belt
+        and a continuous stream with separate slopes on each side.
+        Refine load_degree and load_order for wave work, the number
+        of longitude samples for the chart and radial_pieces and
+        radial_nodes_per_piece for the volume. This dense SciPy
+        computation runs on the CPU. Check each driver for convergence.
+
+        Omit open_flux to use the prepared RM sphere and its Green
+        integral. A prepared gap_boundary supplies spherical
+        external_Br (T) and incoming_potential (generator V) on
+        that sphere only. It requires a vanishing slope along the
+        grazing field. This route also supports the article's local
+        splines, radial_coordinate="flux", geometric_radial and
+        separate lower sampling via ionosphere_refinement. Set
+        stream_degree for separate slopes on the prepared sphere.
+        Use upper_closure="common" only for the original volume
+        reconstruction. Other historical returns are study controls.
+
+        Return ``results.inductive_gap``. Use ``Simulation.from_inputs``
+        for a different trajectory.
+        """
+        from kompe.math import backend_context
+
+        from pynamit.simulation.inductive_gap import evolve_gap
+
+        if upper_closure not in ("shear", "common"):
+            raise ValueError(
+                "Use upper_closure='shear' for trajectories or 'common' for legacy "
+                "field reconstruction. Historical controls are available in assemble_gap."
+            )
+        if self.outputs or self.induced_Br is not None:
+            raise ValueError("Use a fresh simulation for inductive gap evolution.")
+        # The traced shells, factorization and xarray histories share
+        # one CPU boundary. Either backend can prepare the inputs.
+        with backend_context("numpy"):
+            trajectory = evolve_gap(
+                self.inputs,
+                output_times,
+                alfven_speed=alfven_speed,
+                open_flux=open_flux,
+                driver_times=driver_times,
+                generator=generator,
+                incident_flux=incident_flux,
+                cap_degree=cap_degree,
+                closed_count=closed_count,
+                load_degree=load_degree,
+                load_order=load_order,
+                max_order=max_order,
+                ionosphere_refinement=ionosphere_refinement,
+                radial_nodes_per_piece=radial_nodes_per_piece,
+                radial_pieces=radial_pieces,
+                geometric_radial=geometric_radial,
+                radial_coordinate=radial_coordinate,
+                cap_profile=cap_profile,
+                ocb_half_widths=ocb_half_widths,
+                stream_degree=stream_degree,
+                stream_order=stream_order,
+                current_basis=current_basis,
+                upper_closure=upper_closure,
+                coupling_radius=coupling_radius,
+                coupling_interval=coupling_interval,
+                arc_speed=arc_speed,
+                chart=chart,
+            )
+        self.results.record_inductive_gap(trajectory)
+        self.current_time = float(trajectory.time.values[-1])
+        return trajectory
+
     def iter_evolve_to_time(
         self,
         t,
@@ -735,7 +898,7 @@ class Simulation:
         config = simulation.config
         output_series = simulation.results.output_series
         quiet = _boolean_option(quiet, name="quiet")
-        samples_per_write = _positive_integer(samples_per_write, name="samples_per_write")
+        samples_per_write = _integer_option(samples_per_write, name="samples_per_write")
         options = _EvolutionOptions.from_values(
             config,
             t=t,

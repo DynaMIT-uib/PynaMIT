@@ -255,10 +255,22 @@ class GameraBoundaryReader:
         boundary convergence. It does not reconstruct magnetic flux
         through the face, nor impose the reduced model's normal field.
         """
-        if self._stack is None:
-            raise RuntimeError("Use GameraBoundaryReader as an open context manager.")
+        indices, weights = self.inner_face_weights(radial_order)
         if step not in self.steps:
             raise ValueError(f"Step#{step} is not in the GAMERA saved history.")
+        field = self._read_cell_fields(("Bx", "By", "Bz"), "nT", 1e-9, step) - self.B0
+        return np.einsum("sjk,csjk->cjk", weights, field[:, indices])
+
+    def inner_face_weights(self, radial_order):
+        """Return radial shell indices and one-sided Lagrange weights.
+
+        Index the selected cell data with the returned indices before
+        summing over the shell axis. Weights have axes (shell, j, k).
+        The trace at the mean vertex radius estimates a point value.
+        Integrating through the face is a separate operation.
+        """
+        if self._stack is None:
+            raise RuntimeError("Use GameraBoundaryReader as an open context manager.")
         if not isinstance(radial_order, (int, np.integer)) or radial_order < 0:
             raise ValueError("radial_order must be a nonnegative integer.")
         requested = np.arange(radial_order + 1)
@@ -273,8 +285,7 @@ class GameraBoundaryReader:
         for i in requested:
             other = requested[requested != i]
             weights[i] = np.prod((target - radius[other]) / (radius[i] - radius[other]), axis=0)
-        field = self._read_cell_fields(("Bx", "By", "Bz"), "nT", 1e-9, step) - self.B0
-        return np.einsum("sjk,csjk->cjk", weights, field[:, indices])
+        return indices, weights
 
 
 def _datetime_from_mjd(value: float) -> dt.datetime:

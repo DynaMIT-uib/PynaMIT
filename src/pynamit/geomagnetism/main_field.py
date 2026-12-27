@@ -570,8 +570,17 @@ class MainField:
             Bnorth, Br = self.dipole.B(90.0 - field_theta, r * 1e-3)
             components = (Br * 1e-9, -Bnorth * 1e-9, Bnorth * 0.0)
         elif self.kind == "igrf":
-            Br, Btheta, Bphi = ppigrf.igrf_gc(r * 1e-3, theta, phi, self.epoch_datetime)
-            components = (Br * 1e-9, Btheta * 1e-9, Bphi * 1e-9)
+            # ppigrf builds point-by-harmonic work arrays. The four
+            # displacements of a traced footprint Jacobian can span
+            # many thousands of points in one Runge-Kutta stage.
+            field = np.empty((3, r.size))
+            for start in range(0, r.size, 2048):
+                rows = slice(start, start + 2048)
+                values = ppigrf.igrf_gc(
+                    r.flat[rows] * 1e-3, theta.flat[rows], phi.flat[rows], self.epoch_datetime
+                )
+                field[:, rows] = np.asarray(values).reshape(3, -1) * 1e-9
+            components = tuple(field)
         else:
             components = ((EARTH_RADIUS_M / r) ** 2 * self.B0, r * 0.0, r * 0.0)
 

@@ -104,7 +104,7 @@ def evaluate_ground_magnetic_field(
     ground_radius=EARTH_RADIUS_M,
     operators=None,
 ):
-    """Evaluate the induced ground-field contribution in tesla.
+    """Evaluate the magnetic perturbation at ground in tesla.
 
     ``source`` is live or saved SimulationResults. ``time``
     selects model seconds (scalar or 1-D); None selects all saved times
@@ -112,8 +112,11 @@ def evaluate_ground_magnetic_field(
     Arrays retain ``grid.shape`` followed by a time axis; tangential
     arrays additionally lead with ``(theta, phi)`` components.
 
-    The grid and returned components use ``coordinate_system``. This
-    continues induced Br inward; it does not add the background field.
+    Dynamic and equilibrium streams use their induced_Br variable.
+    With key="inductive_gap", Br at the ionosphere already includes
+    the incident field. Continue it once to the requested radius.
+    Both paths exclude the background geomagnetic field and use
+    ``coordinate_system`` for the grid and returned components.
     Repeated calls may reuse operators built for the same geometry,
     grid, frame and radius with build_ground_magnetic_field_operators.
     """
@@ -121,18 +124,32 @@ def evaluate_ground_magnetic_field(
 
     if not isinstance(source, SimulationResults):
         raise TypeError("source must be SimulationResults; use simulation.results for a live run.")
-    series = source.load_output_series(key) if key is not None else source.load_output_series()
-    key = select_output_stream(series.datasets, preferred=key)
-    if time is None:
-        coefficients = series.datasets[key][series.get_data_var_name(key, "induced_Br")].values.T
-    else:
+    if time is not None:
         times = np.atleast_1d(np.asarray(time, dtype=float))
         if times.ndim != 1 or times.size == 0:
             raise ValueError("time must be a scalar or non-empty 1-D array.")
-        entry = series.get_entry(key, times, variables=("induced_Br",))
-        if entry is None:
-            raise ValueError("No output is available at one or more requested times.")
-        coefficients = entry["induced_Br"]
+    if key == "inductive_gap":
+        gap = source.inductive_gap
+        if gap is None:
+            raise ValueError("No inductive gap trajectory is available.")
+        field = gap["Br"]
+        if time is not None:
+            indices = field.get_index("time").get_indexer(times)
+            if np.any(indices < 0):
+                raise ValueError("No gap output is available at one or more requested times.")
+            field = field.isel(time=indices)
+        coefficients = field.transpose("harmonic", "time").values
+    else:
+        series = source.load_output_series(key) if key is not None else source.load_output_series()
+        key = select_output_stream(series.datasets, preferred=key)
+        if time is None:
+            name = series.get_data_var_name(key, "induced_Br")
+            coefficients = series.datasets[key][name].values.T
+        else:
+            entry = series.get_entry(key, times, variables=("induced_Br",))
+            if entry is None:
+                raise ValueError("No output is available at one or more requested times.")
+            coefficients = entry["induced_Br"]
     if operators is None:
         operators = build_ground_magnetic_field_operators(
             source.geometry, grid, ground_radius=ground_radius, coordinate_system=coordinate_system

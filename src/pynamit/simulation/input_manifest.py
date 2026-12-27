@@ -45,6 +45,7 @@ _INPUT_MAINFIELD_SETTING_KEYS = ("main_field_kind", "main_field_epoch", "main_fi
 _INPUT_GEOMETRY_SETTING_KEYS = ("RM",) + _INPUT_MAINFIELD_SETTING_KEYS
 _INPUT_DATASET_REQUIREMENT_KEYS = {
     "boundary_Br": ("RM",),
+    "gap_boundary": ("RM", "alfven_speed"),
     "incoming_alfven_voltage": ("RM", "alfven_speed"),
 }
 
