@@ -589,6 +589,79 @@ For the four-shell direct model I timed consecutive solves on the same machine w
 
 I would keep the current operator as an independent work and sensitivity diagnostic. A resolution test for weak currents should measure the work of the correction as well as the local FAC itself. Agreement on the total magnetic energy or on the directly driven cap is insufficient to establish the accuracy of the induced equatorial signal.
 
+## Selecting magnetic corrections by unresolved work
+
+### What determines a useful direction?
+
+At a given Laplace point, solve the coupled problem in a smaller space of magnetic potentials. Retain all the sheet variables, cap gradients and line currents. Use the same \(H,B,i\) as in the current operator above. The load left on the full magnetic tests is \(g=H\psi+B i\). It vanishes on the retained tests. For **fixed currents** including the sheet, the change in twice the magnetic energy on adding \(d\) is
+
+\[
+ 2\,{\rm Re}\,d^*g + d^*H d
+ = \|d+H^{-1}g\|_H^2 - g^*H^{-1}g .
+\]
+
+The largest possible removal is \(g^*H^{-1}g\). Its direction \(-H^{-1}g\) is orthogonal in magnetic work to the current trial space. This gives a selection rule without access to a fine solution or an FAC map. It uses the physical magnetic Green operator **within the specified fine space**. The identity gives no estimate of loads outside that space.
+
+Factor the sampled metric as \(H=LL^T\). Take the real and imaginary parts of \(L^{-1}g\), keep independent left singular vectors and apply \(L^{-T}\) to them. The result adds at most two real basis functions per step. A singular value below \(10^{-10}\) times the larger one is treated as dependent. Use the same real functions as trials and tests. This preserves the reciprocal magnetic work for a fixed basis. Re-solve the full current feedback after each addition. The coupled response includes Hall and propagation terms, so the two cross blocks are evaluated separately. No assumption of monotone decrease after current feedback is required.
+
+For direct integration, the initial trial matrix embeds the coarse solution into the target quadrature. Interpolate \(u=\sqrt r\,\psi\) at each interior knot using the three parent Green profiles. The normalized source coefficient in each child is the parent's times \(\sqrt{\beta_{\rm child}/\beta_{\rm parent}}\), since the source itself is constant. Copy the radial monopole. This works for unequal subdivisions. Independent dipole assemblies check the work and ray loads for splits into two and four children.
+
+After eliminating the rays, divide the magnetic rows of the coupled equations by \(s\). Evaluate all rows for just the initial columns, factor the projected system once and evaluate additional columns only as selected. Eliminate the initial coefficients from the growing system using that factorization. The largest remaining costs include the full gradient metric and fine ray couplings. The method reduces the number of coupled columns, while still requiring the fine geometry.
+
+### Can this reproduce a specified IGRF solution?
+
+Use the IGRF 2020 geometry and the same incoming order-one wave at \(s=(1+2\pi i)/T\), the Dong TIE-GCM density input and extrapolation, matched cold exterior and three Gauss points per ray and shell intersection. Hold the 24 longitudes, 30 nominal rows, 36 cells, maximum order six and eight profile pairs fixed. Start with degree 12 and four shells (1789 global coefficients). The stopping measure is
+
+\[
+ q=\|L^{-1}g\|_2 / \|L^{-1}g_{\rm initial}\|_2 .
+\]
+
+The choice \(q\le 10^{-3}\) reduces the removable work to at most a millionth of its initial value. It gives no relative error bound on a local current. At eight shells use the unrestricted current solver at degree 16 and independent dense condensation at degree 20. Differences are norms of the complex FAC over the central five of 37 apex-latitude rows (within 12.16 degrees of the equator), with field-normal area weights. Divide each difference norm by the corresponding reference norm.
+
+| Eight shells | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Initial difference from degree 16 | 43.26% | 57.06% | 225.48% |
+| Selected directions of 1896 at degree 16 | 22 | 58 | 70 |
+| Difference from unrestricted degree 16 | 0.475% | 0.232% | 0.343% |
+| Selected directions of 2780 at degree 20 | 26 | 80 | 80 |
+| Difference from unrestricted degree 20 | 0.701% | 0.175% | 0.426% |
+| Absolute difference at degree 20 (pA/m²) | 0.203 | 0.0132 | 0.0182 |
+
+With only 32 directions, the 10 and 5 s errors at degree 16 were 1.70% and 4.25%. At degree 20 they were 3.55% and 8.49%. These are intermediate checkpoints, without retuning the selection rule.
+
+The relative work imbalance was below \(2\times10^{-15}\) in all six selected solutions. Restricting the degree-20 equations to degree 16 at eight shells reproduced the separate degree-16 solutions within \(3\times10^{-7}\)% in this band. Embedding four shells in eight at degree 20 reproduced an independent four-shell run within \(3\times10^{-5}\)%. These comparisons also check that neither the change in Gauss locations nor the zero-weight map probes can account for the large differences below.
+
+### What changes on refinement?
+
+Use the higher resolution as the denominator in each pair. These are changes in the solution, without an assumption that the finer solution is exact. The degree-18 solution uses the same assembled operator as degree 20 with the higher tests and trials removed.
+
+| Eight shells unless indicated | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Central five RMS at degree 20 (pA/m²) | 28.900 | 7.575 | 4.277 |
+| Degree 16 to 18 | 25.11% | 45.86% | 149.79% |
+| Degree 18 to 20 | 27.15% | 43.81% | 122.40% |
+| Degree 16 to 20 | 23.96% | 52.63% | 102.44% |
+| Same change (pA/m²) | 6.924 | 3.987 | 4.382 |
+| Same change, incident longitude order only | 10.50% | 29.46% | 119.0% |
+| Same change, driven cap | 0.148% | 0.438% | 1.789% |
+| Four to eight shells at degree 20 | 11.11% | 43.47% | 58.81% |
+| Eight to sixteen shells at degree 16 | 15.77% | 35.19% | 87.06% |
+| Sixteen shells, tightening q from 1e-3 to 1e-4 | 2.422% | 0.636% | 0.955% |
+
+The central row alone spans 2.43 degrees on either side of the equator. Its field-normal area is just 4.17% of that in the five rows. Here the degree-20 reduction errors are 0.050%, 0.164% and 0.356%. Changing degree from 16 to 20 moves the same row by 7.74%, 34.70% and 99.75%. Its 5 s RMS at degree 20 is 16.79 pA/m², with a difference of 16.75 pA/m². A small area can make a local change look less important in a band average.
+
+To test the incident longitude order, take both signed first Fourier coefficients of the area-weighted currents along each row, dividing by the square root of its area. The sensitivity reaches the driven spatial scale even though the directly driven cap is relatively stable. At five seconds, even summing the five central rows before taking the two coefficients leaves a 62% change between degrees 16 and 20. These diagnostics argue against interpreting all the error as short-wavelength longitude noise.
+
+For sixteen shells start again with four shells, now using four children per parent. The target has 6541 global coefficients. At \(q\le 10^{-4}\) the added counts were 64, 186 and 230 for the three periods. For 5 s, after 100 steps the residual ratio was still 2.36e-4. Reusing the selected directions and refactoring the enlarged system reproduced the coefficient vector to 1.51e-12 relative before the final additions. The continuation used the original residual norm for stopping. The final two rows above compare the eight-shell solution with the tighter solve and the two stopping tolerances with one another. The tolerance comparison is only a sensitivity check. For a separate check at 5 s, condense and solve all 6541 coefficients with the original angular solver. The selected solution differs by 0.111% in the central five rows. The unrestricted eight-to-sixteen change is 87.03%. Restricting the sixteen-shell system back to eight shells, keeping the same Gauss nodes, recovers the separate eight-shell result within 0.00034%. This isolates the effect of the additional radial functions from the change of integration nodes at fixed angular quadrature.
+
+### Cost and scope
+
+With one BLAS thread, geometry and model assembly took about 85, 116 and 188 s for degree 16 with eight shells, degree 20 with eight and degree 16 with sixteen, respectively. After assembly, the selected solves at degree 16 with eight shells took 38, 44 and 49 s including final state recovery. At degree 20 the times were 77, 86 and 107 s. Dense condensation alone at degree 20 took 96, 92 and 96 s. At degree 16 the 10 s case took 62 s for dense condensation. These are single timings under changing machine load, excluding diagnostics and extra checkpoint maps. A large reduction in column count does not guarantee a wall-time saving.
+
+The directions depend on the drive and Laplace point. On the degree-16 eight-shell grid, keep the same starting space and re-solve at 5 s using the 58 directions from 10 s. The central error is 190%. Appending the 22 directions from 60 s gives 207%, compared with 0.343% using the 70 directions selected at 5 s. No reference currents were used for selection. This experiment gives no basis for freezing these directions into a broadband time-domain model.
+
+This is an opt-in way to approximate a specified spatial discretization. It introduces no new physical state, constitutive law, angular filter or boundary condition. The magnetic residual can decide which columns to compute on a specified grid. Establishing physical accuracy still requires varying the test space itself. In particular, using a higher degree on a fixed ray quadrature can confound angular resolution with errors in the sampled work. The tests do not establish convergence, or the physical amplitude of the weak equatorial signal. The MAGE archive below tests a different observable.
+
 ## Test using the Dong MAGE archive
 
 The native GAMERA face near 1.99 Earth radii is slightly aspherical. Contract the jump field with the actual surface normal, subtracting the decaying potential continuation of its normal component. With positive electric gradient coordinates in this diagnostic, outward normal \(n\), labels \(a=(L,\phi)\) and area per label pair \(A_s\), the power-conjugate current is
@@ -656,12 +729,18 @@ for k in 4 8
 do
     python -m experiments.gap_native.igrf_sweep currents --shells "$k" --quadrature 3
 done
+python -m experiments.gap_native.igrf_sweep adaptive --shells 8 --quadrature 3
+python -m experiments.gap_native.igrf_sweep adaptive --shells 8 --quadrature 3 --grid 24 30 36 20 6 8
+python -m experiments.gap_native.igrf_sweep shells --shells 8 --quadrature 3 --grid 24 30 36 20 6 8
+python -m experiments.gap_native.igrf_sweep adaptive --shells 16 --quadrature 3 --stride 4 --rtol 1e-4
+python -m experiments.gap_native.igrf_sweep adaptive-summary
+python -m pytest -q --data-source fallback --backend numpy tests/test_gap_adaptive_magnetic.py
 python -m experiments.gap_native.mage_lateral_budget
 python -m experiments.gap_native.mage_validation
 python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_weak_fold.py tests/test_gap_weak_response.py tests/test_gap_mage_validation.py
 ~~~
 
-The shell runs write to `output/gap-radial-2026-12-28`. Zero selects the polynomial control. The six grid numbers set longitudes, nominal rows, cells per leg, maximum degree, maximum order and line profiles. Each run solves three Laplace points and writes four responses per point.
+The shell runs write to `output/gap-radial-2026-12-28`. Zero selects the polynomial control. The six grid numbers set longitudes, nominal rows, cells per leg, maximum degree, maximum order and line profiles. Each run solves three Laplace points. The shell sweep writes four responses per point. The current and adaptive runs each write one. The adaptive run saves the selected directions and the history of step, rank, relative magnetic residual and elapsed seconds. It raises an error if the requested tolerance is missed after 160 steps. The summary compares the resulting maps with the independent solutions above.
 
 The magnetic studies write maps and `caps.npz` to `output/gap-green-2026-12-28`. Run one grid at a time to limit memory. The command `magnetic` includes the direct field and radial diagnostics for the main grid. The separate cap integration check at 60 rows and 72 cells used the stored degree-16 coefficients with the cap rays rebuilt on that finer grid. The `magnetic-fine` command instead re-solves the smaller core.
 

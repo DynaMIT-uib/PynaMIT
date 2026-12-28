@@ -896,12 +896,20 @@ def magnetic_summary():
 
 
 def shell_study(
-    cells, *, graded=False, quadrature=None, currents=False, grid=(24, 30, 36, 16, 6, 8)
+    cells,
+    *,
+    graded=False,
+    quadrature=None,
+    currents=False,
+    adaptive=None,
+    grid=(24, 30, 36, 16, 6, 8),
 ):
     """Sweep coupled radial Green solutions for a synthetic wave.
 
     Supply the number of radial shells, or zero for the polynomial
     control. A Gauss count selects direct radial integration.
+    adaptive=(degree, stride, tolerance) selects residual-driven
+    enrichment from a nested basis on that same fine quadrature.
     Grid entries are longitude count, nominal row count,
     cells per leg, degree, maximum order and polarization order.
     """
@@ -922,6 +930,18 @@ def shell_study(
     from experiments.gap_native.weak_study import degree_mask
 
     cols, rows, steps, degree, order, profiles = grid
+    if adaptive is not None:
+        initial_degree, stride, tolerance = adaptive
+        if (
+            currents
+            or not cells
+            or quadrature is None
+            or not 1 <= initial_degree <= degree
+            or stride < 1
+            or cells % stride
+            or not 0 < tolerance < 1
+        ):
+            raise ValueError("Use a nested basis with direct quadrature and 0 < tolerance < 1.")
     if currents and not cells:
         raise ValueError("Use a positive shell count for current-space work.")
     out = ROOT.parent / "gap-radial-2026-12-28"
@@ -939,6 +959,8 @@ def shell_study(
         prefix = f"q{quadrature}-" + prefix
     if currents:
         prefix = "current-" + prefix
+    if adaptive is not None:
+        prefix = f"adaptive-{initial_degree}-{stride}-{tolerance}-" + prefix
     options = dict(
         grid_options("cap6"),
         sheet_panels=COARSE,
@@ -962,11 +984,42 @@ def shell_study(
         **options,
         speed=0,
         snapshot=snapshot,
-        sample_apex=edge_apices(37) if currents else probes(),
+        sample_apex=edge_apices(37) if currents or adaptive is not None else probes(),
         incoming=smooth_wave,
     )
     print("assembled", prefix, len(model["H"]), perf_counter() - start, flush=True)
     delay = delays(model)
+    if adaptive is not None:
+        from experiments.gap_native.adaptive_magnetic import adaptive_states
+
+        for period in (60, 10, 5):
+            s = (1 + 2j * np.pi) / period
+            start = perf_counter()
+            history = []
+            for state_data in adaptive_states(
+                model, s, delay, initial_degree, stride=stride, steps=160, rtol=tolerance
+            ):
+                step, z, residual, directions = state_data
+                history.append((step, directions.shape[1], residual, perf_counter() - start))
+            if residual > tolerance:
+                raise ArithmeticError(f"Unresolved magnetic correction at T={period} s.")
+            state = angular_state(model, s, delay, z)
+            elapsed = perf_counter() - start
+            d = diagnose(model, state, s)
+            fields = map_values(model, state, s, sample_rim=False)
+            path = out / f"{prefix}-{period}.npz"
+            np.savez(
+                path,
+                z=z,
+                directions=directions,
+                history=history,
+                elapsed=elapsed,
+                work=d["error"],
+                div=d["div"],
+                **fields,
+            )
+            print(path.name, step, directions.shape[1], residual, elapsed, flush=True)
+        return
     if currents:
         green = CurrentGreen(model)
         for period in (60, 10, 5):
@@ -1032,6 +1085,55 @@ def shell_study(
                 **values,
             )
             print(path.name, keep.sum(), d["error"], jump, flush=True)
+
+
+def adaptive_summary():
+    """Separate solve error from spatial refinement."""
+    folder = ROOT.parent / "gap-radial-2026-12-28"
+
+    def read(prefix, degree, count, period, keep=None):
+        stem = f"{prefix}q3-24-30-36-{degree}-6-8-{count}"
+        if not prefix.startswith("adaptive-"):
+            stem += f"-{keep or degree}-6"
+        with np.load(folder / f"{stem}-{period}.npz") as data:
+            return {k: data[k] for k in ("fac", "area")}
+
+    def compare_maps(period, label, a, b):
+        np.testing.assert_allclose(a["area"], b["area"])
+        w = b["area"][16:21]
+        y = b["fac"][16:21]
+        diff = a["fac"][16:21] - y
+
+        def rms(x):
+            return 1000 * np.sqrt(np.average(abs(x) ** 2, weights=w))
+
+        def incident(x):
+            modes = np.fft.fft(w * x, axis=1)[:, [1, -1]]
+            return np.linalg.norm(modes / np.sqrt(w.sum(axis=1, keepdims=True)))
+
+        print(
+            period,
+            label,
+            rms(y),
+            rms(diff),
+            100 * rms(diff) / rms(y),
+            100 * incident(diff) / incident(y),
+        )
+
+    print("T, comparison, central RMS and change (pA/m²), change (%), order-one change (%)")
+    for period in (60, 10, 5):
+        low = read("current-", 16, 8, period)
+        mid = read("", 20, 8, period, 18)
+        high = read("", 20, 8, period)
+        for degree, ref in ((16, low), (20, high)):
+            selected = read("adaptive-12-2-0.001-", degree, 8, period)
+            compare_maps(period, f"reduced vs full n={degree}", selected, ref)
+        compare_maps(period, "16 to 18", low, mid)
+        compare_maps(period, "18 to 20", mid, high)
+        compare_maps(period, "16 to 20", low, high)
+        compare_maps(period, "4 to 8 at n=20", read("", 20, 4, period), high)
+        deep = read("adaptive-12-4-0.0001-", 16, 16, period)
+        compare_maps(period, "8 to 16 at n=16", low, deep)
 
 
 def shell_summary(*, direct=False):
@@ -1150,9 +1252,16 @@ if __name__ == "__main__":
             "magnetic-summary",
             "shells",
             "currents",
+            "adaptive",
+            "adaptive-summary",
             "shell-summary",
             "direct-summary",
         ],
+    )
+    parser.add_argument("--coarse-degree", type=int, default=12)
+    parser.add_argument("--stride", type=int, default=2, help="Fine shells per parent.")
+    parser.add_argument(
+        "--rtol", type=float, default=1e-3, help="Relative magnetic residual norm."
     )
     parser.add_argument("--shells", type=int, default=4)
     parser.add_argument(
@@ -1164,14 +1273,17 @@ if __name__ == "__main__":
     parser.add_argument("--grid", nargs=6, type=int, default=(24, 30, 36, 16, 6, 8))
     args = parser.parse_args()
     case = args.case
-    if case in ("shells", "currents"):
+    if case in ("shells", "currents", "adaptive"):
         shell_study(
             args.shells,
             currents=case == "currents",
+            adaptive=(args.coarse_degree, args.stride, args.rtol) if case == "adaptive" else None,
             graded=args.graded,
             grid=args.grid,
             quadrature=args.quadrature,
         )
+    elif case == "adaptive-summary":
+        adaptive_summary()
     elif case in ("shell-summary", "direct-summary"):
         shell_summary(direct=case == "direct-summary")
     elif case in ("sphere", "geo"):
