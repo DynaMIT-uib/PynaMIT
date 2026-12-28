@@ -2,6 +2,8 @@
 
 **Moving the saved conductances cannot supply the missing signal within the tested distances and times.** Even arbitrary constant gains on Hall and Pedersen currents miss much of the vector waveform. A spatially structured error in the electric field, precipitation or their coupled evolution remains possible. Keep the [stiff whole-line calculation](SC_ATTRIBUTION.md) as a timing experiment. This event provides no reason to add a fit parameter or plasma inertia below the coupling sphere.
 
+The [spacecraft follow-up](SC_COMPRESSION.md) checks whether the missing second compression transfers to ground and tests the upstream pressure against momentum conservation.
+
 ## A third northern station and a new clock check
 
 The original INTERMAGNET subset missed two one-second records available through THEMIS. [Deadhorse (DED)](https://data.nasa.gov/dataset/dead-horse-ded-ground-based-vector-magnetic-field-l2-1-0-s-data) and [Kaktovik (KAKO)](https://data.nasa.gov/dataset/kaktovik-kako-ground-based-vector-magnetic-field-l2-1-0-s-data) both have 600 consecutive samples from 18:25 UTC on 24 October 2011. Use the THEMIS station table for KAKO (216.35° E, about 196 km east of DED). Using the rounded coordinates in the CDF description instead changes the final MAGE amplitude by 0.13 nT. Barrow (BRW) remains a minute station in this analysis.
