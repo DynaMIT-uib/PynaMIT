@@ -111,14 +111,13 @@ def remix_caps(archive, fallback):
     return evaluate
 
 
-def cap_changes(archive):
-    """Isolate the sheet current from changing conductance at saved E.
+def cap_fields(archive):
+    """Read conductances and electric fields on the two ReMIX grids.
 
-    Compare K = Sigma E with the same ReMIX field and frozen Sigma.
-    Use fixed geographic locations and the local axes of each cap.
-    Return area and time weighted ratios to the frozen current change.
+    Use the initial SM meridian fixed to Earth. Return unsigned
+    colatitude in radians, P and H in S and equatorward and azimuthal
+    E in V/m. The local azimuth in the southern cap points west.
     """
-    from experiments.gap_native.sc_ground import minute_means, rates
     from pynamit.workflows.mage.remix import _RemixRadialCurrentReader
 
     times = np.arange(1500, 2101, 10)
@@ -164,6 +163,20 @@ def cap_changes(archive):
     ep = (np.roll(phi, 1, axis=-1) - np.roll(phi, -1, axis=-1)) / (
         6500 * np.sin(theta[:, None]) * np.radians(2)
     )
+    return theta, p, h, et, ep
+
+
+def cap_changes(archive):
+    """Isolate the sheet current from changing conductance at saved E.
+
+    Compare K = Sigma E with the same ReMIX field and frozen Sigma.
+    Use fixed geographic locations and the local axes of each cap.
+    Return area and time weighted ratios to the frozen current change.
+    """
+    from experiments.gap_native.sc_ground import minute_means, rates
+
+    times = np.arange(1500, 2101, 10)
+    theta, p, h, et, ep = cap_fields(archive)
     c = np.cos(theta[:, None])
     dip = np.array([-1.0, 1.0])[:, None, None] * 2 * c / np.sqrt(1 + 3 * c * c)
 

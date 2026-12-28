@@ -6,6 +6,8 @@ The test follows the [24 October 2011 amplitude comparison](SC_AMPLITUDE.md). Ke
 
 The [offline feedback test](SC_FEEDBACK.md) holds the inferred source fixed and removes the delayed shear return. This increases the Alaska contrast slightly and makes both station amplitudes smaller.
 
+The [station inversion](SC_INVERSE.md) reconstructs the equivalent current change and tests which aspects of its strength and width are resolved.
+
 ## Strength and spatial contrast
 
 Above 60° absolute magnetic latitude, 24 of 107 stations account for 83% of the observed horizontal mean square and 84% of the reduced model's squared vector error. Thirteen of those sites have a larger observed minute RMS than any site below 60°. They account for 88% of the network's mean-square amplitude deficit. This is a descriptive subset selected from the observations. Barrow (BRW) and Deadhorse (DED) alone contribute 35% of that deficit.
@@ -43,7 +45,7 @@ Use SI units here. Only the uninduced CHIMP radial field enters. This constructi
 
 As a separate check, reconstruct the sheet from the archived ReMIX potentials, Pedersen and Hall conductances, rotate onto fixed geographic locations, and retain the divergence-free part. With zero extension outside the caps this gives 1,345 km at half maximum on the same section. For the largest positive midpoint increment within ±45 s of 18:32:30, the 10 s and 20 s sections give 864 and 859 km. These are model widths. They depend on direction and temporal averaging.
 
-For an infinitely long straight current at height $h$ over a perfect conducting plane, Biot–Savart and its same-direction image give the sum at two offsets $\pm a$ per kA at $x$, in nT with distances in km,
+For an infinitely long straight current at height $h$ over a perfect conducting plane, Biot–Savart and its oppositely directed image give the sum at two offsets $\pm a$ per kA at $x$, in nT with distances in km,
 
 $$
 G(x)=400h\left[\frac{1}{h^2+(x-a)^2}+\frac{1}{h^2+(x+a)^2}\right].
