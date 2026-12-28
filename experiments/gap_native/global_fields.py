@@ -323,7 +323,11 @@ def medium(
 
 def sheet(basis, foot, *, pedersen=5.0, hall=8.0, speed=100.0, wind_order=1, stream=None):
     """R_I K, Ohm tensor and R_I u x B in south and east components."""
-    if not (np.isfinite([pedersen, hall, speed]).all() and pedersen > 0):
+    if not (
+        np.isfinite(speed)
+        and np.all(np.isfinite(pedersen) & (np.asarray(pedersen) > 0))
+        and np.all(np.isfinite(hall))
+    ):
         raise ValueError("Supply positive Pedersen and finite Hall conductances and wind.")
     if stream is None:
         if "sigma" in foot:

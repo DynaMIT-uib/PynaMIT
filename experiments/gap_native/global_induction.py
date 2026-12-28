@@ -198,6 +198,7 @@ def assemble(
     pressure_pa=0.0,
     pedersen=5.0,
     hall=8.0,
+    conductance=None,
     speed=100.0,
     wind_order=1,
     incoming=None,
@@ -231,6 +232,8 @@ def assemble(
     With paired returns this voltage is a series generator. Its
     amplitude is distinct from the total incoming characteristic.
     The prescribed wind remains active unless speed=0.
+    Optional conductance(theta, phi) overrides both constants with
+    Pedersen and Hall arrays in S at geographic footpoints in degrees.
     fast_modes=(count, order) replaces the delay on divergence-free
     terminal currents by an outgoing transverse fast response.
     The default is the original two-component shear termination.
@@ -493,11 +496,16 @@ def assemble(
             H0[:m, :m] += G
             if arc_top is not None and opened:
                 H0[:m, :m] += vacuum_remainder(chart, leg, space)
+            p, h = pedersen, hall
+            if conductance is not None:
+                p, h = conductance(leg["sheet"]["theta"], leg["sheet"]["phi"])
+                if np.shape(p) != leg["q"].shape or np.shape(h) != leg["q"].shape:
+                    raise ValueError("Supply one conductance pair per footpoint.")
             foot = sheet(
                 space["basis"],
                 leg["sheet"],
-                pedersen=pedersen,
-                hall=hall,
+                pedersen=p,
+                hall=h,
                 speed=speed,
                 wind_order=wind_order,
                 stream=sheet_stream(chart, leg, spline, max_order)

@@ -4,6 +4,8 @@
 
 The opt-in whole-line frequency solver is a useful model for controlled studies of broad currents. Its magnetic work closes accurately, including across a numerical cut. Local weak fields in a realistic geometry remain uncertain. Energy conservation alone cannot establish their accuracy.
 
+See [the 24 October 2011 replay](SC_REPLAY.md) for an event test against 43 ground stations.
+
 ## Reduced model for broad signals
 
 Start with [reduced.py](reduced.py) for the compact IGRF calculation. It selects one existing whole-line geometry and one set of magnetic tests. The line order is the only reduction parameter in this interface. The public Simulation integrator is separate. The experiments further down this page are controls on the assumptions and discretization.
