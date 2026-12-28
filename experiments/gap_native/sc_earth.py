@@ -66,11 +66,15 @@ def reflection(s, degree, profile):
     return (y - (n + 1)) / (y + n)
 
 
-def induced(run, profile, *, dt=5):
+def induced(run, profile, *, degree=48, dt=5):
     """Return induced Br in nT at RE for prescribed currents."""
     times, s, (br,), recover = contour(run["times"], [run["br"]], dt=dt)
-    n = np.asarray(SHBasis(48, 48).n)
+    n = np.asarray(SHBasis(degree, degree).n)
+    if br.shape[1] != len(n):
+        raise ValueError("Supply the full triangular Br spectrum for this degree.")
     g = reflection(s, max(n), profile)
+    if not np.isfinite(g).all():
+        raise ArithmeticError("Nonfinite Earth reflection on this contour.")
     return times, recover(-br * g[:, n - 1] * (SPHERE / RE) ** (2 * n + 1))
 
 

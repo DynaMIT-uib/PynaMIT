@@ -2,6 +2,8 @@
 
 **Use the stiff inductive solution with a layered Earth observation for minute changes.** In this event, Earth induction explains 30.4–37.5% of the missing horizontal RMS at fixed currents. Switching between the archived conductance maps has a much smaller effect, as does allowing the induced field to act back on the currents. The largest discrepancy also appears in the parent MAGE calculation. A single amplitude factor would overcorrect the rapid response at lower latitudes.
 
+The [Alaska resolution test](SC_AURORA.md) separates the strength of the disturbance from its spatial contrast, verifies the native FAC sampling and tests how much concentrating the same current could change the signal.
+
 ## Ground test
 
 Keep the [replay](SC_REPLAY.md) geometry, 2011 IGRF, 6/4 magnetic solve, 48/11 current moments, 18:25 UTC TIE-GCM sheet, exterior and +45 s spacecraft clock. Compare signed geographic north and east changes at the same stations and times. Use four differences of five definitive filtered minute means from 18:29 through 18:33, and centered 20 s changes at 181 one-second centers from 18:30 through 18:33. The latter overlap heavily. RMS means the square root of the average **squared vector length** over sites and times. RMSE applies the same operation to prediction minus observation. Station observations enter only in the comparison.

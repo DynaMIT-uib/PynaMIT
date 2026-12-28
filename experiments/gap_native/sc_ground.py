@@ -45,7 +45,7 @@ def incident_horizontal(coords, mesh, db, *, vacuum=None):
     return np.stack(out)
 
 
-def ground_rows(coords, conductor=None, *, vertical=False):
+def ground_rows(coords, conductor=None, *, vertical=False, degree=48):
     """Map GEO Br at RE to WGS84 north, east and optional down.
 
     conductor is an optional perfect image radius in m. This tests the
@@ -55,7 +55,7 @@ def ground_rows(coords, conductor=None, *, vertical=False):
     radius = np.hypot(z, rho)
     geocentric = np.arctan2(z, rho)
     grid = SphericalGrid(theta=90 - np.degrees(geocentric), phi=np.degrees(lon))
-    basis = SHBasis(48, 48)
+    basis = SHBasis(degree, degree)
     y, gradient = _basis_values(basis, grid)
     n = np.asarray(basis.n)
     scale = (radius[:, None] / RE) ** (n - 1)
