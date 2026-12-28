@@ -895,7 +895,9 @@ def magnetic_summary():
             print(name, "closed then cap RMS, difference (pA/m²), %", *np.round(report, 5))
 
 
-def shell_study(cells, *, graded=False, quadrature=None, grid=(24, 30, 36, 16, 6, 8)):
+def shell_study(
+    cells, *, graded=False, quadrature=None, currents=False, grid=(24, 30, 36, 16, 6, 8)
+):
     """Sweep coupled radial Green solutions for a synthetic wave.
 
     Supply the number of radial shells, or zero for the polynomial
@@ -908,6 +910,8 @@ def shell_study(cells, *, graded=False, quadrature=None, grid=(24, 30, 36, 16, 6
     from scipy.sparse import eye
 
     from experiments.gap_native.angular_maps import map_values, probes
+    from experiments.gap_native.continuity_maps import edge_apices
+    from experiments.gap_native.current_green import CurrentGreen, solve_currents
     from experiments.gap_native.global_induction import (
         angular_state,
         angular_system,
@@ -918,6 +922,8 @@ def shell_study(cells, *, graded=False, quadrature=None, grid=(24, 30, 36, 16, 6
     from experiments.gap_native.weak_study import degree_mask
 
     cols, rows, steps, degree, order, profiles = grid
+    if currents and not cells:
+        raise ValueError("Use a positive shell count for current-space work.")
     out = ROOT.parent / "gap-radial-2026-12-28"
     out.mkdir(exist_ok=True, parents=True)
     if cells < 0 or (graded and not cells):
@@ -931,6 +937,8 @@ def shell_study(cells, *, graded=False, quadrature=None, grid=(24, 30, 36, 16, 6
         shells = np.linspace(0, 1, cells + 1) ** 2
     if quadrature is not None:
         prefix = f"q{quadrature}-" + prefix
+    if currents:
+        prefix = "current-" + prefix
     options = dict(
         grid_options("cap6"),
         sheet_panels=COARSE,
@@ -950,10 +958,41 @@ def shell_study(cells, *, graded=False, quadrature=None, grid=(24, 30, 36, 16, 6
     snapshot = tie_snapshot()
     start = perf_counter()
     model = assemble(
-        chart, **options, speed=0, snapshot=snapshot, sample_apex=probes(), incoming=smooth_wave
+        chart,
+        **options,
+        speed=0,
+        snapshot=snapshot,
+        sample_apex=edge_apices(37) if currents else probes(),
+        incoming=smooth_wave,
     )
     print("assembled", prefix, len(model["H"]), perf_counter() - start, flush=True)
     delay = delays(model)
+    if currents:
+        green = CurrentGreen(model)
+        for period in (60, 10, 5):
+            s = (1 + 2j * np.pi) / period
+            start = perf_counter()
+            state = solve_currents(green, s, delay)
+            elapsed = perf_counter() - start
+            d = diagnose(model, state, s)
+            fields = map_values(model, state, s, sample_rim=False)
+            a, b = (x[:, :2] for x in state["current"][:2])
+            path = out / f"{prefix}-{degree}-{order}-{period}.npz"
+            np.savez(
+                path,
+                z=state["z"],
+                steps=state["iterations"],
+                elapsed=elapsed,
+                defect=state["current_residual"],
+                work=d["error"],
+                div=d["div"],
+                jump=np.linalg.norm(a + b) / np.linalg.norm(a),
+                magnetic=d["magnetic"],
+                joule=d["joule"],
+                **fields,
+            )
+            print(path.name, state["iterations"], d["error"], elapsed, flush=True)
+        return
     space = model["space"]
     width = space["low"].shape[1]
     phases = np.tile(space["basis"].m, 2 * cells + 1 if cells else 7)
@@ -1110,6 +1149,7 @@ if __name__ == "__main__":
             "magnetic-fine",
             "magnetic-summary",
             "shells",
+            "currents",
             "shell-summary",
             "direct-summary",
         ],
@@ -1124,8 +1164,14 @@ if __name__ == "__main__":
     parser.add_argument("--grid", nargs=6, type=int, default=(24, 30, 36, 16, 6, 8))
     args = parser.parse_args()
     case = args.case
-    if case == "shells":
-        shell_study(args.shells, graded=args.graded, grid=args.grid, quadrature=args.quadrature)
+    if case in ("shells", "currents"):
+        shell_study(
+            args.shells,
+            currents=case == "currents",
+            graded=args.graded,
+            grid=args.grid,
+            quadrature=args.quadrature,
+        )
     elif case in ("shell-summary", "direct-summary"):
         shell_summary(direct=case == "direct-summary")
     elif case in ("sphere", "geo"):

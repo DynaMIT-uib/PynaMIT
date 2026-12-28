@@ -466,6 +466,129 @@ Across 24 unrestricted solutions the maximum relative work, magnetic stationarit
 
 Keep the direct calculation as an experimental reference. The archive test below evaluates broad current exchange separately. It cannot validate the weak equatorial prediction for this synthetic driver.
 
+## Eliminating magnetic potential in current space
+
+### Which operator is physical?
+
+Let \(i\) contain every ray current and the independent sheet stream. In the following equations the current inner product includes the ray quadrature weights. Let \(B i\) be the total load on the gradient tests, including the stream contribution at the inner surface. With the convention for \(B\) used in the code, twice the magnetic energy in joules is
+
+\[
+ (i,L_0i) + 2\,\mathrm{Re}\,\psi^* B i + \psi^* H \psi .
+\]
+
+Here \(L_0\) includes the raw line metric and sheet self work. The gradient metric \(H\) includes both insulating continuations. Stationarity gives \(\psi=-H^{-1}B i\). Factor the Green operator as \(H^{-1}=W^*W\). The flux linkage in webers is
+
+\[
+ L i=L_0 i - F^* F i,\qquad F=W B.
+\]
+
+This is an inductance on currents alone. The negative term removes gradient work from an already constructed particular field. Using the opposite sign or dropping the local term gives the wrong physics. The same ray weights must appear exactly once in the work. Extra sampling rays receive the induced field with zero source weight. The positive magnetic square before minimization implies nonnegative minimized work. Reciprocity follows immediately from the common factor and its adjoint.
+
+For shell-mean sources the nodal part of \(H^{-1}\) for each geographic harmonic is exactly
+
+\[
+ G_{jk} = \frac{\exp[-(n+1/2)|z_j-z_k|]}{4\pi\mu_0 R_I}.
+\]
+
+The denominator includes the Schmidt angular norm. Write \(\rho_j=\exp[-(n+1/2)(z_{j+1}-z_j)]\). For nodal loads \(b_j\), start at the outer node with \(v_K=b_K\) and sweep inwards using \(v_j=b_j+\rho_j v_{j+1}\). The projected work is
+
+\[
+ b^*G b = \frac{|v_0|^2+\sum_{j=1}^K(1-\rho_{j-1}^2)|v_j|^2}{4\pi\mu_0 R_I}.
+\]
+
+The transpose sweep supplies the reverse interaction. The local zero-trace source and radial monopole have diagonal work. Remove the geographic overlap of the additional cap gradients by a Schur complement before factoring their remaining work. This gives a linear radial cost per geographic harmonic for a fixed number of input columns.
+
+Direct profile integration changes the discrete metric. The sampled geographic gradients need not be orthogonal. In this case use an inverse Cholesky factor of the sampled \(H\), preserving reciprocity and the original positive square. Applying the diagonal continuum formula to that sampled metric would mix two different quadratures. Neither route recovers the angular modes or radial functions omitted from the original calculation.
+
+### Continuous radial check
+
+The same projection has a useful current-only form before radial discretization. Take one nonconstant harmonic, \(a=n+1/2\), \(\sigma=\sqrt{n(n+1)}\). Write \(h,t\) for the coefficients of \(r^{3/2}R_I H_p\) along \(Y\hat r\) and \(\nabla_\Omega Y/\sigma\). The toroidal component is unchanged by the projection. In log radius the gradient of the transformed potential has columns \(D=(\partial_z-1/2,\sigma)^T\). Its normal operator on the whole line is \(D^*D=-\partial_z^2+a^2\).
+
+For clarity consider just the particular field on \([0,d]\), the free sheet \(\chi\) at zero, and no cap correction. Below zero the particular field is minus the gradient of the regular extension of \(\chi\). Above \(d\) it vanishes. Sweep outwards with
+
+\[
+ p'+a p = n h + \sigma t,\qquad p(0^+)=-n\chi.
+\]
+
+In units of \(\mu_0 R_I\) times the angular norm, the work to **subtract** from the raw form is
+
+\[
+ \int_0^d |h-p|^2\,dz + |p(d)|^2/(2a).
+\]
+
+Indeed, \((\partial_z+a)(h-p)=-D^*(h,t)^T\) on the extended line, with \(p=h\) in the interior vacuum. The field \(p\) is continuous, while \(h-p\) retains the jumps of \(h\). This accounts for the local term that would be lost by differentiating the kernel only away from its diagonal. No wire radius or smoothing length is needed.
+
+For the sectoral two-sheet example above, \(f=e^{-(n-1)z/2}\), \(h=-nf/2\), \(t=\sigma f\) and \(p=n[f-(1+\chi)e^{-az}]\) for unit ray amplitude. Integrating this square with 64 Gauss points at radius ratio 2.98 reproduced every entry of the analytic two-current work matrix within 2.3e-15 relative error at degrees 1, 2, 6 and 16. This independent test starts with known angular coefficients at each radius. In IGRF the hard step is obtaining those coefficients from weighted curved tubes without losing the work identity.
+
+
+### Coupling back to the currents
+
+The cold solver uses \(y=-F i\) as an auxiliary set of current moments. Eliminate the through currents, one pair of kinetic profiles per leg and the free sheet using their exact response to these moments. For any proposed values of the remaining profiles solve the low equations including their forcing by those profiles. Apply the reciprocal interaction and the sheet voltage, then solve the full local ray equations with the same apex and exterior laws. At a fixed point the updated high profiles equal their proposed values. The low equations then agree by uniqueness. GMRES solves this linear residual in kinetic coordinates weighted by the square root of the ray weights. Changing the number of profiles eliminated first changes the preconditioner. All profiles still contribute to the answer.
+
+The factorization avoids constructing a dense current matrix. The standard grid has 50,400 independent weighted ray coefficients after matching closed apices and 441 sheet coefficients. One dense real matrix would occupy 20.7 GB. There is still a dense auxiliary factorization of the original magnetic plus sheet dimension, 2257 for four shells and 3685 for eight. The direct variant also factors the magnetic Gram once. This limits the possible savings. No new physical parameter or evolving state enters the model.
+
+### Validation on the same wave
+
+The independent sectoral-sheet test now measures mutual work using only the current operator. Other tests cover unequal radial intervals, both endpoints, reciprocity, the largest fraction of raw work removed over all currents in a small model, zero-weight probes and equivalence for two choices of preconditioner. Tests with a deliberately insufficient iteration budget require an explicit failure.
+
+Use the preceding degree-16 IGRF grid with maximum order 6. The current calculation includes all 37-bin latitude edges and omits unused rim probes. At four shells the largest relative difference in the central five FAC rows from the existing coupled solution was \(2.09\times10^{-9}\) for shell means and \(5.66\times10^{-9}\) for direct integration. The figures below use direct integration at three Gauss points per intersection. Changes use the finer map as denominator.
+
+| Quantity | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Current iterations, four shells | 14 | 36 | 48 |
+| Current iterations, eight shells | 15 | 66 | 86 |
+| Central five RMS, eight shells (pA/m²) | 27.206 | 9.309 | 6.274 |
+| Central five, four to eight shells | 12.80% | 52.11% | 61.12% |
+| Central five, six to eight shells | 5.24% | 32.10% | 35.39% |
+| Same change (pA/m²) | 1.427 | 2.988 | 2.221 |
+| Closed, six to eight shells | 4.31% | 21.85% | 22.03% |
+| Driven cap, six to eight shells | 0.040% | 0.134% | 0.425% |
+
+Over the nine current solves the maximum relative kinetic iteration residual was 9.72e-11, the work residual 4.52e-13, the magnetic stationarity residual 3.45e-11 and the apex imbalance 9.01e-15. These test the solved equations. The much larger FAC differences under refinement remain a spatial problem.
+
+### A sensitive test at fixed current
+
+Let \(i_K\) be the solved currents and \(L_K\) the current-space inductance on the K-shell grid. Use the **same current** in both work evaluations. For each period recover the ray currents using \(z\) from the corresponding solve, on a common grid containing only the weighted rays and the 37-bin edges. Keep the free sheet coefficients in the current vector. Form the three by three matrix
+
+\[
+ W^{(K)}_{ab} = (i_a,L_K i_b),\qquad a,b\in\{4,6,8\}.
+\]
+
+Each column requires one call to `CurrentGreen.inductance`. Multiply each ray linkage by its weight, then take the complex inner product with the test currents and add the sheet term. The maximum relative Hermitian defect was below 2e-15. Each diagonal entry for its own solution agreed with the independently reconstructed magnetic work.
+
+For a test vector \(u\), evaluate \(100[(u,L_Ku)/(u,L_8u)-1]\). The second pair of rows uses the actual direction in which the solution changed. The last two rows use the same eight-shell norm for both solutions and take the square root of the work ratio.
+
+| Relative change or distance | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Work of \(i_8\), four vs eight shells | 0.0267% | 0.0430% | 0.0774% |
+| Work of \(i_8\), six vs eight shells | 0.0117% | 0.0226% | 0.0322% |
+| Work of \(i_4-i_8\), four vs eight shells | 24.05% | 54.69% | 92.58% |
+| Work of \(i_6-i_8\), six vs eight shells | 9.28% | 14.80% | 17.34% |
+| Distance of \(i_4\) from \(i_8\) relative to \(i_8\) | 0.67% | 1.71% | 1.94% |
+| Distance of \(i_6\) from \(i_8\) relative to \(i_8\) | 0.21% | 1.36% | 1.52% |
+
+The total inductive work is dominated by currents common to both solutions. A small change in that work can hide poor resolution of the current directions that distinguish the solutions. The test uses only three solutions and gives no bound on arbitrary currents. Four and eight uniform shells are nested. Six and eight have different interior knots, so their work need not be monotone in every direction.
+
+### Can the cheaper maps reconstruct the finer one?
+
+Fit a complex linear combination of the four- and six-shell FAC maps to the eight-shell values. Do the fit separately for each frequency and region with the same area weights. Even with the target supplied to the fit, the minimum relative residual on the central five rows is 4.15%, 17.29% and 22.95%. This lower bound applies to any two scalar coefficients multiplying those maps, including extrapolation in shell width. It does not exclude a better current basis.
+
+A predictive test is to use the two coarser current solutions as a trial and test space for the eight-shell operator. Let \(V=(i_4,i_6)\), \(f\) be the common drive, and \(D_s\) collect all nonmagnetic terms including the exterior response. At fixed \(s\) the coarse equations give \(D_s i_k=f-sL_k i_k\) when tested against compatible currents. Thus column \(k\) of the two by two projected system is
+
+\[
+ V^* f + s V^*(L_8-L_k)i_k,\quad k=4,6.
+\]
+
+Use \(V^*f\) as the right hand side. This test needs no eight-shell reference current to compute its two coefficients. Applying them to the two coarse maps left 5.00%, 35.70% and 38.10% differences from the central eight-shell maps. The small space misses important current changes during the fast probes.
+
+The magnetic minimization itself helps explain the sensitivity. With eight shells, the fraction of raw magnetic work left after projection was 96.51%, 96.76% and 95.32% for \(i_8\). For \(i_6-i_8\) only 2.53%, 28.05% and 24.36% remained. The difference contains a much larger fraction of removable gradient work in this representation. This ratio depends on the choice of particular field. It does not establish that the entire weak response is a gauge artefact.
+
+### Cost of current elimination
+
+For the four-shell direct model I timed consecutive solves on the same machine with shared geometry and one BLAS thread. Each method solves on the same active rays and recovers all the probe values afterwards. Include the active-ray selection, factorizations and final state recovery. Exclude initial model assembly and diagnostics. The dense angular calculation took 40.7, 42.5 and 31.6 s. The current calculation took 22.5, 44.1 and 30.3 s. These are single runs with other jobs active. They do not establish a general speedup. The current iteration is useful for examining magnetic work on selected current systems. Changing the order of elimination alone cannot give cheaper spatial convergence.
+
+I would keep the current operator as an independent work and sensitivity diagnostic. A resolution test for weak currents should measure the work of the correction as well as the local FAC itself. Agreement on the total magnetic energy or on the directly driven cap is insufficient to establish the accuracy of the induced equatorial signal.
+
 ## Test using the Dong MAGE archive
 
 The native GAMERA face near 1.99 Earth radii is slightly aspherical. Contract the jump field with the actual surface normal, subtracting the decaying potential continuation of its normal component. With positive electric gradient coordinates in this diagnostic, outward normal \(n\), labels \(a=(L,\phi)\) and area per label pair \(A_s\), the power-conjugate current is
@@ -528,6 +651,11 @@ python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 3 --g
 python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 3 --grid 48 30 36 12 6 8
 python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 3 --grid 24 30 36 20 6 8
 python -m experiments.gap_native.igrf_sweep direct-summary
+python -m experiments.gap_native.igrf_sweep currents --shells 4
+for k in 4 8
+do
+    python -m experiments.gap_native.igrf_sweep currents --shells "$k" --quadrature 3
+done
 python -m experiments.gap_native.mage_lateral_budget
 python -m experiments.gap_native.mage_validation
 python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_weak_fold.py tests/test_gap_weak_response.py tests/test_gap_mage_validation.py
