@@ -59,3 +59,5 @@ This improves the minute result at all five shifts. The 20 s error changes from 
 A direct prescribed-field solve reproduces the normalized lower potential and leg currents within $5.7\times10^{-12}$ relative error in the sampled tests. The maximum work residual across 2597 frequency solves was below $5\times10^{-15}$ of incident power. A separate Cartesian station calculation agrees within $4\times10^{-13}$ nT. For the restored source a direct Biot–Savart check at three times and six directions differs by at most 0.00142 nT in radial field. Degree 8 and 10 give 0.418712 and 0.418714 minute RMSE.
 
 Keep the physical return for a two-way formulation that must account for energy exchange. Ground agreement here provides no reason to prefer it for one-way prediction. The experiment conditions on an archived incoming mode. It cannot recover later changes to that input from exterior feedback, other wave polarizations or a fully coupled rerun. The poor high-latitude fit remains.
+
+The [peak timing study](SC_TIMING.md) locates the early compression in the archived currents and tests the Boris term, cold plasma mass and orbital timing independently.
