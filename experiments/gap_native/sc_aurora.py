@@ -191,8 +191,14 @@ def radial_moments(east, north, theta, weights, basis):
     return -1e9 * MU0 / 2 * (RE / (1000 * MIX_RADIUS)) ** (basis.n - 1) * result
 
 
-def cap_spectra(archive, degree=90):
-    """Compute applied Br from ReMIX sheets with zero extension."""
+def cap_spectra(archive, degree=90, *, split=False, reference=0):
+    """Compute applied Br from ReMIX sheets with zero extension.
+
+    Hold the conductances at one reference frame for "frozen".
+    With split=True also project the conductance change acting on
+    the reference E, and the product of both changes. Their sum
+    with "frozen" recovers Hall plus Pedersen at every time.
+    """
     if not 1 <= degree < 180:
         raise ValueError("Use degrees below the longitude Nyquist limit.")
     colat, pedersen, hall, et, ep = cap_fields(archive)
@@ -210,10 +216,19 @@ def cap_spectra(archive, degree=90):
     edges = np.r_[0, (colat[1:] + colat[:-1]) / 2, colat[-1]]
     weights = np.tile(-np.diff(np.cos(edges)), 2)
     basis = SHBasis(degree, degree)
-    east = np.stack((-h * en / d, p * ee, p[0] * ee - h[0] * en / d))
-    north = np.stack((h * ee / d, p * en / d**2, p[0] * en / d**2 + h[0] * ee / d))
-    moments = radial_moments(east, north, theta, weights, basis)
-    return dict(zip(("Hall", "Pedersen", "frozen"), moments, strict=True))
+
+    def project(p, h, e, n):
+        return radial_moments(p * e - h * n / d, p * n / d**2 + h * e / d, theta, weights, basis)
+
+    p0, h0 = p[reference], h[reference]
+    result = dict(
+        Hall=project(0, h, ee, en), Pedersen=project(p, 0, ee, en), frozen=project(p0, h0, ee, en)
+    )
+    if split:
+        e0, n0 = ee[reference], en[reference]
+        result["conductance"] = project(p - p0, h - h0, e0, n0)
+        result["mixed"] = project(p - p0, h - h0, ee - e0, en - n0)
+    return result
 
 
 def pair_changes(coords, spectra, degree=90, delay=45, earth="BC"):

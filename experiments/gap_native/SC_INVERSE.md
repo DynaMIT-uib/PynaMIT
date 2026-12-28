@@ -86,6 +86,8 @@ Hall and Pedersen contribute about 131 of the modeled 149 nT sum. The sum change
 
 Thus an amplitude error alone misses a spatial change. The [sampling limit](SC_AURORA.md) and [return sensitivity](SC_FEEDBACK.md) constrain two explanations but cannot identify which combination of external forcing, local electric field, spatial conductance, current closure or regional Earth response caused it. There is no basis here for fitting a gain or changing the reduced solver.
 
+The [independent radar and induction tests](SC_ATTRIBUTION.md) now separate the simulated electric and conductance terms and test how the current responds when the field can adjust.
+
 ## Reproduce the central comparison
 
 Run in the NumPy environment at repository root. The section uses the same MAGE direction for all reconstructions. Change the power to test spatial ambiguity. For the clock control, change the delay in the forward spectrum and cap comparison only.

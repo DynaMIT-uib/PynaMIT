@@ -380,7 +380,6 @@ def conductances(path, index=149, *, floor=True):
     from types import SimpleNamespace
 
     import h5py
-    from scipy.interpolate import RegularGridInterpolator
 
     from pynamit.workflows.mage.tiegcm import _apply_conductance_floor, _integrate_tiegcm_step
 
@@ -390,6 +389,12 @@ def conductances(path, index=149, *, floor=True):
     p, h = fields["SP"], fields["SH"]
     if floor:
         p, h = _apply_conductance_floor(p, h)
+    return _sheet_interpolator(lat, lon, p, h)
+
+
+def _sheet_interpolator(lat, lon, p, h):
+    from scipy.interpolate import RegularGridInterpolator
+
     values = np.stack((p, h), axis=-1)
     grid = (lat, np.r_[lon, lon[0] + 360])
     interpolate = RegularGridInterpolator(grid, np.concatenate((values, values[:, :1]), axis=1))

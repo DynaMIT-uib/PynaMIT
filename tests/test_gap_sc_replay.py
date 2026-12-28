@@ -394,3 +394,37 @@ def test_directional_power(monkeypatch):
         change = result["all", 1800, 1980, v]
         assert change["net"] == ref["net"]
         np.testing.assert_allclose(change["ratio"], 1 / 9)
+
+
+@pytest.mark.parametrize("degree", [5, 9])
+def test_radial_feedback_energy(shell_model, degree):
+    """Check both vacuum extensions of the normal field."""
+    from experiments.gap_native.global_fields import RI, interior_coefficients
+    from experiments.gap_native.global_induction import diagnose, solve, with_reference
+    from experiments.gap_native.matched_study import delays
+    from experiments.gap_native.sc_attribution import radial_only
+    from experiments.gap_native.surface_modes import current_trace
+
+    model = radial_only(shell_model, degree)
+    rng = np.random.default_rng(24)
+    shape = (2, len(model["legs"][2]["w"]), 2)
+    driven = with_reference(model, rng.normal(size=shape) * 1e3, rng.normal(size=shape) * 1e4)
+    s = 0.03 + 0.15j
+    state = solve(driven, s, return_time=delays(driven))
+    diag = diagnose(driven, state, s)
+    space = driven["space"]
+    c = current_trace(driven, state)
+    trace = space["trace_basis"]
+    n = np.asarray(trace.n)
+    use = n <= degree
+    w = 4 * np.pi * MU0 * RI * n / (n + 1)
+    assert diag["magnetic"] == pytest.approx(w[use] @ abs(c[use]) ** 2, rel=1e-9)
+    assert diag["error"] < 1e-8
+    basis = space["interior_basis"]
+    trial = interior_coefficients(space, state["z"])
+    keep = (np.asarray(basis.n) <= degree) & (np.asarray(basis.m) <= max(trace.m))
+    # Almost cancelled coefficients need a common field scale.
+    assert np.linalg.norm(trial[keep] - c[use]) < 1e-9 * np.linalg.norm(c[use])
+    np.testing.assert_array_equal(trial[~keep], 0)
+    with pytest.raises(ValueError):
+        radial_only(shell_model, 10)

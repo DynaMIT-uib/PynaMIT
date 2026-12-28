@@ -85,3 +85,81 @@ def test_degree_control(tmp_path):
     assert image[-1, 60 * 61 // 2 - 1] < 0
     with pytest.raises(ValueError):
         induced(data, PROFILES["BC"])
+
+
+def test_cap_split_and_scale_ambiguity(monkeypatch):
+    """Reciprocal rescaling preserves both magnetic moments."""
+    from experiments.gap_native import sc_aurora
+
+    rng = np.random.default_rng(28)
+    shape = (4, 2, 5, 360)
+    theta = np.linspace(0.1, 0.6, shape[2])
+    p, h = rng.uniform(1, 5, size=(2, *shape))
+    et, ep = rng.normal(scale=0.01, size=(2, *shape))
+    a = np.arange(1, 5)[:, None, None, None]
+
+    def spectra(p, h, et, ep):
+        monkeypatch.setattr(sc_aurora, "cap_fields", lambda _: (theta, p, h, et, ep))
+        return sc_aurora.cap_spectra(None, 6, split=True, reference=1)
+
+    original = spectra(p, h, et, ep)
+    scaled = spectra(p / a, h / a, et * a, ep * a)
+    for label in ("Hall", "Pedersen"):
+        np.testing.assert_allclose(scaled[label], original[label], atol=1e-13)
+    assert np.linalg.norm(scaled["frozen"] - original["frozen"]) > 0.1
+    for x in (original, scaled):
+        np.testing.assert_allclose(
+            x["frozen"] + x["conductance"] + x["mixed"], x["Hall"] + x["Pedersen"], atol=1e-13
+        )
+        for label in ("conductance", "mixed"):
+            np.testing.assert_array_equal(x[label][1], 0)
+    steady = spectra(p, h, np.broadcast_to(et[1], shape), np.broadcast_to(ep[1], shape))
+    np.testing.assert_array_equal(steady["mixed"], 0)
+    np.testing.assert_allclose(steady["conductance"], original["conductance"], atol=1e-13)
+
+
+def test_scale_caps(monkeypatch):
+    """Separate the multipliers and taper in both hemispheres."""
+    from experiments.gap_native import sc_attribution as attr
+
+    monkeypatch.setattr(attr, "_geographic_grid_in_sm", lambda lat, lon, _: (lat, lon))
+
+    def sheet(theta, phi):
+        return np.ones_like(theta), np.full_like(theta, 2.0)
+
+    scaled = attr.scale_caps(sheet, 4, 0.5)
+    theta = np.array([0.0, 25.0, 30.0, 35.0, 90.0, 150.0, 180.0])
+    p, h = scaled(theta, theta * 0)
+    np.testing.assert_allclose(p, [4, 4, 2.5, 1, 1, 2.5, 4])
+    np.testing.assert_allclose(h, [1, 1, 1.5, 2, 2, 1.5, 1])
+    with pytest.raises(ValueError):
+        attr.scale_caps(sheet, 0, 1)
+
+
+def test_pfisr_species_mobility():
+    """One ion at unit magnetization and magnetized electrons."""
+    from experiments.gap_native.sc_pfisr import conductivity
+    from scipy.constants import atomic_mass, e
+
+    ne = np.array([1e11])
+    field = np.array([5e-5])
+    mass = np.array([30.0])
+    fit = np.zeros((1, 2, 4))
+    fit[..., 0] = 1
+    fit[0, 0, 2] = e * field[0] / (mass[0] * atomic_mass)
+    value = conductivity(ne, field, mass, fit)
+    np.testing.assert_allclose(value, [[0.5, 0.5]] * (ne * e / field))
+    fit[0, 0, 2] = 0
+    np.testing.assert_array_equal(conductivity(ne, field, mass, fit), 0)
+
+
+def test_pfisr_sampling():
+    """Honor gate masks, common layer bounds and the model clock."""
+    from experiments.gap_native.sc_pfisr import START, _average, _columns
+
+    h = np.array([[100.0, 120.0, 146.0], [99.0, 110.0, 147.0]]) * 1e3
+    mask = np.array([[True, True, True], [True, False, True]])
+    sigma = np.column_stack((np.ones(mask.sum()), h[mask] / 1e3))
+    np.testing.assert_allclose(_columns(h, mask, sigma), np.array([[1.0, 123.5]] * 2) * 43e3)
+    t = np.arange(0, 60, 10)
+    assert _average(t, 2 * t, START + np.array([47, 83]), 45) == pytest.approx(40)
