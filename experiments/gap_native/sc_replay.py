@@ -25,6 +25,7 @@ from experiments.gap_native.lower_density import tie_snapshot
 from experiments.gap_native.mage_validation import vacuum_modes
 from experiments.gap_native.matched_study import TOP, delays
 from experiments.gap_native.reduced import discretization
+from experiments.gap_native.surface_modes import current_trace
 from pynamit.simulation.electrodynamics.gap_tubes import _direction
 
 RM = 2.98 * RE
@@ -155,21 +156,84 @@ def contour(times, data, dt=5, period=960, damping=8):
     return knots, s, [transform(a) for a in data], recover
 
 
-def replay(model, times, voltage, current, *, delay_scale=1, **inversion):
-    """Geographic Schmidt Br coefficients (nT) at RE."""
+def _ground_columns(space, degree, order):
+    """Keep full radial resolution in the core and one test outside.
+
+    In the direct shell basis u = sqrt(r) psi the continuation of
+    a ground harmonic is exp(-(n+1/2) log r). Nodal interpolation
+    represents it exactly with zero bubbles. Preserve the radial
+    monopole, all cap modes and all inner trace values.
+    """
+    from scipy.sparse import coo_matrix, eye
+
+    base = space.get("base", space)
+    if "shell_rule" not in base:
+        raise ValueError("Use direct radial shell quadrature.")
+    edges = base["shell_edges"]
+    n, m = np.asarray(base["basis"].n), np.asarray(base["basis"].m)
+    if not (1 <= degree <= n.max() and 0 <= order <= min(degree, m.max())):
+        raise ValueError("Choose a core within the assembled angular basis.")
+    k = len(n)
+    core = (n <= degree) & (m <= order)
+    keep = np.ones(space["low"].shape[1], dtype=bool)
+    keep[k : (2 * len(edges) - 1) * k] = np.tile(core, 2 * (len(edges) - 1))
+    trial = eye(len(keep), format="csc")[:, keep]
+    high = np.flatnonzero(~core)
+    rows = k * np.arange(1, len(edges))[:, None] + high
+    values = np.exp(-edges[1:, None] * (n[high] + 0.5))
+    cols = np.broadcast_to(high, rows.shape)
+    return trial + coo_matrix((values.ravel(), (rows.ravel(), cols.ravel())), shape=trial.shape)
+
+
+def _project(model, trial):
+    """Restrict magnetic work on both sides for the replay only."""
+    from scipy.sparse import block_diag, eye
+
+    space = model["space"]
+    transform = block_diag((trial, eye(len(model["f"]))), format="csc")
+    h = transform.T @ (model["H"] @ transform)
+    legs = []
+    for leg in model["legs"]:
+        b = leg["B"]
+        reduced = (b.reshape(-1, trial.shape[0]) @ trial).reshape(*b.shape[:2], -1)
+        legs.append(dict(leg, B=reduced))
+    return dict(model, H=h, legs=legs, space=dict(space, low=space["low"] @ trial))
+
+
+def replay(model, times, voltage, current, *, delay_scale=1, core=None, **inversion):
+    """Geographic Schmidt Br coefficients (nT) at RE.
+
+    With trace_modes, recover br from the solved currents and
+    retain trial_br for comparison. Omitted harmonics are zero
+    in br. The optional (degree, order) core compresses only
+    the magnetic gradients during the solve.
+    """
+    if core is not None:
+        model = _project(model, _ground_columns(model["space"], *core))
     knots, frequencies, (v, i), recover = contour(times, [voltage, current], **inversion)
     delay = delays(model)
     delay = np.full_like(delay, np.inf) if delay_scale is None else delay * delay_scale
     space = model["space"]
     degree = np.asarray(space["interior_basis"].n)
     radial = -1e9 * MU0 / RI * degree * (RE / RI) ** (degree - 1)
-    fields, work = [], []
+    fields, work, moments = [], [], []
+    trace = space.get("trace_basis")
+    if trace is not None:
+        order = np.asarray(space["interior_basis"].m)
+        keep = (degree <= max(trace.n)) & (order <= max(trace.m))
     for s, v0, i0 in zip(frequencies, v, i, strict=True):
         driven = with_reference(model, v0, i0)
         state = solve(driven, s, return_time=delay)
         work.append(diagnose(driven, state, s)["error"])
         fields.append(radial * interior_coefficients(space, state["z"]))
-    return dict(times=knots, br=recover(np.stack(fields)), work=np.max(work))
+        if trace is not None:
+            moments.append(radial[keep] * current_trace(driven, state))
+    result = dict(times=knots, br=recover(np.stack(fields)), work=np.max(work))
+    if trace is not None:
+        result["trial_br"] = result["br"]
+        result["br"] = np.zeros_like(result["trial_br"])
+        result["br"][:, keep] = recover(np.stack(moments))
+    return result
 
 
 def dong_fields(points_re, times, source):
@@ -282,7 +346,7 @@ def conductances(path, index=149):
     return evaluate
 
 
-def study(archive, output, *, uniform=False):
+def study(archive, output, *, uniform=False, trace_modes=None):
     """Replay one conductance scenario and its paired controls.
 
     The archive contains the original GAMERA tiles and TIE-GCM file.
@@ -310,6 +374,7 @@ def study(archive, output, *, uniform=False):
             order=profiles,
             speed=0,
             terminal_speed=speed,
+            trace_modes=trace_modes,
             snapshot=snapshot if profiles else None,
             conductance=sheet,
         )

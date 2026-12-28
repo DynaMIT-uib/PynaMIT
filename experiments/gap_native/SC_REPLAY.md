@@ -1,8 +1,77 @@
 # Sudden commencement on 24 October 2011
 
-**Keep stiff inductive mapping as the baseline for minute means.** In this event, resolving interior plasma inertia changes the traces but does not improve the signed ground comparison. Preserve the finite-mass option for travel times and fast waves. The remaining exterior response, spatial resolution and sheet conductances all matter. The fit is too weak to infer which exterior the magnetosphere actually has.
+**Use the currents to calculate the ground field. Keep stiff inductive mapping as the baseline for minute means.** The two interior models give almost identical minute errors once the magnetic observation is calculated consistently. The earlier apparent advantage of the stiff solution depended on how the field was measured. Travel times and rapid waveforms remain sensitive to inertia and the assumed exterior.
 
-## Revised boundary forcing
+## A magnetic observation independent of the solver basis
+
+The variable used to minimize magnetic energy is a poor way to measure a small local field when only part of its angular spectrum is represented. In particular, the free sheet stream has fine latitude structure. Reading out the full stream plus a coarse potential can omit much of the compensating field from the current system. Increasing the angular degree then changes both the solved currents and which cancellations are possible.
+
+Instead use the reciprocal magnetic moment already available in [surface_modes.py](surface_modes.py). For each Schmidt harmonic test with $r^n Y_{nm}$ below the sheet and $r^{-n-1}Y_{nm}$ above, with positions in units of $R_I$. This test is continuous. Its Dirichlet integral over all space is $(2n+1)\int Y_{nm}^2 d\Omega=4\pi$. Magnetic stationarity against this test gives the regular interior potential coefficient
+
+$$
+ c_{nm}=\frac{n+1}{2n+1}\,\chi_{nm}
+ +\frac{1}{4\pi}\int_{\rm plasma}(R_I h_p)\cdot
+ \nabla(r^{-n-1}Y_{nm})\,d^3x.
+$$
+
+Here $h_p$ is the particular field of the solved line currents. Include both legs of every closed line and both caps. The first term follows by subtracting the interior test work $n\chi_{nm}/(2n+1)$ from the sheet coefficient. The ground radial field is $-\mu_0 n c_{nm}(R_E/R_I)^{n-1}/R_I$. This linear observation costs a precomputed matrix per geometry and a contraction per frequency. It changes no current, load or model variable. The line integral still uses cell midpoints.
+
+### Matched comparison
+
+Use the revised MAGE forcing below, identical currents for each pair of observations, the spacecraft clock offset of +45 s and an insulating Earth. Keep the same geographic degree 48 and order 11 in **both** outputs. Eleven is the largest order below Nyquist on 24 longitudes. This limit alone cannot guarantee good quadrature on a deformed grid. Use the same 107 definitive and 43 one-second stations. All entries are in nT/s.
+
+| Stiff solution | Minute RMSE from potential | Minute RMSE from currents | 20 s RMSE from potential | 20 s RMSE from currents |
+|---|---:|---:|---:|---:|
+| 6/4 | 0.607 | 0.495 | 1.312 | 1.023 |
+| 8/5 | 0.594 | 0.491 | 1.263 | 1.014 |
+| 10/6 | 0.582 | 0.490 | 1.238 | 1.006 |
+| 12/7 | 0.581 | 0.490 | 1.223 | 1.000 |
+
+At 6/4 the new observation lowers the error at 81 of 107 and 39 of 43 sites. The normalized dot product with observed minute changes increases from 0.478 to 0.811. The predicted RMS is only 0.234 against 0.666 measured. For 20 s the corresponding amplitudes are 0.538 and 1.286. The model underestimates both signals. At the 64 stations outside the one-second set, minute error falls from 0.544 to 0.454. No station data enter the solve.
+
+| Change of solve degree/order | Minute spread from potential | Minute spread from currents | 20 s spread from potential | 20 s spread from currents |
+|---|---:|---:|---:|---:|
+| 6/4 to 8/5 | 0.1748 | 0.0254 | 0.3891 | 0.1439 |
+| 8/5 to 10/6 | 0.1192 | 0.0185 | 0.2691 | 0.1029 |
+| 10/6 to 12/7 | 0.0637 | 0.0111 | 0.1817 | 0.0617 |
+| 12/7 to 16/8, keeping sheet order 7 | 0.1689 | 0.0073 | 0.3314 | 0.0638 |
+
+Spread measures RMS differences of the signed predictions. Even the new 20 s spread stops falling in the last comparison. Doubling the 6/4 ray quadrature from 18 × 24 to 36 × 48 moves the new minute predictions by 0.0282 and the rapid ones by 0.1344. This includes sampling the local MAGE forcing on the finer rays, holding the continuation quadrature fixed. Raising the observation order from 11 to 23 on that finer grid moves them by 0.0055 and 0.0316. Changing the output degree from 48 to 24 on the compact grid moves them by 0.0393 and 0.1524. Angular convergence of the coupled solve at fixed observation resolution is only one part of the error.
+
+### Inertia and the exterior
+
+On the 6/4 grid, stiff and two-profile minute errors are 0.4954 and 0.4946. At 10/6 they are 0.4899 and 0.4891. At the 64 other stations they agree to 0.0004 at both resolutions. The inertia effect on the signed minute traces is 0.0189 and 0.0192, smaller than the ray refinement change. At 20 s the corresponding effects are 0.299 and 0.255. Inertia increases the rapid errors by 0.015 and 0.012. Suppressing the shear return at 6/4 changes minute predictions by 0.0278 for stiff lines and 0.0449 with inertia. The rapid changes are 0.119 and 0.186. Neither the small error difference nor this single event determines which return law is physical.
+
+Halving the time step from 5 to 2.5 s changes the minute traces by 0.00069 and 0.00111 for stiff and inertial interiors. The 20 s differences change by 0.154 and 0.112. Their aggregate errors change little. Do not infer resolved rapid waveforms from an apparently stable error score.
+
+### Optional reduction during the solve
+
+For a more resolved calculation, retain the full radial space through degree/order 6/4. For every additional harmonic retain just its reciprocal test. In log radius $z$ the direct shell variable is $u=\sqrt r\,\psi$. The nodal values $u_j=\exp[-(n+1/2)z_j]$ with zero bubbles represent the decaying solution exactly between nodes. Use the same real restriction on both sides of the magnetic work and on its ray couplings. All sheet, cap and radial monopole coordinates remain. High-degree volume sources can require other radial functions, so this is an approximation to their **feedback**.
+
+At 12/7 with two shells this reduces the global solve from 1,411 to 1,027 coefficients. The change relative to all radial functions is 0.0030 for minute means and 0.0757 for 20 s. At 16/8 with sheet order seven the corresponding counts are 1,801 and 1,105 and changes are 0.0042 and 0.0731. This projection still assembles the full geometry once. Use it for minute responses with a refinement check. Neither approximation establishes local FAC convergence.
+
+In a paired timing check on one CPU thread, the median time for a frequency including work diagnostics and field recovery fell from 1.542 to 0.955 s. Field recovery alone took about 0.010 s in either case. We alternated the solve order at six contour indices (0, 5, 15, 35, 65, 96). The shared chart and assembly took 28.7 s and the restriction took 0.011 s. These are local timings. The 97-frequency reduced 12/7 run closed work to $4.5\times10^{-14}$ relative. Reconstructing the same harmonics from saved currents on the matched IGRF chart agreed within $1.2\times10^{-11}$ nT.
+
+### Reproduction
+
+Use the magnetic input extraction in the next section. For the matched comparisons repeat with the desired degree, order and profile count. At positive profile count also pass the frozen TIE-GCM snapshot as shown below. The 16/8 control fixes the sheet order by restricting the stream to its first seven Fourier orders and the mean. The full trial trace is returned for auditing. Apply the same order mask before scoring it. Omitting both `trace_modes` and `core` preserves the previous replay.
+
+~~~python
+from experiments.gap_native.sc_replay import assemble, conductances, discretization, replay
+
+model = assemble(
+    chart, **discretization(12, 7), trace_modes=(48, 11),
+    order=0, speed=0, conductance=conductances(tie),
+)
+full = replay(model, TIMES, v, i)
+reduced = replay(model, TIMES, v, i, core=(6, 4))
+mask = np.asarray(model["space"]["interior_basis"].m) <= 11
+trial = dict(full, br=full["trial_br"] * mask)
+~~~
+
+The sections below record earlier controls with the full degree-48 potential output. Use the reciprocal comparison above for the current assessment of inertia and angular resolution.
+
+## Revised boundary forcing and earlier potential results
 
 The magnetic reference should reproduce the field of the exterior sources inside the cut. This gives a test independent of the ionosphere. It also explains why minimizing a local normal-field error can give a misleading answer for a shaped surface.
 

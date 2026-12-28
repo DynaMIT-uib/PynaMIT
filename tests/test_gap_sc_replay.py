@@ -206,3 +206,81 @@ def test_filtered_ramp():
     values = minute_rates(obs, {"ramp": dict(times=times, br=br)})
     np.testing.assert_allclose(values["observed"][0, 0], 3.0)
     np.testing.assert_allclose(values["ramp"], values["observed"], atol=1e-12)
+
+
+@pytest.fixture(scope="module")
+def shell_model():
+    """Small matched model with a separate measurement space."""
+    from experiments.gap_native.reduced import discretization
+
+    config = discretization(5, 3, rows=15, cells=8)
+    config.update(vacuum_degree=16, fast_modes=(2, 1))
+    return assemble(background("dipole", 12), **config, order=0, speed=0, trace_modes=(9, 4))
+
+
+def test_reciprocal_columns(shell_model):
+    """Retain the exact exterior decay and both sides of the work."""
+    from experiments.gap_native.sc_replay import _ground_columns, _project
+
+    full = shell_model
+    space = full["space"]
+    base = space["base"]
+    trial = _ground_columns(space, 2, 1)
+    n, m = map(np.asarray, (base["basis"].n, base["basis"].m))
+    edges = base["shell_edges"]
+    high = np.flatnonzero((n > 2) | (m > 1))
+    assert trial.shape[0] - trial.shape[1] == 2 * (len(edges) - 1) * len(high)
+    values = trial[:, high].toarray()[: len(n) * len(edges)].reshape(len(edges), len(n), -1)
+    for j, z in enumerate(edges):
+        np.testing.assert_allclose(
+            values[j], np.eye(len(n))[:, high] * np.exp(-z * (n[high] + 0.5))
+        )
+    np.testing.assert_array_equal(_ground_columns(space, 5, 3).toarray(), np.eye(trial.shape[0]))
+    with pytest.raises(ValueError):
+        _ground_columns(space, 6, 1)
+
+    reduced = _project(full, trial)
+    rng = np.random.default_rng(526)
+    a = rng.normal(size=trial.shape[1])
+    chi = rng.normal(size=len(full["f"]))
+    z = np.r_[a, chi]
+    lifted = np.r_[trial @ a, chi]
+    np.testing.assert_allclose(z @ reduced["H"] @ z, lifted @ full["H"] @ lifted, rtol=1e-13)
+    for leg, other in zip(full["legs"], reduced["legs"], strict=True):
+        np.testing.assert_allclose(other["B"] @ a, leg["B"] @ (trial @ a), atol=1e-11)
+
+
+def test_replay_current_readout(shell_model):
+    """Recover signed moments and check the optional compression."""
+    from experiments.gap_native.global_induction import solve, with_reference
+    from experiments.gap_native.matched_study import delays
+    from experiments.gap_native.sc_replay import RI, replay
+    from experiments.gap_native.surface_modes import current_trace
+
+    model = shell_model
+    space = model["space"]
+    t = np.arange(0, 31, 10)
+    rng = np.random.default_rng(232)
+    shape = (len(t), 2, len(model["legs"][2]["w"]), 2)
+    inputs = [rng.normal(size=shape) * scale for scale in (1e3, 1e4)]
+    opts = dict(period=60, damping=3)
+    old_space = {k: v for k, v in space.items() if not k.startswith("trace_")}
+    control = replay(dict(model, space=old_space), t, *inputs, **opts)
+    result = replay(model, t, *inputs, **opts)
+    np.testing.assert_array_equal(result["trial_br"], control["br"])
+    _, s, (volt, amp), recover = contour(t, inputs, **opts)
+    traces = []
+    for j, freq in enumerate(s):
+        driven = with_reference(model, volt[j], amp[j])
+        state = solve(driven, freq, return_time=delays(driven))
+        traces.append(current_trace(driven, state))
+    n = np.asarray(space["trace_basis"].n)
+    expected = -1e9 * MU0 * n / RI * (RE / RI) ** (n - 1) * recover(np.stack(traces))
+    full = space["interior_basis"]
+    keep = (np.asarray(full.n) <= 9) & (np.asarray(full.m) <= 4)
+    assert np.linalg.norm(expected) > 0
+    np.testing.assert_allclose(result["br"][:, keep], expected, atol=2e-11)
+    assert not np.any(result["br"][:, ~keep])
+    compressed = replay(model, t, *inputs, core=(2, 1), **opts)
+    assert compressed["work"] < 1e-11
+    assert np.isfinite(compressed["br"]).all()
