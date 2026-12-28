@@ -295,7 +295,91 @@ Apply this reference to the volume load of the solved degree-16 cap currents. Se
 
 These are fractions of the **scalar correction work** for the specified subset of the particular field. This split depends on the chosen representation. It excludes the sheet stream, the closed legs and all lower degrees. It does not measure a fraction of the total magnetic energy or an error in FAC. The finer ray check re-evaluates the same global solution coefficients. The radial inverse is exact for the deposited loads. Representing each cell by its mean and transferring it to shells are still approximations.
 
-The next coupled check needs the complete shell loads and their adjoint acting back on the rays, including the free sheet, both legs and the existing line-current work. Test gradient cancellation, positivity and map convergence before using that projection in feedback. The radial reference is diagnostic only. The existing solver retains its common variational magnetic field.
+## Coupling the radial inverse to the current equations
+
+The option `radial_shells=K` in the experimental whole-line assembly replaces the geographic radial polynomials. It retains the same current degrees of freedom, stream, plasma inertia, incident generator and terminal law. The optional cap enrichment still uses its original radial order. The following derivation states precisely what is exact.
+
+### Exact work for a finite source cell
+
+For one angular mode let \(d\) be the log-radius width and \(x=\alpha d\). The two homogeneous solutions on a shell interpolate its endpoint values. Their contribution to the work matrix is
+
+\[
+ \alpha\begin{pmatrix}\coth x&-\mathrm{csch}\,x\\-\mathrm{csch}\,x&\coth x\end{pmatrix}.
+\]
+
+Each exterior endpoint contributes another \(\alpha\). The resulting tridiagonal matrix is the inverse of the nodal Green matrix. Write \(\beta=(d-2w)/\alpha^2\) with \(w=\tanh(x/2)/\alpha\). The particular solution for constant load and zero endpoint values is orthogonal in energy to the homogeneous solutions. Give this third function unit energy and call its amplitude \(b\). The exact integral of the potential is \(I=w(u_L+u_R)+\sqrt\beta\,b\). The shell means of the two gradient components, before the common \(r^{-3/2}\) factor, are
+
+\[
+ \frac{u_R-u_L-I/2}{d}Y,\qquad \frac{I}{d}\nabla_\Omega Y.
+\]
+
+This implements the same radial inverse as the two-pass reference in a symmetric system that can be condensed along with the other currents. It adds one scalar per shell and harmonic to the nodal values. These are instantaneous magnetic coefficients. No new evolution law is required. The monopole needs only one radial field per shell.
+
+### Work on traced tubes
+
+The ray cell quadrature is in apex angle. Split each cell at the actual intersections with the log shells using \(r=L\cos^2\beta_{\rm apex}\). This integrates the fraction of the native cell weight up to a turn, where \(dr/d\beta_{\rm apex}=0\). Retain the line self work including the current slope. Deposit its cell mean onto each overlapping shell. The transpose of that same deposition feeds the solved gradient back to both legs. Include the cap functions on the legs and in the vacuum remainder. The regular inner trace is still \(\chi+\psi_I\). The decaying outer trace contributes once.
+
+The traced angular quadrature does not integrate arbitrary products of harmonics exactly. For each shell, form the sample Gram matrices of \(r^{-3/2}Y\) and \(r^{-3/2}\nabla_\Omega Y\) with the fractional volume weights. Use Cholesky in increasing degree to give the discrete columns their continuum norms, \(d N_n\) and \(d n(n+1)N_n\) with \(N_n=4\pi/(2n+1)\). The first radial column is the constant angular mode. This is a quadrature correction, with potentially different changes to radial and tangential samples. It approaches identity when the sampling resolves the angular products. It does not enforce an exact pointwise gradient on the sampled rays. Check convergence separately.
+
+For nonnegative weights the squared norm of each cell average is bounded by the mean squared norm. Applying that inequality first on the ray cells and then on each log shell bounds the sampled gradient work by the exact Dirichlet work. The line, cap and gradient blocks therefore give nonnegative magnetic energy, with the two vacuum squares counted exactly once. A small-grid test minimizes over arbitrary line and stream coefficients to check the full quadratic form.
+
+### Two current sheets with known magnetic work
+
+For an aligned dipole take \(f=r^{-1/2}\sin\theta\cos\phi\), which is constant on each field line. A constant current along each ray can generate \(\nabla f\) between two radii. Solve for this current from the inner jump. Its curl consists entirely of the two surface jumps. Add a separate free stream with the same angular harmonic at the inner boundary. In the order (ray amplitude, free stream amplitude), elimination of the scalar field should leave the work matrix
+
+\[
+ \frac{2}{3}\begin{pmatrix}2v&v\\v&1\end{pmatrix},\qquad
+ v=1-b^{-3/2},
+\]
+
+in units of \(\mu_0 R_I 4\pi/3\) for outer radius \(b\). This follows from the unit self terms and mutual factor \(b^{-3/2}\) of two oppositely oriented degree-one sheets in log radius. Here the transformed radial load is constant, so even one shell is sufficient in the continuum limit of the ray integration.
+
+For \(b=2.98\) and 12 longitudes, raising the nominal rows and cells together from 12 to 36 reduces the largest relative entry error from 0.0131% to 0.00146% with one shell and from 0.253% to 0.0199% with four. Increasing the number of shells at fixed quadrature can make this test worse. The independent two-pass inverse test covers complex loads and derivative jumps through degree 32. The other tests cover current recovery, the free stream, internal cut invariance, positivity and work.
+
+### Coupled IGRF results
+
+Use the 2020 IGRF field and the Dong TIE density snapshot. Keep the same incoming wave, physical boundaries, matched exterior, regular sheet and 37 by 24 field-normal area bins. The Laplace points are \(s=(1+2\pi i)/T\). To test a low-cost calculation use 24 longitudes, 30 nominal rows, 36 cells per leg, eight line profiles, geographic degree 16 and order 6. This is a lower angular cutoff than in the full order-16 study above. No axisymmetry is assumed. Remove the highest degrees in both the trial and test space before solving. The order check also removes the corresponding sheet phases. With shell normalization this tests a subspace of the same orthogonalized columns. Rebuilding a different longitude grid can give a different result.
+
+All percentages are area-weighted complex RMS differences divided by the second map's RMS. These are sensitivity tests without an exact current map.
+
+| Comparison | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Closed RMS, six shells (pA/m²) | 13.664 | 8.514 | 4.531 |
+| Closed, degree 14 to 16 with polynomials | 32.27% | 32.88% | 60.29% |
+| Closed, degree 14 to 16 with four shells | 31.63% | 13.10% | 26.83% |
+| Closed, degree 14 to 16 with six shells | 31.30% | 17.18% | 31.25% |
+| Closed, order 4 to 6 with six shells | 11.66% | 13.06% | 17.03% |
+| Closed, four to six shells | 11.22% | 39.25% | 38.31% |
+| Same radial change (pA/m²) | 1.533 | 3.342 | 1.736 |
+| Same radial change excluding the central five rows | 12.49% | 38.78% | 31.32% |
+| Closed, polynomials to six shells | 41.94% | 79.11% | 106.23% |
+| Driven cap, degree 14 to 16 with six shells | 0.050% | 0.202% | 0.508% |
+| Driven cap, four to six shells | 0.128% | 0.367% | 1.166% |
+
+The fast weak response is sensitive to both resolutions. At 10 s the integrated magnetic energy differs by just 0.0036% when replacing four shells by six. That small difference masks a 39% change in the closed FAC. The large changes outside the central bins also argue against removing an equatorial strip.
+
+For the six-shell solution the central five latitude rows (apex latitude within 12.16° of zero) have RMS 24.99, 6.24 and 3.51 pA/m². In that band, going from four to six shells changes the response by 7.71%, 47.45% and 98.45%. The corresponding degree 14 to 16 changes are 38.75%, 35.50% and 110.66%. The central row alone changes under radial refinement by 3.13%, 28.85% and 112.88%. These are finite-area bins across both branches of the fold. They do not measure the pointwise equatorial limit.
+
+At degree 12 and order 6 with four shells, increasing rows and cells from 30 and 36 to 42 and 48 changes the closed map by 5.78%, 4.71% and 18.57%. Separately rebuilding the 30 by 36 grid at 48 longitudes changes it by 4.29%, 9.04% and 12.47%. These controls diagnose the smaller calculation only.
+
+For the six full solutions on the two uniform shell grids, the maximum relative work residual was 4.91 × 10⁻¹⁶, the magnetic stationarity residual was below 7.26 × 10⁻¹⁴ and the relative apex imbalance was below 7.08 × 10⁻¹⁵. Restricted solutions solve only the retained equations. Testing those against omitted columns gives a truncation residual. To check energy away from these particular solutions, minimize over the stream and over all independent local currents, even before imposing apex continuity. The smallest generalized eigenvalues of the remaining form relative to the magnetic potential block were 0.00343 and 0.00211 for four and six shells. The calculation uses the same Schur complement as the small dipole positivity test.
+
+The separated radial inverse is linear in shell count. The coupled solve still condenses the magnetic columns with the rays and free stream. For \(N\) nonconstant harmonics the geographic block has \((2K+1)N+K\) unknowns, including the monopoles. The total system sizes on this grid were 1903 for the polynomial control, 2257 for four shells and 2971 for six. Measurements under changing machine load do not support a wall-time speedup.
+
+### Why exact inversion can miss a local response
+
+A decaying vacuum solution has \(u=e^{-\alpha z}\). Both gradient components after removing the common radial factor are proportional to this exponential. On one shell of log width \(d\), the fraction of its squared norm preserved by cell averaging is
+
+\[
+ \frac{|\int_0^d u\,dz|^2}{d\int_0^d |u|^2\,dz}
+ =\frac{2\tanh(\alpha d/2)}{\alpha d}.
+\]
+
+This is a transfer diagnostic for one known gradient. The analytic stiffness still counts its whole magnetic energy. At degree 16, between 6500 km and four Earth radii, the fraction is 35.23% for four equal shells, 50.80% for six and 96.06% for 32. This exposes a limitation even with exact angular integration. It does not give an FAC error bound.
+
+As a control, concentrate the same number of shells near the ionosphere by placing edges at fractions (j/K)² of the log interval. The closed FAC changes by 14.45%, 34.56% and 39.83% from four to six shells. With six graded shells the degree 14 to 16 change is 33.32%, 20.69% and 70.25%. Moving resolution toward the inner surface alone does not resolve the weak maps.
+
+Keep the option experimental. The response on the driven cap is much less sensitive to the radial grid. For weak FAC the next test is to retain the varying radial moments of the homogeneous solutions when depositing and sampling, with both operations still adjoints. Compare the resulting cross work against a refined reference before increasing the global system size. The present tests do not isolate a physical equatorial signal from these numerical changes.
 
 ## Test using the Dong MAGE archive
 
@@ -339,10 +423,23 @@ for case in magnetic magnetic-coarse magnetic-ref magnetic-fine magnetic-summary
 do
     python -m experiments.gap_native.igrf_sweep "$case"
 done
+for k in 0 4 6
+do
+    python -m experiments.gap_native.igrf_sweep shells --shells "$k"
+done
+for k in 4 6
+do
+    python -m experiments.gap_native.igrf_sweep shells --graded --shells "$k"
+done
+python -m experiments.gap_native.igrf_sweep shells --shells 4 --grid 24 42 48 12 6 8
+python -m experiments.gap_native.igrf_sweep shells --shells 4 --grid 48 30 36 12 6 8
+python -m experiments.gap_native.igrf_sweep shell-summary
 python -m experiments.gap_native.mage_lateral_budget
 python -m experiments.gap_native.mage_validation
 python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_weak_fold.py tests/test_gap_weak_response.py tests/test_gap_mage_validation.py
 ~~~
+
+The shell runs write to `output/gap-radial-2026-12-28`. Zero selects the polynomial control. The six grid numbers set longitudes, nominal rows, cells per leg, maximum degree, maximum order and line profiles. Each run solves three Laplace points and writes four responses per point.
 
 The magnetic studies write maps and `caps.npz` to `output/gap-green-2026-12-28`. Run one grid at a time to limit memory. The command `magnetic` includes the direct field and radial diagnostics for the main grid. The separate cap integration check at 60 rows and 72 cells used the stored degree-16 coefficients with the cap rays rebuilt on that finer grid. The `magnetic-fine` command instead re-solves the smaller core.
 

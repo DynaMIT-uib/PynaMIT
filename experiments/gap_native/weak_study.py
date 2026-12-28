@@ -61,6 +61,8 @@ def degree_mask(space, n, stream_size):
     degree = np.asarray(space["basis"].n)
     m = space["low"].shape[1]
     angular = np.tile(degree <= n, space["radial"] + 1)
+    if "shell_edges" in space:
+        angular = np.tile(degree <= n, 2 * len(space["shell_edges"]) - 1)
     if "surface_count" in space:
         core = space["core"]
         angular = np.r_[

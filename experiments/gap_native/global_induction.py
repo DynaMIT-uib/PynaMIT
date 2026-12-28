@@ -88,7 +88,18 @@ def span_energy(leg, space, mean, slope, start, stop):
         if not f.any():
             continue
         vol = f * leg["area"][sl] * leg["length"][sl] / RI
-        if space.get("magnetic_labels"):
+        if "shell_edges" in space:
+            from experiments.gap_native.surface_modes import shell_loads
+
+            g = shell_loads(
+                space.get("base", space),
+                leg["radius"][sl] / RI,
+                leg["theta"][sl],
+                leg["phi"][sl],
+                vol * leg["weight"][sl, None],
+                (leg["knots"][sl], leg["apex"][sl]),
+            )
+        elif space.get("magnetic_labels"):
             from experiments.gap_native.global_fields import label_harmonics
 
             g = label_harmonics(
@@ -134,7 +145,12 @@ def span_energy(leg, space, mean, slope, start, stop):
         ).reshape(len(f), 2 * nc, ni)
         A[sl] = _tr(V) @ V
         PW = (P * np.sqrt(leg["weight"][sl])[:, None, None]).reshape(-1, npot)
-        gram += PW.T @ PW
+        if "shell_edges" in space:
+            from experiments.gap_native.surface_modes import shell_work
+
+            gram += shell_work(space.get("base", space), PW)
+        else:
+            gram += PW.T @ PW
     return L, B, gram, A
 
 
@@ -176,6 +192,7 @@ def assemble(
     trace_modes=None,
     regular_current=False,
     surface_kernel="polynomial",
+    radial_shells=None,
 ):
     """Build the reciprocal magnetic and inertial forms in SI.
 
@@ -190,6 +207,10 @@ def assemble(
     fast_modes=(count, order) replaces the delay on divergence-free
     terminal currents by an outgoing transverse fast response.
     The default is the original two-component shear termination.
+    radial_shells=K replaces all geographic radial polynomials
+    by the exact Green response for K log-radius shells. An array
+    of edges from 0 to 1 specifies fractions of the log-radius
+    interval instead. The radial argument sets the cap order.
     surface_modes=(maximum degree, radial count) adds decaying
     harmonics to the magnetic projection near the sheet at RI.
     surface_kernel="free_space" uses the exact exterior radial
@@ -277,6 +298,12 @@ def assemble(
         space.update(rm=rm, arc_top=arc_top)
     else:
         space = harmonics(degree, radial, rm, max_order=max_order)
+    if radial_shells is not None:
+        from experiments.gap_native.surface_modes import shell_space
+
+        if surface_modes is not None or cap_modes or magnetic_labels:
+            raise ValueError("Use geographic harmonics alone or with matched flux tests.")
+        space = shell_space(space, radial_shells)
     if surface_kernel != "polynomial" and (surface_modes is None or magnetic_labels):
         raise ValueError("Use the free-space kernel with geographic surface modes.")
     if surface_modes is not None:
@@ -483,6 +510,10 @@ def assemble(
             )
             if trace_modes is not None:
                 legs[-1]["moments"] = line_moments(leg, mean, space["trace_basis"])
+    if radial_shells is not None:
+        from experiments.gap_native.surface_modes import finish_shells
+
+        finish_shells(space, H0, legs)
     if arc_top is not None:
         terminal_impedance(legs[2:])
     sound = None

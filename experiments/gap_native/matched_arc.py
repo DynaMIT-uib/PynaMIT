@@ -57,7 +57,17 @@ def vacuum_remainder(chart, leg, space, nodes=12):
         from experiments.gap_native.global_fields import _axes
 
         dual = label_gradients(e, er, ea, ep, _axes(e)[2], r, angle, leg["side"])
-    if space.get("magnetic_labels"):
+    if "shell_edges" in space:
+        from experiments.gap_native.surface_modes import shell_loads
+
+        g = shell_loads(
+            space.get("base", space),
+            r,
+            np.degrees(np.arccos(e[..., 2])),
+            np.degrees(np.arctan2(e[..., 1], e[..., 0])),
+            measure,
+        )
+    elif space.get("magnetic_labels"):
         from experiments.gap_native.global_fields import label_harmonics
 
         g = label_harmonics(space["base"], r, leg["side"] * np.sin(angle), leg["label_phi"], dual)
@@ -71,6 +81,10 @@ def vacuum_remainder(chart, leg, space, nodes=12):
     if "flux_modes" in space:
         g = flux_gradients(space, g, r, leg["side"] * np.sin(angle), dual, leg["profiles"])
     weighted = (g * np.sqrt(MU0 * RI * measure)[..., None, None]).reshape(-1, g.shape[-1])
+    if "shell_edges" in space:
+        from experiments.gap_native.surface_modes import shell_work
+
+        return shell_work(space.get("base", space), weighted)
     return weighted.T @ weighted
 
 

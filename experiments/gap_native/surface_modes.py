@@ -81,6 +81,218 @@ def radial_projection(n, radius, jumps, source):
     return u, w.reshape(shape) * (u[:-1] + u[1:]) + bubble.reshape(shape) * f
 
 
+def shell_space(space, cells):
+    """Nodal values of u=√r ψ and one unit-energy bubble per shell.
+
+    For each harmonic the traces for the two vacuum energies use
+    physical ψ. The independent cap functions keep their own radial
+    order. The monopole is a radial field with no potential gauge.
+    """
+    k = len(space["basis"].n)
+    top = space.get("arc_top", space["rm"]) / RI
+    if isinstance(cells, (int, np.integer)) and cells > 0:
+        edges = np.linspace(0, np.log(top), cells + 1)
+    else:
+        fractions = np.asarray(cells, dtype=float)
+        if not (
+            fractions.ndim == 1
+            and fractions.size >= 2
+            and fractions[0] == 0
+            and fractions[-1] == 1
+            and np.all(np.diff(fractions) > 0)
+        ):
+            raise ValueError(
+                "Give a positive shell count or increasing log-radius fractions from 0 to 1."
+            )
+        edges = fractions * np.log(top)
+        cells = len(edges) - 1
+    m = (2 * cells + 1) * k + cells
+    low = np.zeros((k, m))
+    high = np.zeros_like(low)
+    low[:, :k] = np.eye(k)
+    high[:, cells * k : (cells + 1) * k] = np.eye(k) / np.sqrt(top)
+    n = np.asarray(space["basis"].n)
+    vacuum = (low.T * space["inner"]) @ low + (
+        high.T * (top * (n + 1) * 4 * np.pi / (2 * n + 1))
+    ) @ high
+    return dict(
+        space,
+        low=low,
+        high=high,
+        vacuum=vacuum,
+        shell_edges=edges,
+        shell_mass=(np.zeros((cells, k + 1, k + 1)), np.zeros((cells, k, k))),
+    )
+
+
+def shell_loads(space, r, theta, phi, measure, ends=None):
+    """Integrate the radial and angular loads before applying G.
+
+    Distribute a finite ray cell by overlap in apex angle. Each
+    weighted sample represents its complete volume, including the
+    vacuum remainder above any shaped termination. Accumulate the
+    two angular Gram matrices for each shell on this same measure.
+    """
+    from kompe import SphericalGrid
+
+    from pynamit.simulation.electrodynamics.gap_volume import _basis_values
+
+    edges = space["shell_edges"]
+    cells = len(edges) - 1
+    y, dy = _basis_values(space["basis"], SphericalGrid(theta=theta.ravel(), phi=phi.ravel()))
+    k = y.shape[1]
+    rho = r.ravel() ** -1.5
+    radial = np.column_stack((rho, rho[:, None] * y))
+    tangent = (dy * rho[None, :, None]).transpose(1, 0, 2)
+    if ends is None:
+        # Gauss samples in the source-free region beyond the legs.
+        index = np.searchsorted(edges[1:-1], np.log(r.ravel()))
+        fraction = np.arange(cells) == index[:, None]
+    else:
+        # The integration measure is in apex angle β. With
+        # r=L cos²β this retains the square root at a turning point.
+        knots, apex = ends
+        arg = edges[None, :] - np.log(apex[:, None] / RI)
+        beta = np.arcsin(np.sqrt(-np.expm1(np.minimum(0.0, arg))))
+        u = np.clip(
+            (knots[:, :-1, None] - beta[:, None, :]) / (knots[:, :-1, None] - knots[:, 1:, None]),
+            0.0,
+            1.0,
+        )
+        u[..., 0] = 0.0
+        u[..., -1] = 1.0
+        fraction = np.diff(u, axis=2).reshape(-1, cells)
+    masses = space["shell_mass"]
+    loads = np.zeros((len(y), 3, space["low"].shape[1]))
+    for j in range(cells):
+        i = np.flatnonzero(fraction[:, j])
+        if len(i) == 0:
+            continue
+        alpha = fraction[i, j, None]
+        w = alpha * measure.ravel()[i, None]
+        scalar, vector = radial[i], tangent[i]
+        masses[0][j] += scalar.T @ (w * scalar)
+        masses[1][j] += vector.reshape(-1, k).T @ (w[:, None] * vector).reshape(-1, k)
+        left = j * (2 * k + 1)
+        loads[i, 0, left : left + k + 1] = alpha * scalar
+        loads[i, 1:, left + k + 1 : left + 2 * k + 1] = alpha[:, None] * vector
+    return loads.reshape(*r.shape, 3, -1)
+
+
+def shell_work(space, p):
+    """Keep the cap cross terms. The shell self work is analytic."""
+    m = space["low"].shape[1]
+    gram = np.zeros((p.shape[1], p.shape[1]))
+    gram[:, m:] = p.T @ p[:, m:]
+    gram[m:, :m] = gram[:m, m:].T
+    return gram
+
+
+def shell_forms(n, edges):
+    """Exact Dirichlet work and mean tests for the radial inverse.
+
+    Node block is the inverse of exp(-a|z-z'|)/(2a). Bubble
+    amplitude is normalized to unit work per unit angular norm.
+    Include the mean radial derivative and both end conditions.
+    """
+    a = n + 0.5
+    d = np.diff(edges)[:, None]
+    x = d * a
+    w = np.tanh(x / 2) / a
+    beta = (d - 2 * w) / a**2
+    beta = np.where(x < 1e-3, d**3 / 12 * (1 - x * x / 10), beta)
+    area = np.stack((w, w, np.sqrt(beta)), axis=-1)
+    mean = area / d[..., None]
+    radial = np.array([-1.0, 1.0, 0.0]) / d[..., None] - 0.5 * mean
+    diag = a / np.tanh(x)
+    off = -a / np.sinh(x)
+    return diag, off, radial, mean
+
+
+def finish_shells(space, H, legs):
+    """Apply the same work-conjugate map to all loads and tests.
+
+    QR in the sampled shell measure restores the spherical norms.
+    The exact gradient work bounds the work of its shell means by
+    Jensen's inequality. This prevents an angular quadrature error
+    from producing negative magnetic energy in a near gauge mode.
+    """
+    from kompe.constants import MU0
+    from scipy.linalg import solve_triangular
+
+    base = space.get("base", space)
+    edges = base["shell_edges"]
+    n = np.asarray(base["basis"].n)
+    norm = 4 * np.pi / (2 * n + 1)
+    k = len(n)
+    cells = len(edges) - 1
+    m = base["low"].shape[1]
+    diag, off, radial, mean = shell_forms(n, edges)
+    unit = MU0 * RI
+    # Existing H carries both vacuum continuations, the stream and
+    # all cap cross work. Replace only the geographic self block.
+    H[:m, :m] = 0.0
+    ids = np.arange(k)
+    H[ids, ids] = H[cells * k + ids, cells * k + ids] = unit * norm * (n + 0.5)
+    mass_r, mass_t = base["shell_mass"]
+    order = np.argsort(n, kind="stable")
+
+    def normalize(G, expected, ix):
+        L = np.linalg.cholesky(G[np.ix_(ix, ix)])
+        inverse = solve_triangular(L.T, np.diag(np.sqrt(expected[ix])), lower=False)
+        return inverse[np.ix_(ix.argsort(), ix.argsort())]
+
+    # Each shell sees exactly two adjacent nodes, its own bubble
+    # and its own radial monopole. Convert small blocks in place.
+    transforms = []
+    for j, d in enumerate(np.diff(edges)):
+        left = j * k + ids
+        right = left + k
+        bubble = (cells + 1 + j) * k + ids
+        mono = (2 * cells + 1) * k + j
+        for idx in [left, right]:
+            H[idx, idx] += unit * norm * diag[j]
+        H[left, right] = H[right, left] = unit * norm * off[j]
+        H[bubble, bubble] = unit * norm
+        H[mono, mono] = unit * 4 * np.pi * d
+        R = normalize(mass_r[j], d * np.r_[4 * np.pi, norm], np.r_[0, order + 1])
+        T = normalize(mass_t[j], d * norm * n * (n + 1), order)
+        transforms.append((R, T))
+
+    def convert(block):
+        for i in range(0, len(block), 64):
+            chunk = block[i : i + 64]
+            raw = chunk[..., : cells * (2 * k + 1)].copy().reshape(-1, cells, 2 * k + 1)
+            dest = np.zeros((len(raw), m))
+            for j, (R, T) in enumerate(transforms):
+                a = raw[:, j, : k + 1] @ R
+                b = raw[:, j, k + 1 :] @ T
+                dest[:, (2 * cells + 1) * k + j] = a[:, 0]
+                for node, col in enumerate((j, j + 1, cells + 1 + j)):
+                    dest[:, col * k : (col + 1) * k] += (
+                        a[:, 1:] * radial[j, :, node] + b * mean[j, :, node]
+                    )
+            chunk[..., :m] = dest.reshape(*chunk.shape[:-1], m)
+
+    # Only volume cross work needs conversion. The endpoint cross
+    # terms already use ψ, and must stay in the nodal coordinates.
+    for leg in legs:
+        convert(leg["B"])
+        if leg["spans"] is not None:
+            for _, B, _ in leg["spans"]:
+                convert(B)
+    width = space["low"].shape[1]
+    if width > m:
+        vacuum = unit * space["vacuum"][m:, :m]
+        cross = H[m:width, :m]
+        cross -= vacuum
+        convert(cross)
+        cross += vacuum
+        H[:m, m:width] = cross.T
+    base.pop("shell_mass")
+    space.pop("shell_mass", None)
+
+
 def solid_profiles(n, r, count):
     """Free-space sheet response and radial moments above RI.
 

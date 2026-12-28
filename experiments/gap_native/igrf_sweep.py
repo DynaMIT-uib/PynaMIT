@@ -895,6 +895,157 @@ def magnetic_summary():
             print(name, "closed then cap RMS, difference (pA/m²), %", *np.round(report, 5))
 
 
+def shell_study(cells, *, graded=False, grid=(24, 30, 36, 16, 6, 8)):
+    """Sweep coupled radial Green solutions for a synthetic wave.
+
+    Supply the number of radial shells, or zero for the polynomial
+    control. Grid entries are longitude count, nominal row count,
+    cells per leg, degree, maximum order and polarization order.
+    """
+    from time import perf_counter
+
+    from scipy.sparse import eye
+
+    from experiments.gap_native.angular_maps import map_values, probes
+    from experiments.gap_native.global_induction import (
+        angular_state,
+        angular_system,
+        assemble,
+        diagnose,
+    )
+    from experiments.gap_native.matched_study import delays, smooth_wave
+    from experiments.gap_native.weak_study import degree_mask
+
+    cols, rows, steps, degree, order, profiles = grid
+    out = ROOT.parent / "gap-radial-2026-12-28"
+    out.mkdir(exist_ok=True, parents=True)
+    if cells < 0 or (graded and not cells):
+        raise ValueError(
+            "Use a positive count for graded shells, zero for the polynomial control."
+        )
+    prefix = "-".join(map(str, (*grid, cells)))
+    shells = cells or None
+    if graded:
+        prefix = "graded-" + prefix
+        shells = np.linspace(0, 1, cells + 1) ** 2
+    options = dict(
+        grid_options("cap6"),
+        sheet_panels=COARSE,
+        degree=degree,
+        max_order=order,
+        rows=rows,
+        cells=steps,
+        radial=6,
+        vacuum_degree=48,
+        fast_modes=(7, 4),
+        regular_current=True,
+        radial_shells=shells,
+        order=profiles,
+    )
+    chart = background("igrf", cols)
+    snapshot = tie_snapshot()
+    start = perf_counter()
+    model = assemble(
+        chart, **options, speed=0, snapshot=snapshot, sample_apex=probes(), incoming=smooth_wave
+    )
+    print("assembled", prefix, len(model["H"]), perf_counter() - start, flush=True)
+    delay = delays(model)
+    space = model["space"]
+    width = space["low"].shape[1]
+    phases = np.tile(space["basis"].m, 2 * cells + 1 if cells else 7)
+    ns = len(space["sheet_spline"].c)
+    for period in (60, 10, 5):
+        s = (1 + 2j * np.pi) / period
+        start = perf_counter()
+        A, h = angular_system(model, s, delay, columns=256)
+        print("condensed", period, perf_counter() - start, flush=True)
+        for n, m in (
+            (degree, order),
+            (degree - 2, order),
+            (degree - 4, order),
+            (degree, order - 2),
+        ):
+            if n < 1 or m < 0:
+                continue
+            keep = degree_mask(space, n, len(model["f"]))
+            keep[: len(phases)] &= phases <= m
+            keep[width + (2 * m + 1) * ns - 1 :] = False
+            z = projected_solution(A, h, eye(len(h), format="csr")[:, keep])
+            state = angular_state(model, s, delay, z)
+            d = diagnose(model, state, s)
+            values = map_values(model, state, s, sample_rim=False)
+            a, b = (x[:, :2] for x in state["current"][:2])
+            jump = np.linalg.norm(a + b) / np.linalg.norm(a)
+            path = out / f"{prefix}-{n}-{m}-{period}.npz"
+            np.savez(
+                path,
+                z=z,
+                work=d["error"],
+                jump=jump,
+                div=d["div"],
+                magnetic=d["magnetic"],
+                joule=d["joule"],
+                unknowns=keep.sum(),
+                **values,
+            )
+            print(path.name, keep.sum(), d["error"], jump, flush=True)
+
+
+def shell_summary():
+    """Compare area-weighted maps at fixed forcing and exterior."""
+    from experiments.gap_native.global_fields import RI
+    from experiments.gap_native.matched_study import TOP
+
+    folder = ROOT.parent / "gap-radial-2026-12-28"
+    for k in (4, 6, 16, 32):
+        x = 16.5 * np.log(TOP / RI) / k
+        print("degree 16, shells, squared mean fraction", k, 2 * np.tanh(x / 2) / x)
+    for period in (60, 10, 5):
+
+        def read(k, n=16, m=6, *, grid="24-30-36-16-6-8", period=period):
+            with np.load(folder / f"{grid}-{k}-{n}-{m}-{period}.npz") as values:
+                return dict(values)
+
+        def report(name, a, b, period=period):
+            metrics = []
+            for ix in (
+                slice(8, 29),
+                np.r_[0:7, 30:37],
+                np.r_[8:16, 21:29],
+                slice(16, 21),
+                slice(18, 19),
+            ):
+                area = b["area"][ix]
+                ref = b["fac"][ix]
+                scale = np.sqrt(np.average(abs(ref) ** 2, weights=area))
+                change = np.sqrt(np.average(abs(a["fac"][ix] - ref) ** 2, weights=area))
+                metrics.extend((1000 * scale, 1000 * change, 100 * change / scale))
+            print(period, name, *np.round(metrics, 5))
+
+        print(
+            "RMS, change in pA/m² and percent for closed, driven, outer closed, central five, central row"
+        )
+        for k in (0, 4, 6):
+            full = read(k)
+            print(
+                "shells, size, work, stationarity, apex",
+                k,
+                full["unknowns"],
+                full["work"],
+                full["div"],
+                full["jump"],
+            )
+            report(f"degree K={k}", read(k, 14), full)
+            report(f"order K={k}", read(k, m=4), full)
+        report("radial", read(4), read(6))
+        report("polynomial to six", read(0), read(6))
+        report("quadrature", read(4, 12), read(4, 12, grid="24-42-48-12-6-8"))
+        report("longitude", read(4, 12), read(4, 12, grid="48-30-36-12-6-8"))
+        graded = "graded-24-30-36-16-6-8"
+        report("graded shells", read(4, grid=graded), read(6, grid=graded))
+        report("graded degree", read(6, 14, grid=graded), read(6, grid=graded))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -921,10 +1072,22 @@ if __name__ == "__main__":
             "magnetic-ref",
             "magnetic-fine",
             "magnetic-summary",
+            "shells",
+            "shell-summary",
         ],
     )
-    case = parser.parse_args().case
-    if case in ("sphere", "geo"):
+    parser.add_argument("--shells", type=int, default=4)
+    parser.add_argument(
+        "--graded", action="store_true", help="Use quadratic spacing in log radius."
+    )
+    parser.add_argument("--grid", nargs=6, type=int, default=(24, 30, 36, 16, 6, 8))
+    args = parser.parse_args()
+    case = args.case
+    if case == "shells":
+        shell_study(args.shells, graded=args.graded, grid=args.grid)
+    elif case == "shell-summary":
+        shell_summary()
+    elif case in ("sphere", "geo"):
         full_order(complete=case == "sphere")
     elif case == "magnetic-summary":
         magnetic_summary()

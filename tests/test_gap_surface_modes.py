@@ -356,3 +356,153 @@ def test_cap_volume_deposition():
     for key, fraction in one.items():
         np.testing.assert_allclose(two[key], fraction, atol=1e-14)
         assert 0 < fraction[0, 0] < fraction[1, 0] < 1
+
+
+def test_shell_operator_against_radial_inverse():
+    """Check the coupled inverse for arbitrary complex weak loads."""
+    from experiments.gap_native.surface_modes import radial_projection, shell_forms
+
+    rng = np.random.default_rng(20261228)
+    for cells in (1, 4, 12):
+        edges = np.linspace(0, np.log(3.92), cells + 1)
+        n = np.array([1, 7, 32])
+        diag, off, radial, mean = shell_forms(n, edges)
+        h = np.diff(edges)
+        q = rng.normal(size=(cells + 1, 3)) + 1j * rng.normal(size=(cells + 1, 3))
+        f = rng.normal(size=(cells, 3)) + 1j * rng.normal(size=(cells, 3))
+        b = rng.normal(size=(cells, 3))
+        for j, degree in enumerate(n):
+            # A derivative load adds opposite endpoint jumps.
+            u, integral = radial_projection(
+                degree, np.exp(edges), q - np.diff(np.pad(b, ((1, 1), (0, 0))), axis=0), f
+            )
+            size = 2 * cells + 1
+            G = np.eye(size)
+            G[: cells + 1, : cells + 1] = 0.0
+            G[0, 0] = G[cells, cells] = degree + 0.5
+            rhs = np.zeros((size, 3), complex)
+            rhs[: cells + 1] = q
+            rows = []
+            for i in range(cells):
+                ix = [i, i + 1, cells + 1 + i]
+                rows.append(ix)
+                G[i, i] += diag[i, j]
+                G[i + 1, i + 1] += diag[i, j]
+                G[i, i + 1] = G[i + 1, i] = off[i, j]
+                dv = radial[i, j] + 0.5 * mean[i, j]
+                rhs[ix] += h[i] * (mean[i, j, :, None] * f[i] + dv[:, None] * b[i])
+            z = np.linalg.solve(G, rhs)
+            value = h[:, None] * (mean[:, j, None, :] @ z[np.array(rows)])[:, 0]
+            np.testing.assert_allclose(z[: cells + 1], u, atol=1e-13)
+            np.testing.assert_allclose(value, integral, atol=1e-13)
+
+
+def test_shell_projection_work(chart):
+    """All independent line and sheet currents have nonnegative work."""
+    from experiments.gap_native.global_induction import angular_state, angular_system, exchange
+    from kompe.constants import MU0
+    from scipy.linalg import eigvalsh, orth
+
+    model = small(chart, radial_shells=4, cut=1.65 * RI, regular_current=True)
+    space = model["space"]
+    m = space["low"].shape[1]
+    H = model["H"]
+    G = H[:m, :m]
+    # First minimize over the stream, including rank deficiency.
+    W = np.sqrt(space["inner"])[:, None]
+    U = orth(W * space["stream_projection"])
+    C = U.T @ (W * (space["projection"] @ space["low"]))
+    S = G - MU0 * RI * (C.T @ C)
+    for leg in model["legs"]:
+        take = leg["w"] > 0
+        B = np.linalg.solve(np.linalg.cholesky(leg["L"][take]), leg["B"][take])
+        P = (B * np.sqrt(leg["w"][take, None, None])).reshape(-1, m)
+        S -= P.T @ P
+    assert eigvalsh(S, G, subset_by_index=[0, 0])[0] > -1e-11
+    s = (1 + 2j * np.pi) / 10
+    delay = delays(model)
+    result = solve(model, s, return_time=delay)
+    d = diagnose(model, result, s)
+    assert d["error"] < 1e-11 and d["div"] < 1e-9
+    assert d["magnetic"] > 0 and d["joule"] > 0
+    for leg in exchange(model, result, s):
+        if leg["error"].size:
+            assert max(leg["error"]) < 1e-9
+    A, h = angular_system(model, s, delay, columns=71)
+    scale = np.sqrt(abs(A.diagonal()))
+    z = np.linalg.solve(A / np.outer(scale, scale), h / scale) / scale
+    state = angular_state(model, s, delay, z)
+    for actual, control in zip(state["current"], result["current"], strict=True):
+        assert np.linalg.norm(actual - control) < 1e-8 * np.linalg.norm(control)
+
+
+def test_shell_stream_and_internal_cut(chart):
+    """Recover the free-space sheet field on every shell grid."""
+    opts = dict(rows=14, cells=16, degree=4, max_order=3, order=4, light_background=True)
+    for count in (1, np.linspace(0, 1, 5) ** 2, 5):
+        model = assemble(chart, **opts, radial_shells=count)
+        n = np.asarray(model["space"]["basis"].n)
+        width = model["space"]["low"].shape[1]
+        H = model["H"]
+        field = -np.linalg.solve(H[:width, :width], H[:width, width:])
+        inner = model["space"]["low"] @ field
+        np.testing.assert_allclose(inner, np.diag(-n / (2 * n + 1)), atol=1e-14)
+
+    cut = assemble(chart, **opts, radial_shells=5, cut=1.55 * RI)
+    np.testing.assert_allclose(cut["H"], model["H"], rtol=1e-12, atol=1e-12)
+    for a, b in zip(cut["legs"], model["legs"], strict=True):
+        np.testing.assert_allclose(a["B"], b["B"], rtol=1e-11, atol=1e-12)
+    for bad in (0, -1, 1.5, [0, 0.3, 0.3, 1], [0, 1.2], [0.1, 1]):
+        with pytest.raises(ValueError):
+            assemble(chart, **opts, radial_shells=bad)
+
+
+def dipole_sheets(chart, resolution, shells):
+    """Eliminate the scalar field for two independent physical sheets.
+
+    On a dipole f = sin(theta) cos(phi) / sqrt(r) is a field-line
+    label. The constant line current generating grad(f) gives just
+    two opposite jumps at the surfaces. Compare their mutual work
+    with the n=1 vacuum kernel, allowing a separate sheet at RI.
+    """
+    from kompe.constants import MU0
+
+    top = 2.98
+    model = assemble(
+        chart,
+        rm=top * RI,
+        degree=2,
+        max_order=1,
+        radial_shells=shells,
+        rows=resolution,
+        cells=resolution,
+        order=2,
+        light_background=True,
+    )
+    space = model["space"]
+    width = space["low"].shape[1]
+    n = np.asarray(space["basis"].n)
+    m = np.asarray(space["basis"].m)
+    i = np.flatnonzero((n == 1) & (m == 1))[0]
+    H = model["H"]
+    work = np.diag([0.0, H[width + i, width + i]])
+    C = np.zeros((width, 2))
+    C[:, 1] = H[:width, width + i]
+    for leg in model["legs"]:
+        foot = leg["foot"]
+        J = np.linalg.solve(foot["jump"], foot["stream"][:, :, i : i + 1])
+        t = (J[:, :, 0] * leg["w"][:, None]).ravel()
+        work[0, 0] += t @ (leg["L"][:, :2, :2] @ J).ravel()
+        C[:, 0] += t @ leg["B"][:, :2].reshape(-1, width)
+    projected = (work - C.T @ np.linalg.solve(H[:width, :width], C)) / (MU0 * RI * 4 * np.pi / 3)
+    v = 1 - top**-1.5
+    exact = 2 / 3 * np.array([[2 * v, v], [v, 1]])
+    return np.max(abs(projected / exact - 1))
+
+
+def test_coupled_dipole_sheets(chart):
+    """Refine the same physical jumps on two independent shell grids."""
+    for shells in (1, 4):
+        coarse, fine = [dipole_sheets(chart, n, shells) for n in (12, 36)]
+        assert fine < 0.3 * coarse
+        assert fine < 0.001
