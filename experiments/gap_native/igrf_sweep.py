@@ -545,6 +545,356 @@ def summary():
         print("Galerkin vs reciprocal trace", percent(a["B"], a["direct_B"]))
 
 
+MAGNETIC = ROOT.parent / "gap-green-2026-12-28"
+
+
+def cap_sources(leg, mean, x, sheet):
+    """Magnetic sources of one cap, including both ends and its side.
+
+    Use uncondensed geometry, cell means, solved ray coefficients
+    (ray, test, case), and ONLY the free stream RI Kχ at the foot.
+    The curl of the zero-extended particular field already includes
+    the line part at RI and the upper jump. Cancel the artificial
+    side current by taking the one-sided I^q limit at the rim.
+    """
+    from experiments.gap_native.global_fields import RI, _axes
+
+    def frame(grid):
+        t, p = np.radians(grid["theta"]), np.radians(grid["phi"])
+        e = np.stack((np.sin(t) * np.cos(p), np.sin(t) * np.sin(p), np.cos(t)), axis=-1)
+        return _axes(e)[2].swapaxes(-1, -2)
+
+    q, w = leg["q"], leg["weight"]
+    cols = np.count_nonzero(q == q[0])
+    rows = np.flatnonzero(w[::cols] == 0)[:3]
+    if len(rows) != 3:
+        raise ValueError("Assemble with the near-rim probes.")
+    # Extrapolate the line integral from the three closest probes.
+    d = q[::cols][rows]
+    weights = np.linalg.solve(np.vander(d, increasing=True).T, [1.0, 0.0, 0.0])
+    rim = np.zeros_like(q)
+    rim.reshape(-1, cols)[rows] = weights[:, None] * 2 * np.pi / cols
+    axes = frame(leg)
+    foot = frame(leg["sheet"])
+    H = axes @ leg["H"]
+    tangent = np.cross(H[..., 0], H[..., 1])
+    tangent *= np.sign((tangent[:, 0] * foot[..., 0]).sum(axis=-1))[:, None, None]
+    ds = leg["length"] / RI
+    dl = tangent * (ds / np.linalg.norm(tangent, axis=-1))[..., None]
+    current = mean @ x[:, None]
+    weighted = w[:, None] * leg["area"] * ds
+    dipole = (H @ current) * weighted[..., None, None]
+    side = dl[..., None] * current[:, :, 0, None, :] * rim[:, None, None, None]
+    xyz = axes[..., 0] * (leg["radius"] / RI)[..., None]
+    size = x.shape[-1]
+    yield xyz.reshape(-1, 3), dipole.reshape(-1, 3, size), side.reshape(-1, 3, size)
+    area = w * leg["sheet"]["area"]
+    yield foot[..., 0], None, (foot[:, :, 1:] @ sheet) * area[:, None, None]
+
+
+def cap_radial_test(volume, top):
+    """Fraction of the degree-32 volume projection in p0 and p0,p1.
+
+    Each source supplies Cartesian midpoints, RI h dV, and the two
+    log-radius endpoints. Distribute the integrated weak loads by
+    actual overlap with each shell. The cap alone is a diagnostic,
+    with no sheet stream or closed-line feedback in this test.
+    """
+    from scipy.sparse import csr_matrix
+
+    from experiments.gap_native.global_fields import _axes
+    from experiments.gap_native.surface_modes import radial_projection, solid_profiles
+    from pynamit.simulation.electrodynamics.gap_volume import _basis_values
+
+    n = 32
+    basis = SHBasis(n, 16)
+    take = np.asarray(basis.n) == n
+    edges = np.linspace(0, np.log(top), 129)
+    loads = np.zeros((128, 2, take.sum(), volume[0][1].shape[-1]), dtype=complex)
+    for points, h, limits in volume:
+        for start in range(0, len(points), 1000):
+            sl = slice(start, start + 1000)
+            lo, hi = limits[sl].T
+            overlap = np.minimum(hi[:, None], edges[1:]) - np.maximum(lo[:, None], edges[:-1])
+            deposit = csr_matrix((np.maximum(0, overlap) / (hi - lo)[:, None]).T)
+            r = np.linalg.norm(points[sl], axis=1)
+            theta, phi, axes = _axes(points[sl] / r[:, None])
+            y, dy = _basis_values(basis, SphericalGrid(theta=theta, phi=phi))
+            # ∇(Y u/√r) = r^(-3/2) [rhat Y(u'-u/2) + u ∇ΩY].
+            H = (axes @ h[sl]) * r[:, None, None] ** -1.5
+            a = y[:, take, None] * H[:, 0, None]
+            f = (
+                dy[0][:, take, None] * H[:, 1, None]
+                + dy[1][:, take, None] * H[:, 2, None]
+                - 0.5 * a
+            )
+            pair = np.stack((a, f), axis=1)
+            loads += (deposit @ pair.reshape(len(r), -1)).reshape(loads.shape)
+    result = {}
+    alpha = n + 0.5
+    gram = np.array([2 * n + 1, (n + 1) ** 2 * (1 - top ** (-2 * n - 3)) / (2 * n + 3)])
+    for cells in (32, 64, 128):
+        r = np.geomspace(1.0, top, cells + 1)
+        a, f = loads.reshape(cells, -1, *loads.shape[1:]).sum(axis=1).swapaxes(0, 1) * (
+            cells / np.log(top)
+        )
+        jumps = np.diff(np.pad(-a, ((1, 1), (0, 0), (0, 0))), axis=0)
+        u, integral = radial_projection(n, r, jumps, f)
+        total = (
+            np.sum(jumps.conj() * u, axis=(0, 1)) + np.sum(f.conj() * integral, axis=(0, 1))
+        ).real
+        # Apply exactly the same load to the two analytic columns.
+        p = solid_profiles(np.array([n]), r, 2)[0] * np.sqrt(r[:, None])
+        powers = np.array([alpha, alpha + 1])
+        area = -np.diff(r[:, None] ** (-powers), axis=0) / powers
+        area[:, 1] = (n + 1) * (area[:, 0] - area[:, 1])
+        amp = np.einsum("ijk,il->ljk", jumps, p) + np.einsum("ijk,il->ljk", f, area)
+        work = (abs(amp) ** 2).sum(axis=1) / gram[:, None]
+        result[f"fraction{cells}"] = work.cumsum(axis=0) / total
+    return result
+
+
+def cap_measurement(targets, sources):
+    """Independent Cartesian cap field in pT at the RI equator."""
+    from kompe.constants import MU0
+
+    from experiments.gap_native.global_fields import RI
+    from experiments.gap_native.surface_modes import separated_field, shifted_green, solid_field
+
+    # The targets are unit vectors. Fix c for all pairs in both caps.
+    c = max(
+        np.max((2 * y / (1 + (y * y).sum(axis=-1))[:, None]) @ targets.T) for y, _, _ in sources
+    )
+    scale = MU0 * 1e12 / RI
+    result = dict(c=c, targets=targets)
+    for n in (0, 12, 16):
+        series = shifted_green(float(c), n) if n else None
+        result[f"field{n}"] = scale * sum(
+            separated_field(targets, *load, series) for load in sources
+        )
+    result["solid16"] = scale * sum(solid_field(targets, *load, 16) for load in sources)
+    return result
+
+
+def magnetic_trials(model, full):
+    """Restrict magnetic trial and test spaces together."""
+    from kompe.constants import MU0
+    from scipy.sparse import csr_matrix, eye
+
+    from experiments.gap_native.global_fields import RI
+    from experiments.gap_native.weak_study import degree_mask
+
+    space = model["space"]
+    width = space["low"].shape[1]
+    ns = len(space["sheet_spline"].c)
+    count = space["surface_count"]
+    start = space["surface_start"]
+    core = space["core"]
+    m = np.asarray(space["basis"].m)
+    phases = np.r_[
+        np.tile(m[core], space["radial"] + 1), np.zeros(space["radial"]), np.tile(m[~core], count)
+    ]
+    high = np.count_nonzero(~core)
+    identity = eye(len(model["H"]), format="csr")
+    cases = (
+        [(16, 16, 0), (16, 14, 0), (14, 16, 0), (14, 32, 1)]
+        + [(16, n, 1) for n in (20, 24, 28, 32)]
+        if full
+        else [(8, 10, 0)] + [(8, n, j) for n in (28, 32, 36) for j in (1, 2)]
+    )
+    for order, degree, moments in cases:
+        keep = degree_mask(space, degree, len(model["f"]))
+        keep[: len(phases)] &= phases <= order
+        keep[start + high * moments : start + high * count] = False
+        keep[width + (2 * order + 1) * ns - 1 :] = False
+        yield f"{order}-{degree}-{moments}", identity[:, keep]
+    if full:
+        # Prescribe the omitted solid harmonics from χ alone.
+        # Their exact all-space Dirichlet norm is 4π per Schmidt mode.
+        ix = np.arange(start, start + high)
+        trial = identity[:, np.r_[0:start, start + high : len(model["H"])]]
+        U = -model["H"][ix, width:] / (4 * np.pi * MU0 * RI)
+        col = np.arange(trial.shape[1] - U.shape[1], trial.shape[1])
+        yield (
+            "sheet",
+            trial
+            + csr_matrix(
+                (U.ravel(), (np.repeat(ix, len(col)), np.tile(col, high))), shape=trial.shape
+            ),
+        )
+
+
+def magnetic_study(case):
+    """Compare magnetic work and a separated field."""
+    from experiments.gap_native.angular_maps import map_values, probes
+    from experiments.gap_native.continuity_return import RM
+    from experiments.gap_native.global_fields import geometry, medium
+    from experiments.gap_native.global_induction import (
+        angular_state,
+        angular_system,
+        assemble,
+        current_trial,
+        diagnose,
+    )
+    from experiments.gap_native.matched_study import delays, smooth_wave
+    from pynamit.simulation.electrodynamics.gap_tubes import _direction
+
+    full = case == "magnetic"
+    cols, rows, cells = {
+        "magnetic": (48, 42, 48),
+        "magnetic-ref": (48, 42, 48),
+        "magnetic-coarse": (32, 42, 48),
+        "magnetic-fine": (48, 60, 72),
+    }[case]
+    options = dict(
+        grid_options("cap6"),
+        sheet_panels=COARSE,
+        degree=16 if full else 10,
+        max_order=16 if full else 8,
+        rows=rows,
+        cells=cells,
+        radial=6,
+        vacuum_degree=48,
+        fast_modes=(7, 4),
+        regular_current=True,
+        surface_modes=(32, 1) if full else (36, 2),
+        surface_kernel="free_space",
+    )
+    chart = background("igrf", cols)
+    snapshot = tie_snapshot()
+    model = assemble(
+        chart, **options, speed=0, snapshot=snapshot, sample_apex=probes(), incoming=smooth_wave
+    )
+    delay = delays(model)
+    MAGNETIC.mkdir(parents=True, exist_ok=True)
+    states = []
+    for period in (60, 10, 5):
+        s = (1 + 2j * np.pi) / period
+        A, h = angular_system(model, s, delay)
+        for name, trial in magnetic_trials(model, full):
+            z = projected_solution(A, h, trial)
+            state = angular_state(model, s, delay, z)
+            d = diagnose(model, state, s)
+            values = map_values(model, state, s, sample_rim=False)
+            north, south = (x[:, :2] for x in state["current"][:2])
+            jump = np.linalg.norm(north + south) / np.linalg.norm(north)
+            np.savez(
+                MAGNETIC / f"{case}-{name}-{period}.npz",
+                **values,
+                z=z,
+                work=d["error"],
+                jump=jump,
+                magnetic=d["magnetic"],
+                joule=d["joule"],
+                unknowns=trial.shape[1],
+            )
+            print(period, name, trial.shape[1], d["error"], jump, flush=True)
+            if full and name in ("16-16-0", "16-14-0", "14-16-0", "16-32-1"):
+                states.append((period, name, state))
+    if not full:
+        return
+    # Recreate only the raw cap geometry after solving. The usual
+    # condensed model need not store all Cartesian source arrays.
+    chart = match_fold(chart, regular_current=True)
+    zero = np.zeros((1, cols))
+    targets = _direction(chart, 1, zero + 1, zero)[0][0]
+    chi = np.column_stack([v["z"][-len(model["f"]) :] for _, _, v in states])
+    sources = []
+    volume = []
+    baseline = [i for i, (_, label, _) in enumerate(states) if label == "16-16-0"]
+    for k, side in enumerate((1, -1), 2):
+        leg = geometry(
+            chart,
+            RM,
+            rows,
+            cells,
+            True,
+            side,
+            sample_apex=probes(),
+            arc_top=options["arc_top"],
+            flux_modes=options["flux_modes"],
+            separatrix=options["separatrix"],
+        )
+        line = medium(leg, snapshot=snapshot, plasmapause=options["plasmapause"])
+        mean, _ = current_trial(line, options["order"], travel_time=True)
+        np.testing.assert_array_equal(leg["q"], model["legs"][k]["q"])
+        x = np.stack([v["current"][k] for _, _, v in states], axis=-1)
+        sheet = model["legs"][k]["foot"]["stream"] @ chi
+        sources.extend(cap_sources(leg, mean, x, sheet))
+        xyz, h, _ = sources[-2]
+        z = np.log(leg["apex"][:, None] / chart["ri"] * np.cos(leg["knots"]) ** 2)
+        z[:, 0] = 0.0
+        bounds = np.stack((z[:, :-1], z[:, 1:]), axis=-1).reshape(-1, 2)
+        keep = np.repeat(leg["weight"] > 0, cells)
+        volume.append((xyz[keep], h[..., baseline][keep], bounds[keep]))
+    labels = [f"{name}-{p}" for p, name, _ in states]
+    fractions = cap_radial_test(volume, options["arc_top"] / chart["ri"])
+    np.savez(
+        MAGNETIC / "caps.npz", labels=labels, **cap_measurement(targets, sources), **fractions
+    )
+
+
+def magnetic_summary():
+    """Separate field evaluation errors from coupled FAC changes."""
+    with np.load(MAGNETIC / "caps.npz") as data:
+        labels = data["labels"].tolist()
+        fields = data["field0"]
+        print("Upper bound on u", float(data["c"]))
+        for cells in (32, 64, 128):
+            print(
+                cells, "shells, one and two columns, volume work %", 100 * data[f"fraction{cells}"]
+            )
+        for period in (60, 10, 5):
+            i = labels.index(f"16-16-0-{period}")
+            field = fields[..., i]
+            scale = np.linalg.norm(field)
+            print(period, "s, component RMS pT", scale / np.sqrt(field.size))
+            for key in ("solid16", "field12", "field16"):
+                print(key, "difference %", 100 * np.linalg.norm(data[key][..., i] - field) / scale)
+            for name in ("16-14-0", "14-16-0", "16-32-1"):
+                j = labels.index(f"{name}-{period}")
+                print(
+                    name, "source change %", 100 * np.linalg.norm(fields[..., j] - field) / scale
+                )
+
+    for period in (60, 10, 5):
+
+        def read(key, period=period):
+            with np.load(MAGNETIC / f"magnetic-{key}-{period}.npz") as f:
+                return dict(f)
+
+        b = read("16-32-1")
+        ref = read("ref-8-36-2")
+        fine = read("fine-8-36-2")
+        print(
+            period,
+            "s, solutions with",
+            int(b["unknowns"]),
+            "and",
+            int(ref["unknowns"]),
+            "unknowns",
+        )
+        for name, a, target in [
+            ("start", read("16-16-0"), b),
+            ("degree", read("16-28-1"), b),
+            ("order", read("14-32-1"), b),
+            ("sheet", read("sheet"), b),
+            ("radial", read("ref-8-36-1"), ref),
+            ("longitude", read("coarse-8-36-2"), ref),
+            ("quadrature", ref, fine),
+            ("fine degree", read("fine-8-32-2"), fine),
+            ("fine radial", read("fine-8-36-1"), fine),
+        ]:
+            report = []
+            for ix in (slice(8, 29), np.r_[0:7, 30:37]):
+                area = target["area"][ix]
+                y = target["fac"][ix]
+                rms = np.sqrt(np.average(abs(y) ** 2, weights=area))
+                delta = np.sqrt(np.average(abs(a["fac"][ix] - y) ** 2, weights=area))
+                report.extend((1000 * rms, 1000 * delta, 100 * delta / rms))
+            print(name, "closed then cap RMS, difference (pA/m²), %", *np.round(report, 5))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -566,11 +916,20 @@ if __name__ == "__main__":
             "equator-coarse",
             "equator-fine",
             "equator-summary",
+            "magnetic",
+            "magnetic-coarse",
+            "magnetic-ref",
+            "magnetic-fine",
+            "magnetic-summary",
         ],
     )
     case = parser.parse_args().case
     if case in ("sphere", "geo"):
         full_order(complete=case == "sphere")
+    elif case == "magnetic-summary":
+        magnetic_summary()
+    elif case.startswith("magnetic"):
+        magnetic_study(case)
     elif case == "equator-summary":
         equatorial_summary()
     elif case.startswith("equator"):

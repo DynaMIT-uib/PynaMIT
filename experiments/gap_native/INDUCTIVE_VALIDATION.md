@@ -1,6 +1,6 @@
 # Angular resolution and magnetospheric return
 
-27 December 2026
+28 December 2026
 
 The opt-in whole-line frequency solver is a useful model for controlled studies of broad currents. Its magnetic work closes accurately, including across a numerical cut. Local weak fields in a realistic geometry remain uncertain. Energy conservation alone cannot establish their accuracy.
 
@@ -192,7 +192,110 @@ For independent quadrature checks, reduce the 48-longitude system to degree 10 a
 
 For these smooth inputs the singular part is a discretization artefact. **The finite equatorial amplitude is unresolved.** The extrapolation test checks one discrete solution. For example, just increasing the polynomial space available to enforce chart parity from 32 to 40 latitude coefficients at fixed global coefficients changed the 60 s one-sided estimate from about 31 to 87 pA/m². Increasing the number of smooth compact even flux polynomials from five to eight in a separate control changed the 60 s closed map by 33%. Neither control supports a unique point value. The solver keeps the original chart degree and uses the simpler spline restriction.
 
-The remaining error extends beyond the innermost cells. Omitting the five central latitude rows still gives 18.8%, 33.9% and 36.5% changes under the volume degree 14 to 16 comparison. There is no basis here for a fixed equatorial mask or empirical damping. Use the driven cap for quantitative comparisons at the stated resolutions. Report absolute errors and separate degree, order and longitude checks with weak maps. A convincing pointwise result also needs independent field-line geometry derivatives. The next numerical test is higher magnetic degree with simultaneous longitude refinement and the same conservative bin fluxes. The existing MAGE archive supplies the background in this experiment and a separate broad exchange check below.
+The remaining error extends beyond the innermost cells. Omitting the five central latitude rows still gives 18.8%, 33.9% and 36.5% changes under the volume degree 14 to 16 comparison. There is no basis here for a fixed equatorial mask or empirical damping. Use the driven cap for quantitative comparisons at the stated resolutions. Report absolute errors and separate degree, order and longitude checks with weak maps. A convincing pointwise result also needs independent field-line geometry derivatives. The existing MAGE archive supplies the background in this experiment and a separate broad exchange check below.
+
+## What the magnetic Green function resolves
+
+For fixed cap currents the field integral at the equator converges cheaply. The coupled current map remains sensitive to the magnetic field **within** the source region. The following tests use the regular equatorial chart, cold legs and the same synthetic incident wave as above. No boundary impedance, density, physical state variable or dissipation has been added.
+
+### Separate the field measurement from the response
+
+Hold the currents fixed. Use both caps that cross the coupling sphere, all the way up the matched legs, and evaluate the field at the 48 grazing points on the ionosphere. This partitions the sources of a linear field integral. A cap cut out of a current system need not close independently. Its contribution cannot serve as an independent exterior boundary condition.
+
+In Cartesian coordinates in units of \(R_I\), take \(G=1/(4\pi|x-y|)\), \(g=-\nabla_xG\), \(T=\nabla_x\nabla_y G\) and \(M=\mathrm{tr}(T)\,1-T^T\). Integrating the curl of the particular field by parts in the vector potential, then taking the target curl, gives the separated contribution
+
+\[
+ R_I H(x)=\int w M(R_I h)\,dV
+ +\int_{r=1} w(R_I K_\chi)\times g\,dA
+ +\int w'(q) I^q t\times g\,d\ell\,dq\,d\phi .
+\]
+
+Here \(w\) selects the cap and \(t\) points along each leg away from the ionosphere. The first term includes the lower line jump and upper return. Only the free stream enters the second term. Since \(\nabla q\times R_I h=-I^q t/A\) for tube area \(A\), the last term cancels the artificial side current of the cut. For the full cap, use the one-sided limit at \(q=0\) from three zero-weight probes. For exact free space \(M=-T\). Keeping both curls in a truncated series preserves reciprocity and cancels a pure gradient with its compensating jump.
+
+Set \(D=x^2+y^2\), \(u=2x\cdot y/D\). The geometry gives \(u\le c=0.77288\). Map this interval to the Legendre interval before expanding the scalar kernel. The generating function gives
+
+\[
+ 4\pi\sqrt D\,G_N=2\sqrt{a/(1+c)}
+ \sum_{n=0}^N a^n P_n\!\left(\frac{2u+1-c}{1+c}\right),
+ \qquad a=\frac{1+c}{3-c+\sqrt{8(1-c)}}.
+\]
+
+Use one fixed bound for both caps and both derivatives. The reference below is direct integration for the degree-16 solution. A source change means re-solving the coupled equations, then applying the direct integral. A kernel change uses identical currents throughout.
+
+| Cap field at the equator | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Direct component RMS (pT) | 4.3155 | 0.5804 | 0.2308 |
+| Ordinary solid-harmonic measurement through 16 | 138.18% | 135.08% | 203.73% |
+| Shifted series through 12 | 0.0658% | 0.0965% | 0.1175% |
+| Shifted series through 16 | 0.00498% | 0.00447% | 0.00590% |
+| Direct, source degree 14 vs 16 | 1.13% | 4.78% | 4.33% |
+| Direct, source order 14 vs 16 | 0.009% | 0.026% | 0.053% |
+| Direct, source with the degree-32 extension vs 16 | 1.78% | 3.62% | 4.14% |
+
+Ordinary harmonic truncation here applies only to this field measurement. It does not estimate the error of the solver. The direct integral is inexpensive for 48 targets. In one single-threaded pass with three simultaneous sources it took 1.9 s vs 3.2 s for the unfactored degree-16 shifted kernel, excluding source preparation. Direct integration of the same response coefficients on 60 rows and 72 line cells instead of 42 and 48 changed the field by 0.97%, 3.06% and 3.15%. This separate quadrature control uses the finer integral as the denominator. Its effect already exceeds the shifted series errors.
+
+**A self-energy counterexample.** On the unit sphere each Cartesian component of \(\hat r\times\nabla_\Omega Y_{Nm}\) has degree \(N\). The exact Legendre coefficient of \(4\pi G\) is one. Extending the separated polynomial to the same sheet gives only \([2a/(1+c)]^{N+1/2}\) from the leading coefficient. At \(N=16\) it retains 0.00688% of this current's magnetic energy. The code rejects pairs outside the specified interval. A good distant field does not justify using that approximation for the magnetic work everywhere.
+
+### Re-solve the currents
+
+The radial Green factor is \(r_<^n/r_>^{n+1}\). For a source at the ionosphere the exterior factor is \(p_0=r^{-n-1}\). With the two vacuum continuations its Dirichlet norm squared per Schmidt mode is \(4\pi\). Use it in both trial and test functions, retaining the volume and sheet couplings. A second column \(p_1=(n+1)(1-1/r)p_0\) has zero inner trace and resolves an independent radial moment. Only the first is an exact sheet response.
+
+Keep all seven radial columns through degree and order 16. Above degree 16 keep orders through 16, adding one column per harmonic up to degree 32. This increases the global system from 3353 to 3881 unknowns. The sheet-only control fixes those new coefficients to \(-n\chi_{nm}/(2n+1)\) by congruence. It costs no new unknowns and omits the volume contribution to their values. The tables compare the same field-normal area bins as above. The final step is a resolution difference, without a continuum reference.
+
+| Coupled map | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Closed RMS at degree 32 (pA/m²) | 15.427 | 8.960 | 5.490 |
+| Closed, 16 to 32 | 34.55% | 29.35% | 62.84% |
+| Closed, 24 to 28 | 15.09% | 10.04% | 30.08% |
+| Closed, 28 to 32 | 15.44% | 8.73% | 25.03% |
+| Same final step (pA/m²) | 2.38 | 0.78 | 1.37 |
+| Driven cap, 28 to 32 | 0.064% | 0.156% | 1.166% |
+| Closed, order 14 to 16 at degree 32 | 5.39% | 6.85% | 8.81% |
+| Closed, sheet-only vs solved extension | 20.94% | 23.09% | 41.81% |
+
+For independent controls use a smaller core through degree 10, order 8, with the high band through degree 36. One and two radial columns give 2033 and 2475 unknowns. The longitude change also rebuilds the chart. The separate row and cell refinement keeps 48 longitudes. These tests bracket several numerical sensitivities without certifying the larger core.
+
+| Closed map, smaller core | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| One to two columns, 42 rows and 48 cells | 25.78% | 57.63% | 71.32% |
+| 32 to 48 longitudes, two columns | 3.78% | 19.29% | 10.78% |
+| 42 rows and 48 cells to 60 and 72, two columns | 2.26% | 5.61% | 12.42% |
+| One to two columns, 60 rows and 72 cells | 25.60% | 56.76% | 74.82% |
+| Degree 32 to 36, finer grid and two columns | 25.25% | 10.92% | 25.53% |
+
+Across 84 saved responses on four grids the maximum relative work defect was \(1.94\times10^{-13}\) and the maximum relative apex current mismatch was \(3.55\times10^{-16}\). All magnetic and Joule energies were positive. Reassembling the geometry and recovering the five main degree cases at each period from saved condensed matrices reproduced the closed maps within \(7.6\times10^{-11}\) relative. This checks implementation consistency. It does not supply a continuum reference.
+
+### An exact radial reference
+
+A point source for the scalar projection at radius \(s_0>1\) has response \(K_n(r,s_0)=r_<^n/[(2n+1)r_>^{n+1}]\) per unit angular norm. Its fraction of projection work captured by the single sheet column is
+
+\[
+ \frac{K_n(1,s_0)^2}{K_n(1,1)K_n(s_0,s_0)}=s_0^{-2n-1}.
+\]
+
+At \(s_0=1.05\) and degree 32 this is 4.19%. Adding \(p_1\) raises it to 45.62%, using the orthogonal norm \((n+1)^2(1-b^{-2n-3})/(2n+3)\) for outer radius \(b\). This manufactured example explains why refining angle alone can fail. It is not an estimate of the error on the actual current system.
+
+There is a cheap exact alternative once the radial loads are known. Set \(z=\log r\), \(u=\sqrt r\,\psi\), \(\alpha=n+1/2\). Integration by parts including the two vacuum terms gives the energy per unit angular norm
+
+\[
+ \int (|u'|^2+\alpha^2|u|^2)\,dz + \alpha(|u_0|^2+|u_{\rm top}|^2).
+\]
+
+The inverse is \(e^{-\alpha|z-z'|}/(2\alpha)\). The function `radial_projection` applies it in one forward and one backward pass to nodal jumps and cellwise constant loads. On a cell of width \(d\) with load \(f\), the exact integral of the solution is \(w(u_L+u_R)+(d-2w)f/\alpha^2\), where \(w=\tanh(\alpha d/2)/\alpha\). The second term counts the work inside the cell. Tests check arbitrary thin sources, reciprocity, positivity and invariance under subdivision of a constant source. With 33 complex loads at degree 32 the 48 and 384 cell passes took 0.23 and 1.65 ms on the test machine, excluding angular projection and ray integration.
+
+Apply this reference to the volume load of the solved degree-16 cap currents. Select degree 32 and all 33 real harmonics through order 16. Deposit the two integrated loads on \(u'\) and \(u\) in proportion to each ray cell's overlap with the log-radius bins. Assigning the entire load to its midpoint instead makes the reference sensitive to bin boundaries. Each constant derivative load contributes opposite jumps at the cell ends. Test both the exact inverse and the two analytic profiles with these same deposited loads.
+
+| Fraction of cap volume projection work captured | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Sheet profile, 128 shells | 0.63% | 3.39% | 4.69% |
+| Two profiles, 32 shells | 2.93% | 12.87% | 18.24% |
+| Two profiles, 64 shells | 2.88% | 12.28% | 18.06% |
+| Two profiles, 128 shells | 2.83% | 11.25% | 17.68% |
+| Two profiles, 128 shells with 60 rows and 72 cells | 2.77% | 11.95% | 17.63% |
+
+These are fractions of the **scalar correction work** for the specified subset of the particular field. This split depends on the chosen representation. It excludes the sheet stream, the closed legs and all lower degrees. It does not measure a fraction of the total magnetic energy or an error in FAC. The finer ray check re-evaluates the same global solution coefficients. The radial inverse is exact for the deposited loads. Representing each cell by its mean and transferring it to shells are still approximations.
+
+The next coupled check needs the complete shell loads and their adjoint acting back on the rays, including the free sheet, both legs and the existing line-current work. Test gradient cancellation, positivity and map convergence before using that projection in feedback. The radial reference is diagnostic only. The existing solver retains its common variational magnetic field.
 
 ## Test using the Dong MAGE archive
 
@@ -232,12 +335,17 @@ for case in full green core large longitude order orders summary geo sphere grad
 do
     python -m experiments.gap_native.igrf_sweep "$case"
 done
+for case in magnetic magnetic-coarse magnetic-ref magnetic-fine magnetic-summary
+do
+    python -m experiments.gap_native.igrf_sweep "$case"
+done
 python -m experiments.gap_native.mage_lateral_budget
 python -m experiments.gap_native.mage_validation
 python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_weak_fold.py tests/test_gap_weak_response.py tests/test_gap_mage_validation.py
 ~~~
 
-The scripts write to directories under output. The first archive command produces budget.npy and budget-inputs.npz for the second. The optional arguments surface_modes and trace_modes belong to experiments.gap_native.global_induction.assemble. The regular Simulation path is unchanged by this study.
+The magnetic studies write maps and `caps.npz` to `output/gap-green-2026-12-28`. Run one grid at a time to limit memory. The command `magnetic` includes the direct field and radial diagnostics for the main grid. The separate cap integration check at 60 rows and 72 cells used the stored degree-16 coefficients with the cap rays rebuilt on that finer grid. The `magnetic-fine` command instead re-solves the smaller core.
 
+The first archive command produces budget.npy and budget-inputs.npz for the second. The optional arguments surface_modes and trace_modes belong to experiments.gap_native.global_induction.assemble. The regular Simulation path is unchanged by this study.
 
-The two new sweeps share one angular assembly per grid. The 48-longitude calculation condenses 320 columns at a time, then reconstructs each solution by applying its combined load on the rays. This retains all cap interactions. The 24-longitude control stores the complete ray responses. The files in `igrf-angular` contain the raw reciprocal field and the corrected field for the order comparisons. Run `gradients` after `sphere`. The `full-summary` command reads both grids. In other experiments, pass the map from `closed_trace_correction(model, even)` to `current_trace` with the optional `correction` keyword. The even columns come from `stream_coordinates` for the assembled sheet.
+The two earlier sweeps share one angular assembly per grid. The 48-longitude calculation condenses 320 columns at a time, then reconstructs each solution by applying its combined load on the rays. This retains all cap interactions. The 24-longitude control stores the complete ray responses. The files in `igrf-angular` contain the raw reciprocal field and the corrected field for the order comparisons. Run `gradients` after `sphere`. The `full-summary` command reads both grids. In other experiments, pass the map from `closed_trace_correction(model, even)` to `current_trace` with the optional `correction` keyword. The even columns come from `stream_coordinates` for the assembled sheet.

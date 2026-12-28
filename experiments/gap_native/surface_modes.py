@@ -31,8 +31,82 @@ def radial_green(n, radius, radial, count):
     return np.linalg.qr(np.linalg.solve(gram, load[None]))[0]
 
 
-def surface_space(space, maximum, count):
-    """Retain full radial polynomials only at low angular degrees."""
+def radial_projection(n, radius, jumps, source):
+    """Exact scalar magnetic projection for one angular harmonic.
+
+    Set z=log(r), u=√r ψ with r in RI units. Per unit angular norm
+    the work operator is -u''+(n+1/2)²u with vacuum continuations.
+    Supply nodal loads on u and constant cell loads per unit z.
+    A constant load on u' adds opposite jumps at the cell ends.
+    Return u at the nodes and its integrals over each cell. The
+    first axis is radial, trailing axes are independent sources.
+    This reference does not assemble the currents on a radial grid.
+    """
+    r = np.asarray(radius, dtype=float)
+    q, f = np.asarray(jumps), np.asarray(source)
+    if not isinstance(n, (int, np.integer)) or n < 0:
+        raise ValueError("Use a nonnegative spherical harmonic degree.")
+    if (
+        r.ndim != 1
+        or len(r) < 2
+        or not np.all(np.isfinite(r))
+        or r[0] < 1
+        or np.any(np.diff(r) <= 0)
+    ):
+        raise ValueError("Use increasing finite radii on or above RI.")
+    if q.ndim == 0 or len(q) != len(r) or f.shape != q[1:].shape:
+        raise ValueError("Supply a load at every node and in every cell.")
+    a = n + 0.5
+    h = np.log1p(np.diff(r) / r[:-1])
+    decay = np.exp(-a * h)
+    mass = -np.expm1(-a * h) / a
+
+    # Convolve with exp(-a |z-z'|)/(2a) in two passes.
+    u = np.array(q, dtype=np.result_type(float, q, f), copy=True)
+    for indices, step in ((range(len(h)), 1), (range(len(h) - 1, -1, -1), -1)):
+        carry = 0.0
+        for i in indices:
+            j = i if step == 1 else i + 1
+            carry = decay[i] * (carry + q[j]) + mass[i] * f[i]
+            u[j + step] += carry
+    u /= 2 * a
+
+    # Integrate the homogeneous interpolant and the exact cell
+    # particular solution, including the subcell self interaction.
+    w = np.tanh(a * h / 2) / a
+    bubble = (h - 2 * w) / a**2
+    small = a * h < 1e-3
+    bubble[small] = h[small] ** 3 / 12 * (1 - (a * h[small]) ** 2 / 10)
+    shape = (len(h),) + (1,) * (u.ndim - 1)
+    return u, w.reshape(shape) * (u[:-1] + u[1:]) + bubble.reshape(shape) * f
+
+
+def solid_profiles(n, r, count):
+    """Free-space sheet response and radial moments above RI.
+
+    With lengths in RI units the Green function of a spherical
+    source has radial factor r_<^n / r_>^(n+1). The source at
+    r=1 gives the first column. Further columns vanish there and
+    resolve volume sources on the inverse-radius scale 1/(n+1).
+    Return values and d/dr in moment-major order.
+    """
+    a = np.asarray(n) + 1
+    r = np.asarray(r).reshape(-1, 1)
+    z = a * (1 - 1 / r)
+    p = [r ** (-a)]
+    dp = [-a * p[0] / r]
+    for j in range(1, count):
+        dp.append((z * dp[-1] + (a / r**2) * p[-1]) / j)
+        p.append(z * p[-1] / j)
+    return np.concatenate(p, axis=1), np.concatenate(dp, axis=1)
+
+
+def surface_space(space, maximum, count, *, kernel="polynomial"):
+    """Retain full radial polynomials only at low angular degrees.
+
+    The free-space option changes the radial trial and test functions,
+    keeping all volume, sheet and vacuum terms in the same work form.
+    """
     base = np.asarray(space["basis"].n)
     if not (
         isinstance(maximum, int)
@@ -52,12 +126,18 @@ def surface_space(space, maximum, count):
     low[core, :start] = space["low"]
     high[core, :start] = space["high"]
     radius = space.get("arc_top", space["rm"]) / RI
-    columns_n = radial_green(n[ix], radius, space["radial"], count)
-    p = (
-        (legendre.legvander(np.array([1.0, -1.0]), space["radial"]) @ columns_n)
-        .transpose(1, 2, 0)
-        .reshape(2, -1)
-    )
+    if kernel == "free_space":
+        columns_n = None
+        p, _ = solid_profiles(n[ix], [1.0, radius], count)
+    elif kernel == "polynomial":
+        columns_n = radial_green(n[ix], radius, space["radial"], count)
+        p = (
+            (legendre.legvander(np.array([1.0, -1.0]), space["radial"]) @ columns_n)
+            .transpose(1, 2, 0)
+            .reshape(2, -1)
+        )
+    else:
+        raise ValueError("Choose a polynomial or free_space surface kernel.")
     columns = np.arange(start, start + size)
     low[np.tile(ix, count), columns] = p[0]
     high[np.tile(ix, count), columns] = p[1]
@@ -83,8 +163,11 @@ def surface_gradients(space, r, y, dy, p, dp):
     """Evaluate RI grad of the exterior angular modes."""
     mask = ~space["core"]
     count = space["surface_count"]
-    modes = space["radial_green"].transpose(1, 2, 0).reshape(space["radial"] + 1, -1)
-    p, dp = p @ modes, dp @ modes
+    if space["radial_green"] is None:
+        p, dp = solid_profiles(np.asarray(space["basis"].n)[mask], r, count)
+    else:
+        modes = space["radial_green"].transpose(1, 2, 0).reshape(space["radial"] + 1, -1)
+        p, dp = p @ modes, dp @ modes
     g = np.empty((len(p), 3, p.shape[-1]))
     g[:, 0] = dp * np.tile(y[:, mask], (1, count))
     g[:, 1:] = (p / r.reshape(-1, 1))[:, None, :] * np.tile(
@@ -208,3 +291,125 @@ def radial_columns(space, core, count):
     i, j = np.broadcast_arrays(rows[:, :, None], col)
     high = coo_matrix((columns.ravel(), (i.ravel(), j.ravel())), shape=(width, col.size))
     return hstack([low, high], format="csr")
+
+
+def shifted_green(c, degree):
+    """Legendre series of (1-u)^(-1/2) on [-1,c] for separated sources.
+
+    u=2 x·y/(x²+y²). Fix one upper bound c for both supports before
+    differentiating. The generating function then converges even
+    for points at the same radius. No fitted length enters.
+    """
+    if not -1 < c < 1 or not isinstance(degree, int) or degree < 2:
+        raise ValueError("Supply separated supports and a degree of at least two.")
+    t = (1 + c) / (3 - c + np.sqrt(8 * (1 - c)))
+    return legendre.Legendre(2 * np.sqrt(t / (1 + c)) * t ** np.arange(degree + 1), domain=(-1, c))
+
+
+def curl_kernel(x, y, series=None):
+    """Magnetic kernels for disjoint x and y in RI units.
+
+    For G=1/(4π|x-y|) or its shifted series return g=-grad_x G
+    and M=tr(T) I - Tᵀ with T=grad_x grad_y G. The volume
+    contribution follows by integrating curl_y h by parts in
+    the vector potential before taking curl_x. Keeping both
+    curls preserves the gradient nullspace at finite degree.
+    """
+    x, y = np.asarray(x), np.asarray(y)
+    if series is None:
+        d = x - y
+        r2 = np.sum(d * d, axis=-1)
+        if not np.all(r2 > 0):
+            raise ValueError("The direct field requires disjoint supports.")
+        k = 1 / (4 * np.pi * r2**1.5)
+        M = (3 * k / r2)[..., None, None] * d[..., None, :] * d[..., :, None]
+        return k[..., None] * d, M - k[..., None, None] * np.eye(3)
+
+    D = np.sum(x * x, axis=-1) + np.sum(y * y, axis=-1)
+    u = 2 * np.sum(x * y, axis=-1) / D
+    if not np.all(u <= series.domain[1] + 16 * np.finfo(float).eps):
+        raise ValueError("Source and target leave the separated interval.")
+    F, dF, ddF = series(u), series.deriv()(u), series.deriv(2)(u)
+    k = 1 / (4 * np.pi * D**1.5)
+    g = (k * (F + 2 * u * dF))[..., None] * x - (k * 2 * dF)[..., None] * y
+    # Differentiate G = F(u)/(4π√D). Build the transposed mixed
+    # Hessian one component at a time to limit temporary storage.
+    Tt = (2 * k * dF)[..., None, None] * np.eye(3)
+    xx = (-6 * dF - 4 * u * ddF) * k / D
+    xy = (3 * F + 12 * u * dF + 4 * u * u * ddF) * k / D
+    yx = 4 * ddF * k / D
+    for i in range(3):
+        for j in range(3):
+            Tt[..., j, i] += (
+                xx * (x[..., i] * x[..., j] + y[..., i] * y[..., j])
+                + xy * x[..., i] * y[..., j]
+                + yx * y[..., i] * x[..., j]
+            )
+    return g, np.trace(Tt, axis1=-1, axis2=-2)[..., None, None] * np.eye(3) - Tt
+
+
+def separated_field(targets, sources, dipoles, currents, series=None):
+    """Sum M h + J × g with quadrature included in h and J.
+
+    For a cap, h = w RI H_p dV and J consists of w RI Kχ dA
+    at RI and w'(q) I^q t dℓ dq dφ throughout the volume.
+    Use dimensionless measures and the outward unit tangent t.
+    Last axis holds simultaneous right hand sides. Return RI H.
+    """
+    field = np.zeros(
+        (len(targets), 3, currents.shape[-1]), dtype=np.result_type(float, currents, dipoles)
+    )
+    for start in range(0, len(sources), 2048):
+        sl = slice(start, start + 2048)
+        g, M = curl_kernel(targets[:, None], sources[sl], series)
+        if dipoles is not None:
+            field += (
+                M.transpose(0, 2, 1, 3).reshape(len(targets) * 3, -1)
+                @ dipoles[sl].reshape(-1, field.shape[-1])
+            ).reshape(field.shape)
+        for j in range(3):
+            a, b = (j + 1) % 3, (j + 2) % 3
+            field[:, j] += g[..., b] @ currents[sl, a] - g[..., a] @ currents[sl, b]
+    return field
+
+
+def solid_field(targets, sources, dipoles, currents, degree):
+    """Solid-harmonic control for separated_field at RI.
+
+    Use the same sources for the scalar potential of h and vector
+    potential of J. The monopole produces a constant with zero field.
+    This truncates the *measurement* independently of the solver.
+    """
+    from kompe import SphericalGrid
+
+    from experiments.gap_native.global_fields import _axes
+    from pynamit.simulation.electrodynamics.gap_volume import _basis_values
+
+    if not np.allclose(np.linalg.norm(targets, axis=-1), 1) or np.any(
+        np.linalg.norm(sources, axis=-1) < 1 - 1e-12
+    ):
+        raise ValueError("Use targets at RI and sources on or above RI.")
+    basis = SHBasis(degree, degree)
+    n = np.asarray(basis.n)
+    coeff = np.zeros(
+        (len(n), 4, currents.shape[-1]), dtype=np.result_type(float, currents, dipoles)
+    )
+    for start in range(0, len(sources), 1500):
+        sl = slice(start, start + 1500)
+        r = np.linalg.norm(sources[sl], axis=-1)
+        theta, phi, axes = _axes(sources[sl] / r[:, None])
+        y, dy = _basis_values(basis, SphericalGrid(theta=theta, phi=phi))
+        w = r[:, None] ** (-n - 1) / (4 * np.pi)
+        coeff[:, 1:] += ((y * w).T @ currents[sl].reshape(len(r), -1)).reshape(len(n), 3, -1)
+        if dipoles is not None:
+            h = axes @ dipoles[sl]
+            for j, g in enumerate((-(n + 1) * y, dy[0], dy[1])):
+                coeff[:, 0] += (g * w / r[:, None]).T @ h[:, j]
+    theta, phi, axes = _axes(targets)
+    y, dy = _basis_values(basis, SphericalGrid(theta=theta, phi=phi))
+    grad = axes.swapaxes(-1, -2) @ np.stack((n * y, dy[0], dy[1]), axis=1)
+    field = -grad @ coeff[:, 0]
+    for j in range(3):
+        a, b = (j + 1) % 3, (j + 2) % 3
+        field[:, j] += grad[:, a] @ coeff[:, b + 1] - grad[:, b] @ coeff[:, a + 1]
+    return field

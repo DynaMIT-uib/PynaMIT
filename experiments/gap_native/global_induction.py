@@ -175,6 +175,7 @@ def assemble(
     surface_modes=None,
     trace_modes=None,
     regular_current=False,
+    surface_kernel="polynomial",
 ):
     """Build the reciprocal magnetic and inertial forms in SI.
 
@@ -191,6 +192,9 @@ def assemble(
     The default is the original two-component shear termination.
     surface_modes=(maximum degree, radial count) adds decaying
     harmonics to the magnetic projection near the sheet at RI.
+    surface_kernel="free_space" uses the exact exterior radial
+    dependence of the sheet Green function in geographic harmonics.
+    The optional additional moments are independent volume tests.
     trace_modes=(degree, order) prepares a separate interior
     field reconstruction from all the currents by reciprocity.
     cap_modes=p adds p profiles at orders 0..p on each open patch.
@@ -273,12 +277,14 @@ def assemble(
         space.update(rm=rm, arc_top=arc_top)
     else:
         space = harmonics(degree, radial, rm, max_order=max_order)
+    if surface_kernel != "polynomial" and (surface_modes is None or magnetic_labels):
+        raise ValueError("Use the free-space kernel with geographic surface modes.")
     if surface_modes is not None:
         from experiments.gap_native.surface_modes import surface_space
 
         if sheet_panels is None or not isinstance(surface_modes, tuple) or len(surface_modes) != 2:
             raise ValueError("Supply (maximum degree, radial count) with local sheet panels.")
-        space = surface_space(space, *surface_modes)
+        space = surface_space(space, *surface_modes, kernel=surface_kernel)
     if magnetic_labels and flux_modes is None:
         raise ValueError("Magnetic angular coordinates require matched flux tests.")
     if flux_modes is not None:

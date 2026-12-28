@@ -161,3 +161,198 @@ def test_reciprocity_in_resolved_band():
         errors.append(np.linalg.norm(trial - trace) / np.linalg.norm(trace))
     assert 3.8 < errors[0] / errors[1] < 4.2
     assert errors[1] < 0.003
+
+
+def test_solid_harmonic_work():
+    """Include both vacuum energies in the sheet Green identity."""
+    from experiments.gap_native.surface_modes import solid_profiles
+
+    n = np.array([1, 7, 17, 32])
+    u, w = legendre.leggauss(96)
+    top = 3.92
+    r = 1 + (u + 1) * (top - 1) / 2
+    p, dp = solid_profiles(n, r, 2)
+    ends, _ = solid_profiles(n, [1.0, top], 2)
+    np.testing.assert_array_equal(ends[0], np.r_[np.ones(len(n)), np.zeros(len(n))])
+    for j in (0, 1):
+        other = slice(j * len(n), (j + 1) * len(n))
+        density = (
+            r[:, None] ** 2 * dp[:, : len(n)] * dp[:, other]
+            + n * (n + 1) * p[:, : len(n)] * p[:, other]
+        )
+        total = (
+            (top - 1) / 2 * (w @ density)
+            + n * ends[0, other]
+            + (n + 1) * top * ends[1, : len(n)] * ends[1, other]
+        )
+        np.testing.assert_allclose(total, (2 * n + 1) * ends[0, other], atol=1e-11)
+
+
+def test_free_space_work_and_restriction(chart):
+    """Eliminating all extra modes recovers the original response."""
+    low = small(chart)
+    tail = small(chart, surface_modes=(7, 2), surface_kernel="free_space")
+    s = (1 + 2j * np.pi) / 10
+    system = condense(tail, s, return_time=delays(tail))
+    full = recover(*system)
+    assert diagnose(tail, full, s)["error"] < 1e-11
+    keep = degree_mask(tail["space"], 3, len(tail["f"]))
+    actual = recover(*system, keep=keep)
+    control = solve(low, s, return_time=delays(low))
+    for x, y in zip(actual["current"], control["current"], strict=True):
+        assert np.linalg.norm(x - y) < 1e-8 * np.linalg.norm(y)
+    with pytest.raises(ValueError):
+        small(chart, surface_kernel="free_space")
+    with pytest.raises(ValueError):
+        small(chart, surface_modes=(7, 2), surface_kernel="unknown")
+
+
+def test_separated_field():
+    """Check a current element and a dipole against Biot–Savart."""
+    from experiments.gap_native.surface_modes import (
+        curl_kernel,
+        separated_field,
+        shifted_green,
+        solid_field,
+    )
+
+    x = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    y = np.array([[-2.0, 1.0, 2.0], [1.0, -2.0, -2.0]])
+    h = np.array([[1j, 2, 3], [0, 1, 0]])
+    j = np.array([[3, 1, 0], [2, -1j, 1]])
+    d = x[:, None] - y
+    r = np.linalg.norm(d, axis=-1)[..., None]
+    exact = (np.cross(j, d) + 3 * d * (h * d).sum(axis=-1, keepdims=True) / r**2 - h) / (
+        4 * np.pi * r**3
+    )
+    args = (x, y, h[..., None], j[..., None])
+    expected = exact.sum(axis=1)
+    np.testing.assert_allclose(separated_field(*args)[..., 0], expected, atol=1e-16)
+    np.testing.assert_allclose(solid_field(*args, 32)[..., 0], expected, atol=1e-13)
+    series = shifted_green(0.3, 24)
+    np.testing.assert_allclose(separated_field(*args, series)[..., 0], expected, atol=1e-13)
+    for series in (None, shifted_green(0.3, 5)):
+        _, M = curl_kernel(x[:, None], y, series)
+        _, reverse = curl_kernel(y, x[:, None], series)
+        np.testing.assert_allclose(M, reverse.swapaxes(-1, -2), atol=1e-15)
+        with pytest.raises(ValueError):
+            curl_kernel(x, x, series)
+    with pytest.raises(ValueError):
+        shifted_green(1.0, 16)
+
+
+def test_shifted_sheet_self_energy():
+    """The separated expansion cannot replace near or self work."""
+    from experiments.gap_native.surface_modes import shifted_green
+
+    c, n = 0.77288, 16
+    series = shifted_green(c, n)
+    # On a unit sphere 4πG=F(cos γ)/√2. Each Cartesian component
+    # of rhat × grad Y_nm has degree n. Its exact coefficient is 1.
+    x, w = legendre.leggauss(n + 1)
+    ratio = (n + 0.5) * (w * series(x)) @ legendre.legval(x, np.eye(n + 1)[-1]) / np.sqrt(2)
+    t = (1 + c) / (3 - c + np.sqrt(8 * (1 - c)))
+    np.testing.assert_allclose(ratio, (2 * t / (1 + c)) ** (n + 0.5), atol=2e-13)
+    assert 0 < ratio < 1e-4
+
+
+@pytest.mark.parametrize("degree", [None, 5])
+def test_volume_gradient_and_surface_jump_cancel(degree):
+    """A pure gradient on a box makes no field with its return."""
+    from experiments.gap_native.surface_modes import separated_field, shifted_green
+
+    # curl(1_box grad f) = -n × grad f on the boundary.
+    x = np.array([[-1.0, 0.0, 0.0], [-0.6, 0.0, 0.8]])
+    series = None if degree is None else shifted_green(0.5, degree)
+    mid = np.array([1.5, 0.2, -0.1])
+    h = np.array([0.2, 1.0, 0.3])
+    u, w = legendre.leggauss(10)
+    u, w = u / 3, w / 3
+    box = mid + np.stack(np.meshgrid(u, u, u), axis=-1).reshape(-1, 3)
+    volume = np.einsum("i,j,k->ijk", w, w, w).reshape(-1, 1, 1) * h[:, None]
+    field = separated_field(x, box, volume, np.zeros_like(volume), series)
+    surface = np.zeros_like(field)
+    for axis in range(3):
+        for sign in (-1, 1):
+            normal = sign * np.eye(3)[axis]
+            y = np.insert(
+                np.stack(np.meshgrid(u, u), axis=-1).reshape(-1, 2), axis, sign / 3, axis=1
+            )
+            j = np.outer(w, w).reshape(-1, 1, 1) * np.cross(normal, h)[:, None]
+            surface += separated_field(x, mid + y, None, j, series)
+    assert np.linalg.norm(field) > 1e-4
+    assert np.linalg.norm(field + surface) < 1e-12 * np.linalg.norm(field)
+
+
+def test_separated_hemispheric_sheet():
+    """Check the analytic field opposite a hemispheric current."""
+    from experiments.gap_native.surface_modes import separated_field, shifted_green
+
+    # Axis +x, μ = cos θ. For K = μ³ sin θ e_phi on μ > 0,
+    # H_x(-xhat) = ∫₀¹ μ³(1−μ)/√(1+μ) dμ / (4√2).
+    u, w = legendre.leggauss(24)
+    u, w = (1 + u) / 2, w / 2
+    phi = np.arange(12) * (2 * np.pi / 12)
+    r = np.sqrt(1 - u**2)[:, None]
+    x = np.array([[-1.0, 0.0, 0.0]])
+    y = np.stack((u[:, None] + np.zeros_like(phi), r * np.cos(phi), r * np.sin(phi)), axis=-1)
+    j = np.cross(-x[0], y) * (w * u**3 * 2 * np.pi / len(phi))[:, None, None]
+    args = (x, y.reshape(-1, 3), None, j.reshape(-1, 3, 1))
+    expected = (68 * np.sqrt(2) - 94) / 315
+    for series in (None, shifted_green(0.0, 4)):
+        field = separated_field(*args, series)
+        np.testing.assert_allclose(field[0, :, 0], [expected, 0, 0], atol=1e-15)
+
+
+def test_radial_projection():
+    """Check the arbitrary shell kernel and volume work together."""
+    from experiments.gap_native.surface_modes import radial_projection
+
+    n = 32
+    r = np.array([1.0, 1.00000001, 1.05, 1.19, 2.0, 3.92])
+    h = np.diff(np.log(r))
+    # A unit load on ψ has weight 1/√r on u. Evaluate each load
+    # separately and include a uniform source on the entire interval.
+    jumps = np.diag(1 / np.sqrt(r))
+    q = np.column_stack((jumps, np.zeros(len(r))))
+    f = np.zeros_like(q[:-1])
+    f[:, -1] = 1
+    u, integral = radial_projection(n, r, q, f)
+    lo = np.minimum.outer(r, r)
+    hi = np.maximum.outer(r, r)
+    exact = (lo / hi) ** n / ((2 * n + 1) * hi)
+    np.testing.assert_allclose(u[:, :-1] / np.sqrt(r[:, None]), exact, atol=1e-16)
+    a = n + 0.5
+    z = np.log(r)
+    field = (2 - np.exp(-a * z) - np.exp(-a * (z[-1] - z))) / (2 * a * a)
+    np.testing.assert_allclose(u[:, -1], field, atol=1e-16)
+    work = q.T @ u + f.T @ integral
+    np.testing.assert_allclose(work, work.T, atol=1e-16)
+    assert np.linalg.eigvalsh(work).min() > 0
+    expected = (h.sum() + np.expm1(-a * h.sum()) / a) / a**2
+    np.testing.assert_allclose(work[-1, -1], expected, atol=1e-16)
+    # Subdivision of a uniformly loaded cell preserves its work.
+    v, avg = radial_projection(n, r[[0, -1]], np.zeros(2), np.array([1j]))
+    np.testing.assert_allclose(v, 1j * field[[0, -1]], atol=1e-16)
+    np.testing.assert_allclose(avg, 1j * expected, atol=1e-16)
+
+
+def test_cap_volume_deposition():
+    """Preserve distributed loads under cell subdivision."""
+    from experiments.gap_native.igrf_sweep import cap_radial_test
+
+    xyz = np.array([[1.1, 0.0, 0.4]])
+    h = np.array([[1 + 1j, 0.3, 0.2]])[..., None]
+    limits = np.array([[0.0, 0.7]])
+    one = cap_radial_test([(xyz, h, limits)], 3.92)
+    # Keep the same angular quadrature point and divide its weak
+    # loads in proportion to the lengths of two unequal subcells.
+    split = (
+        xyz.repeat(2, axis=0),
+        h * np.array([0.3, 0.7])[:, None, None],
+        np.array([[0.0, 0.21], [0.21, 0.7]]),
+    )
+    two = cap_radial_test([split], 3.92)
+    for key, fraction in one.items():
+        np.testing.assert_allclose(two[key], fraction, atol=1e-14)
+        assert 0 < fraction[0, 0] < fraction[1, 0] < 1
