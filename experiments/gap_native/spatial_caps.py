@@ -166,6 +166,8 @@ def cap_space(chart, space, count, degree):
         inner=inner,
         inner_gram=gram,
         projection=QI,
+        outer_projection=QM,
+        outer_trace=high,
         interior_basis=basis,
     )
 

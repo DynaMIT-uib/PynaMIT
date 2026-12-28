@@ -83,6 +83,8 @@ def separate_return(channels, s, weight, d, outgoing, reflection, waves):
     Transpose the complex delay without conjugation at Laplace s.
     """
     (un, fn), (us, fs) = channels
+    if (fn is None) != (fs is None):
+        raise ValueError("Use the same fast boundary treatment on both caps.")
     k = un.shape[-1]
     zeros = np.zeros_like(un)
     U = [np.concatenate((un, zeros), axis=2), np.concatenate((zeros, us), axis=2)]
@@ -91,7 +93,8 @@ def separate_return(channels, s, weight, d, outgoing, reflection, waves):
     hn = np.linalg.solve(np.eye(2) - d**2 * (rs @ rn), B[0] + d * (rs @ B[1]))
     hs = B[1] + d * (rn @ hn)
     # H=(1−D R)⁻¹B, c=C BᵀW a, b=b0+Hc.
-    y = fast_jump(s, np.r_[fn, fs])
+    # With an explicit magnetic boundary, retain only the shear load.
+    y = np.zeros(2 * k) if fn is None else fast_jump(s, np.r_[fn, fs])
     system = np.zeros((4 * k, 4 * k), dtype=complex)
     system[: 2 * k, : 2 * k] = -np.eye(2 * k)
     diag = np.arange(2 * k, 4 * k)
