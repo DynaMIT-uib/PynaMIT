@@ -895,6 +895,37 @@ def magnetic_summary():
             print(name, "closed then cap RMS, difference (pA/m²), %", *np.round(report, 5))
 
 
+def reduced_pulse(chart, snapshot, profiles):
+    """Invert a 60 s series-voltage pulse on the compact grid.
+
+    Return signed components before taking norms. For a 24-column
+    chart the outer seven map rows per hemisphere lie above 56
+    degrees in absolute apex latitude.
+    """
+    from experiments.gap_native.boris_pulse import pulse_spectrum
+    from experiments.gap_native.matched_study import delays, smooth_wave
+    from experiments.gap_native.reduced import assemble_reduced, response
+
+    model = assemble_reduced(chart, profiles=profiles, snapshot=snapshot, incoming=smooth_wave)
+    delay = delays(model)
+    window = 272.0
+    s = (13 + 2j * np.pi * np.arange(41)) / window
+    t = np.arange(-10.0, 120.01, 0.25)
+    amplitude = pulse_spectrum(s, 60.0)
+    amplitude[[0, -1]] *= 0.5
+    kernel = (2 / window) * np.exp(t[:, None] * s) * amplitude
+    transfer = [response(model, point, delay) for point in s]
+    cap = np.r_[0:7, 30:37]
+    area = transfer[0]["area"][cap]
+    output = dict(time=t, work=max(row["work"] for row in transfer))
+    for key in ("ground", "sheet", "fac"):
+        values = np.stack([row[key] for row in transfer])
+        if key == "fac":
+            values = values[:, cap] * np.sqrt(area / area.sum())
+        output[key] = (kernel @ values.reshape(len(s), -1)).real
+    return output
+
+
 def shell_study(
     cells,
     *,
@@ -927,6 +958,7 @@ def shell_study(
         diagnose,
     )
     from experiments.gap_native.matched_study import delays, smooth_wave
+    from experiments.gap_native.reduced import discretization
     from experiments.gap_native.weak_study import degree_mask
 
     cols, rows, steps, degree, order, profiles = grid
@@ -961,27 +993,14 @@ def shell_study(
         prefix = "current-" + prefix
     if adaptive is not None:
         prefix = f"adaptive-{initial_degree}-{stride}-{tolerance}-" + prefix
-    options = dict(
-        grid_options("cap6"),
-        sheet_panels=COARSE,
-        degree=degree,
-        max_order=order,
-        rows=rows,
-        cells=steps,
-        radial=6,
-        vacuum_degree=48,
-        fast_modes=(7, 4),
-        regular_current=True,
-        radial_shells=shells,
-        radial_quadrature=quadrature,
-        order=profiles,
-    )
+    options = discretization(degree, order, rows, steps, shells, quadrature)
     chart = background("igrf", cols)
-    snapshot = tie_snapshot()
+    snapshot = tie_snapshot() if profiles else None
     start = perf_counter()
     model = assemble(
         chart,
         **options,
+        order=profiles,
         speed=0,
         snapshot=snapshot,
         sample_apex=edge_apices(37) if currents or adaptive is not None else probes(),

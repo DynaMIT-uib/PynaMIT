@@ -238,3 +238,108 @@ def test_nonaxisymmetric_cold_transfer(dipole, incident):
         assert max(row["voltage"], row["current"]) < 0.05
     assert errors[1] < errors[0] * 0.4
     assert errors[1] < 0.004
+
+
+def test_stiff_dipole_keeps_faraday_voltage(dipole, monkeypatch):
+    """Recover a loaded meridional inductor without density data."""
+    from experiments.gap_native import global_induction as gi
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("The stiff interior must not use a mass prescription.")
+
+    monkeypatch.setattr(gi, "medium", forbidden)
+    model = assemble(dipole, **dict(SMALL, order=0), hall=0, wind_order=0)
+    state = solve(model, S)
+    leg = model["legs"][2]
+    angle = np.pi * leg["q"] / 2
+    L = 2.98 * RE / np.cos(angle) ** 2
+    derivative = np.pi * L * np.tan(angle)
+    start = np.arccos(np.sqrt(RI / L))
+    t = np.linspace(0, 1, SMALL["cells"] + 1) ** 2
+    knots = start[:, None] + (angle - start)[:, None] * t
+    widths = -np.diff(knots, axis=1)
+    inductance = MU0 * derivative * np.sum(widths * np.cos(knots[:, :-1] - widths / 2), axis=1)
+    u = np.sin(start)
+    sheet = derivative / L * 2 * u / (5 * (1 + 3 * u**2))
+    load = MU0 * 1e6 * derivative / L / np.sqrt(1 + 3 * np.sin(angle) ** 2)
+    emf = 100 * RI * 3e-5 * (RE / RI) ** 3 * (derivative / L) * np.cos(start) ** 3
+    wanted = emf / (sheet + load + S * inductance)
+    assert np.linalg.norm(wanted.imag) > 0.01 * np.linalg.norm(wanted)
+    np.testing.assert_allclose(state["current"][2][:, 0], wanted, rtol=1e-10)
+    assert np.linalg.norm(state["current"][0]) < 1e-10 * np.linalg.norm(wanted)
+    for ray in model["legs"]:
+        assert not np.any(ray["A"]) and not np.any(ray["foot"]["polar"])
+    d = diagnose(model, state, S)
+    assert d["kinetic"] == 0 and d["error"] < 1e-11
+
+
+@pytest.mark.parametrize("order", [0, 2])
+def test_reduced_cut_and_reference(dipole, order):
+    """Conserve traces with matched returns and zero-weight probes."""
+    from experiments.gap_native.global_induction import condense, recover, with_reference
+    from experiments.gap_native.matched_study import TOP, delays
+
+    options = dict(SMALL, order=order, sample_apex=RI * np.array([1.3, 3.7]), arc_top=TOP)
+    if order:
+        options["light_background"] = True
+    models = [assemble(dipole, **options, cut=cut) for cut in (None, 1.5 * RE)]
+    rng = np.random.default_rng(418)
+    shape = (2, len(models[0]["legs"][2]["w"]), 2)
+    voltage = rng.normal(size=shape) * (1 + 2j)
+    current = rng.normal(size=shape) * (2 - 1j)
+    ref, split = [with_reference(m, voltage, current) for m in models]
+    delay = delays(ref)
+    x = recover(*condense(ref, S, return_time=delay))
+    y = solve(split, S, return_time=delay)
+    assert np.linalg.norm(x["z"] - y["z"]) < 1e-10 * np.linalg.norm(x["z"])
+    assert max(max(t["error"]) for t in exchange(split, y, S)) < 1e-10
+    assert diagnose(split, y, S)["error"] < 1e-10
+
+
+def test_compact_observables():
+    """Check linear scaling, the stiff limit and physical units."""
+    from experiments.gap_native.angular_maps import map_values
+    from experiments.gap_native.matched_study import delays, smooth_wave
+    from experiments.gap_native.reduced import assemble_reduced, response
+
+    chart = background("dipole", 24)
+    m = assemble_reduced(chart, profiles=0, incoming=smooth_wave)
+    delay = delays(m)
+    v = response(m, S, delay)
+    assert v["work"] < 1e-10 and v["joule"] > 0
+    assert v["fac"].shape == (37, 24) and np.all(v["area"] > 0)
+    assert v["ground"].shape == (24,)
+    state = solve(m, S, return_time=delay)
+    maps = map_values(m, state, S, sample_rim=False)
+    np.testing.assert_allclose(v["fac"] * 1e9, maps["fac"], atol=1e-16)
+    legs = []
+    for leg in m["legs"]:
+        source = leg["source"]
+        legs.append(dict(leg, f=-2 * leg["f"], source=None if source is None else -2 * source))
+    twice = response(dict(m, legs=legs), S, delay)
+    for key in ("ground", "sheet", "fac"):
+        assert np.linalg.norm(v[key]) > 0
+        np.testing.assert_allclose(twice[key], -2 * v[key], atol=1e-18)
+    assert twice["joule"] == pytest.approx(4 * v["joule"])
+
+
+def test_broad_rms_against_spatial_integral(dipole):
+    """Compare the weighted modes to independent surface integrals."""
+    from experiments.gap_native.reduced import broad_fields
+
+    model = assemble(dipole, **dict(SMALL, order=2))
+    x = solve(model, S)
+    d = diagnose(model, x, S)
+    ground, sheet = broad_fields(model, x, d)
+    mu, w = np.polynomial.legendre.leggauss(8)
+    theta, phi = np.meshgrid(np.degrees(np.arccos(mu)), np.arange(12) * 30, indexing="ij")
+    grid = SphericalGrid(theta=theta.ravel(), phi=phi.ravel())
+    field = interior_field(model["space"], x["z"], grid).reshape(3, len(mu), -1)
+    b2 = np.mean(np.sum(abs(field) ** 2, axis=0), axis=1) @ w / 2
+    np.testing.assert_allclose(np.vdot(ground, ground), b2, rtol=1e-11, atol=0)
+    area, total = 0.0, 0.0
+    for leg, current in zip(model["legs"], d["sheet"], strict=True):
+        weights = leg["w"] * leg["foot"]["area"]
+        area += weights.sum()
+        total += weights @ np.sum(abs(current) ** 2, axis=1)
+    np.testing.assert_allclose(np.vdot(sheet, sheet), total / area, rtol=1e-11, atol=0)

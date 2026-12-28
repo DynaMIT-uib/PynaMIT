@@ -14,7 +14,12 @@ from scipy.linalg import cholesky, lu_factor, lu_solve, solve_triangular
 from scipy.sparse.linalg import LinearOperator, gmres
 
 from experiments.gap_native.global_fields import RI
-from experiments.gap_native.global_induction import _ray_responses, angular_state, angular_system
+from experiments.gap_native.global_induction import (
+    _active,
+    _ray_responses,
+    angular_state,
+    angular_system,
+)
 
 
 def _product(matrix, vector):
@@ -125,28 +130,6 @@ class CurrentGreen:
             mutual = _product(leg["B"].reshape(-1, m), reaction).reshape(x.shape)
             lines.append((leg["L"] @ x[..., None])[..., 0] - mutual)
         return lines, sheet
-
-
-def _active(model, delay):
-    """Remove only zero-weight samples from the current solve."""
-    legs = []
-    for leg in model["legs"]:
-        use = leg["w"] > 0
-        if use.all():
-            legs.append(leg)
-            continue
-        subset = {
-            key: leg[key][use] for key in ("q", "w", "L", "D", "A", "B", "forward", "back", "f")
-        }
-        if leg["terminal"] is not None:
-            subset["terminal"] = leg["terminal"][use]
-        legs.append(dict(leg, **subset))
-    # The two orientations share the same terminal quadrature.
-    use = model["legs"][2]["w"] > 0
-    active = dict(model, legs=legs)
-    if "fast" in model:
-        active["fast"] = [(u[use], freq) for u, freq in model["fast"]]
-    return active, None if delay is None else np.asarray(delay)[use]
 
 
 def _short_basis(model, count):

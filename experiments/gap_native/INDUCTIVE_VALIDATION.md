@@ -4,6 +4,103 @@
 
 The opt-in whole-line frequency solver is a useful model for controlled studies of broad currents. Its magnetic work closes accurately, including across a numerical cut. Local weak fields in a realistic geometry remain uncertain. Energy conservation alone cannot establish their accuracy.
 
+## Reduced model for broad signals
+
+Start with [reduced.py](reduced.py) for the compact IGRF calculation. It selects one existing whole-line geometry and one set of magnetic tests. The line order is the only reduction parameter in this interface. The public Simulation integrator is separate. The experiments further down this page are controls on the assumptions and discretization.
+
+### Independent variables and equations
+
+Fix the background field, the tube labels, the two footpoints or terminal connections and the conductances. Assume a thin ionosphere, ideal parallel conduction and linear perturbations about a cold stationary plasma. On a leg let \(\ell\) increase outwards from the ionosphere. Let \(D\) map two label differentials into transverse displacements, \(a=\sqrt{\det(D^TD)}\) and \(M=a(D^TD)^{-1}\). The voltage covector is \(V=-D^TE_\perp\). Its power dual \(I\) is a **pair** of transverse current coordinates per label area, not a pointwise FAC. Let \(s\) be the Laplace frequency with positive real part and zero initial perturbations.
+
+1. **Line currents.** The drift velocity is \(E\times B_0/B_0^2\). Linear transverse momentum gives the polarization current \(\rho\,\partial_t E_\perp/B_0^2\). Include the transverse displacement current and apply continuity in tube coordinates. With the outward convention,
+   \[
+   -\partial_\ell I=s C V,\qquad C=(\rho/B_0^2+\epsilon_0)M.
+   \]
+   Thus the terminal pair and the coefficients of \(sV\) determine the entire current by integration towards the foot. A constant test and a linear test in normalized transit time give two coefficients per transverse component. The code orthogonalizes the cell integrals in the kinetic metric. At zero order \(I\) is constant. Both interior and endpoint polarization are absent and the solve needs no interior density. This is the magnetoquasistatic through-current limit.
+2. **Sheet current.** Close the footprint fluxes and add one free stream \(\chi\) for the divergence-free horizontal current. The sheet electric field follows from the resistivity tensor acting on the total sheet current \(K\), minus the neutral-wind electromotive field. The symmetric part dissipates energy. The Hall part rotates the response and makes the two coupling blocks different.
+3. **Magnetic field.** Construct the particular field strength \(h_p\) from these same currents by Ampère's law. Any continuous scalar correction leaves their curl and sheet jumps unchanged. Enforcing zero magnetic divergence is equivalent to minimizing the magnetic energy. For current coordinates \(i\) including the free stream, define
+   \[
+   i^*L i=\min_\psi \mu_0\!\int_{\rm all\ space}|h_p(i)-\nabla\psi|^2\,d^3x,\qquad
+   i^*A i=\sum_{\rm legs}\int(\partial_\ell I)^* C^{-1}(\partial_\ell I)\,d\ell\,d^2q.
+   \]
+   Here \(q\) denotes the two tube labels. The first form includes both vacuum continuations and every mutual term. The second divided by \(|s|^2\) gives twice the polarization energy. In the stiff space omit the second form altogether.
+4. **Faraday and closure.** Test Faraday's law with admissible currents. The flux derivative contributes \(sL\), the transverse voltage contributes \(A/s\) by the line equation, and the sheet contributes \(R\). After projecting the terminal law onto the same variables the circuit equation is
+   \[
+   \left(R+sL+A/s+Z_{\rm ext}(s)\right)i=f_{\rm wind}+f_{\rm ext}.
+   \]
+   At a common apex the outward currents sum to zero and the voltage is shared. A numerical cut partitions the work integral without adding a load. At a physical termination the exterior response and forcing must be supplied. The compact experiment retains the short arc, delays only the remaining path and uses the existing outgoing fast approximation on a finite set of cap modes. The overlap shape, density extension, impedance and remote return are assumptions. None follows from energy conservation alone.
+
+The independent unknowns are the through currents, optional line profiles and sheet stream, subject to the junction conditions. The common magnetic potential is an auxiliary stationarity variable. The code eliminates local currents first, solves for \(\psi,\chi\) and recovers the currents. Keeping the potential avoids a dense matrix of all ray pairs. For the 60 s synthetic wave, the two-profile solve and diagnostic recovery took 1.36 s compared with 3.03 s for eight profiles after assembly on one BLAS thread. These single timings are indicative. The local solve has size \(2+2p\) per leg at order \(p\). The compact global system stays at 727 coefficients. The same routine builds the coupled matrix for full, batched and selected magnetic columns.
+
+### Use and interpretation
+
+~~~python
+import numpy as np
+from experiments.gap_native.global_fields import background
+from experiments.gap_native.lower_density import tie_snapshot
+from experiments.gap_native.matched_study import delays, smooth_wave
+from experiments.gap_native.reduced import assemble_reduced, response
+
+chart = background("igrf", 24)
+model = assemble_reduced(chart, profiles=2, snapshot=tie_snapshot(), incoming=smooth_wave)
+delay = delays(model)  # specified synthetic exterior
+out = response(model, (1 + 2j * np.pi) / 60, delay)
+ground_rms_nT = np.linalg.norm(out["ground"]) * 1e9
+sheet_rms_mA_m = np.linalg.norm(out["sheet"]) * 1e3
+cap = np.r_[0:7, 30:37]
+cap_rms_nA_m2 = np.sqrt(np.average(abs(out["fac"][cap])**2, weights=out["area"][cap])) * 1e9
+~~~
+
+For the stiff case use `profiles=0` and omit the snapshot. For the wind control replace `incoming=smooth_wave` with `wind=100` in m/s. The supplied snapshot is a Dong TIE-GCM low-altitude density input, independent of the IGRF epoch and synthetic drive. Omitting it at positive order selects the analytic density. The ground vector contains coefficients through geographic degree four, weighted so that its norm equals the global RMS field. There is no Earth conductivity response. The sheet vector carries square-root area weights. The FAC map returns field-normal averages in A/m² on 37 by 24 cells, with polarization removed from the radial current. The Joule form at one complex frequency is quadratic. Invert the linear fields before forming waveform norms or time-dependent heating.
+
+### Validation of the reduction
+
+For the compact grid use 24 longitudes, 18 nominal latitude rows, 24 cells per leg, degree six, maximum order four and two direct shells with three Gauss nodes per intersection. Use IGRF 2020, constant Pedersen and Hall conductances of 5 and 8 S, the filled density example and the same residual return at every order. On each row below the denominator is the eight-profile solution on that grid. Compare complex vectors before taking the norm. The cap region consists of the outer seven rows in each hemisphere. The Joule differences are signed.
+
+| Driver | T (s) | Profiles | Ground | Sheet | Cap FAC | Joule |
+|---|---:|---:|---:|---:|---:|---:|
+| Wave | 60 | 0 | 5.24% | 7.38% | 2.81% | +2.00% |
+| Wave | 60 | 2 | 0.187% | 0.200% | 0.126% | +0.075% |
+| Wind | 60 | 0 | 18.89% | 85.39% | 90.79% | −34.15% |
+| Wind | 60 | 2 | 0.097% | 0.469% | 11.67% | +0.097% |
+| Wind | 60 | 4 | 0.007% | 0.027% | 0.353% | +0.008% |
+| Wave | 10 | 2 | 7.15% | 17.41% | 15.07% | +5.61% |
+| Wave | 10 | 4 | 1.02% | 2.27% | 1.38% | +0.92% |
+| Wind | 10 | 2 | 4.24% | 33.17% | 232.49% | +17.96% |
+| Wind | 10 | 4 | 0.53% | 2.78% | 18.13% | −0.62% |
+
+At 60 s the wind-driven cap reference is 382 pA/m² RMS. The difference with two profiles is 45 pA/m². At 10 s these values are 877 and 2039 pA/m². The two-profile model is a candidate for minute-scale broad fields. Resolve additional profiles for faster signals and check FAC separately. The stiff case is a useful control and can carry inductive phase lag. In a Hall-free axisymmetric dipole the meridional load reduces to an ionospheric resistance and terminal impedance in series with the magnetic term \(sL\), even with no interior mass.
+
+The same 40 frequency cases (two drivers, orders 0, 2, 4, 8 and T of 1200, 300, 60, 10 and 5 s) were previously calculated by restricting a larger line basis. Direct assembly and recovery agreed within \(1.7\times10^{-16}\) relative in ground, sheet, Joule and area-weighted FAC norms, including the central band. Maximum relative work imbalance was \(4.7\times10^{-15}\) or less. The checks establish agreement of the two implementations at fixed resolution. A separate spatial comparison changes the 60 s wave ground response by 1.69%, cap FAC by 1.30% and central five FAC rows by 91.16% when moving from this grid to degree ten, order six, four shells, 30 rows and 36 cells at eight profiles. No weak equatorial accuracy is implied.
+
+### Timing check
+
+Multiply the order-one series voltage by \(\sin^6(\pi t/60\,{\rm s})\) on 0 to 60 s, with zero drive outside. It peaks at 30 s. Invert the signed fields on the same time grid from −10 through 120 s at 0.25 s spacing. For each observable measure the first half-height of its own spatial RMS peak by linear interpolation. Waveform differences use the norm of the signed space-time difference divided by the eight-profile norm.
+
+| Observable | Stiff change | Two-profile change | Half-height times (s), 0 / 2 / 8 profiles |
+|---|---:|---:|---|
+| Ground through degree four | 2.018% | 0.082% | 32.58 / 32.87 / 32.87 |
+| Sheet current | 4.280% | 0.220% | 27.84 / 27.96 / 27.96 |
+| Cap FAC | 2.263% | 0.160% | 26.75 / 26.90 / 26.89 |
+
+The eight-profile RMS peaks in this window are 0.123 nT, 0.641 mA/m and 1.505 nA/m². Timing differences between two and eight profiles are smaller than one output interval. Each time marks the response of the chosen observable. It includes driving, induction and propagation. The broad FAC peak occurs at 110.75 s in a model with a prescribed delayed return. There is no measured storm driver here. The MAGE checks below test broad magnetospheric exchange separately.
+
+~~~python
+from experiments.gap_native.igrf_sweep import reduced_pulse
+
+snapshot = tie_snapshot()
+runs = {p: reduced_pulse(chart, snapshot, p) for p in (0, 2, 8)}
+for key in ("ground", "sheet", "fac"):
+    ref = runs[8][key]
+    for p, run in runs.items():
+        values = run[key]
+        rms = np.linalg.norm(values, axis=1)
+        half = rms.max() / 2
+        i = np.flatnonzero(rms >= half)[0]
+        t50 = np.interp(half, rms[i-1:i+1], run["time"][i-1:i+1])
+        print(key, p, t50, 100 * np.linalg.norm(values - ref) / np.linalg.norm(ref))
+~~~
+
 ## What has to evolve
 
 In steady ideal mapping the electric field is a gradient and the potential is constant on each connected field line, provided the parallel voltage vanishes. Plasma inertia drops out. In a transient, a loop with two ideal field-aligned sides has a transverse voltage difference given by the time derivative of the enclosed magnetic flux, with sign fixed by Faraday's law. The two transverse fields need not map. A massless inductive calculation can describe changing flux when transit times are negligible.

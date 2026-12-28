@@ -34,12 +34,16 @@ def current_trial(line, order, *, travel_time=False):
     any current linear inside each cell. Otherwise use Legendre
     tests in normalized apex angle or accumulated transit time.
     Normalize in kinetic energy per ray. The first two columns
-    give the top current exactly.
+    give the top current exactly. Zero pairs keep just this
+    through current, independent of the interior mass density.
     """
+    if order == 0:
+        shape = (*line["knots"][:, 1:].shape, 2, 2)
+        return np.broadcast_to(np.eye(2), shape), np.zeros(shape)
     C = line["C"]
     nr, nc = C.shape[:2]
     if not 1 <= order <= nc:
-        raise ValueError("Use at least one and at most one profile pair per cell.")
+        raise ValueError("Use at most one profile pair per cell.")
     if order == nc:
         v = np.eye(nc)[None, ...]
     elif travel_time:
@@ -160,11 +164,12 @@ def span_energy(leg, space, mean, slope, start, stop):
         if "shell_rule" in space:
             moment = (z * linear.reshape(*f.shape, 3, m)).reshape(len(f), 3 * nc, m)
             B[sl, :, :m] -= _tr(dH) @ moment
-        V = (
-            np.sqrt(f)[..., None, None]
-            * np.linalg.solve(np.linalg.cholesky(leg["line"]["C"][sl]), slope[sl])
-        ).reshape(len(f), 2 * nc, ni)
-        A[sl] = _tr(V) @ V
+        if "C" in leg["line"]:
+            V = (
+                np.sqrt(f)[..., None, None]
+                * np.linalg.solve(np.linalg.cholesky(leg["line"]["C"][sl]), slope[sl])
+            ).reshape(len(f), 2 * nc, ni)
+            A[sl] = _tr(V) @ V
         PW = (P * np.sqrt(leg["weight"][sl])[:, None, None]).reshape(-1, npot)
         if "shell_edges" in space:
             from experiments.gap_native.surface_modes import shell_work
@@ -256,6 +261,10 @@ def assemble(
     at signed apex angle and longitude in place of geographic angles.
     vacuum_degree controls their continuation outside the plasma.
     max_order limits the azimuthal order of global harmonics.
+    order counts transverse voltage profile pairs per leg.
+    order=0 keeps only constant through currents. Both material
+    and displacement polarization vanish on the retained legs.
+    The prescribed exterior impedance and delays still apply.
     travel_time=True spaces the line tests in Alfvén travel time.
     sample_apex adds zero-weight probe rays at apex radii in metres.
     These enter local observables, leaving the variational space
@@ -270,6 +279,14 @@ def assemble(
     metres. The filled fraction declines smoothly from one to zero.
     It is independent of the numerical and magnetic boundaries.
     """
+    if (
+        isinstance(order, bool)
+        or not isinstance(order, (int, np.integer))
+        or not 0 <= order <= cells
+    ):
+        raise ValueError("Use zero to one profile pair per cell.")
+    if order == 0 and pressure_pa:
+        raise ValueError("Use a cold apex for stiff lines.")
     max_order = degree if max_order is None else max_order
     if regular_current:
         if sheet_panels is None:
@@ -315,7 +332,7 @@ def assemble(
     if arc_top is not None:
         if not RI < rm < arc_top <= 4 * RE or cap_modes or pressure_pa:
             raise ValueError("Use rm < arc_top <= 4 RE with smooth harmonics and cold legs.")
-        if not light_background and plasmapause is None:
+        if order and not light_background and plasmapause is None:
             raise ValueError("Use one continuous mass prescription for matched arcs.")
         from experiments.gap_native.matched_arc import terminal_impedance, vacuum_remainder
 
@@ -434,18 +451,21 @@ def assemble(
                 separatrix=separatrix,
                 magnetic_labels=magnetic_labels,
             )
-            line = medium(
-                leg,
-                snapshot=snapshot,
-                case=case,
-                scale_m=scale_m,
-                omit_below=omit_below,
-                light_background=light_background,
-                plasmapause=plasmapause,
-            )
-            if arc_top is not None:
-                knots = leg["knots"][0]
-                line["grid"] = (knots[0] - knots) / (knots[0] - knots[-1])
+            if order == 0:
+                line = dict(knots=leg["knots"], apex=leg["apex"], polar=np.zeros_like(leg["apex"]))
+            else:
+                line = medium(
+                    leg,
+                    snapshot=snapshot,
+                    case=case,
+                    scale_m=scale_m,
+                    omit_below=omit_below,
+                    light_background=light_background,
+                    plasmapause=plasmapause,
+                )
+                if arc_top is not None:
+                    knots = leg["knots"][0]
+                    line["grid"] = (knots[0] - knots) / (knots[0] - knots[-1])
             leg["line"] = line
             if flux_modes is not None:
                 extra = flux_stream(leg, chart, space)
@@ -698,90 +718,118 @@ def _ray_responses(model, legs, s, return_time):
     return responses, V, voltage if return_time is not None else None
 
 
-def condense(model, s, *, return_time=None):
-    """Eliminate local currents, retaining the maps back to the rays.
+def _active(model, delay):
+    """Remove only zero-weight samples from the current solve."""
+    legs = []
+    for leg in model["legs"]:
+        use = leg["w"] > 0
+        if use.all():
+            legs.append(leg)
+            continue
+        subset = {
+            key: leg[key][use] for key in ("q", "w", "L", "D", "A", "B", "forward", "back", "f")
+        }
+        if leg["terminal"] is not None:
+            subset["terminal"] = leg["terminal"][use]
+        if "reference" in leg:
+            subset["reference"] = tuple(x[use] for x in leg["reference"])
+        legs.append(dict(leg, **subset))
+    # The two orientations share the same terminal quadrature.
+    use = model["legs"][2]["w"] > 0
+    active = dict(model, legs=legs)
+    if "fast" in model:
+        active["fast"] = [(u[use], freq) for u, freq in model["fast"]]
+    return active, None if delay is None else np.asarray(delay)[use]
 
-    Optional return_time gives one-way seconds between paired caps,
-    in the order of the northern cap rays. It only adds propagation
-    beyond the retained legs. Without a matched arc, the default
-    has both caps radiate independently.
-    """
+
+def _frequency(model, s, delay):
     if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
         raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
-    if "arc_top" in model["space"] and return_time is None:
+    if "arc_top" in model["space"] and delay is None:
         raise ValueError("Supply the residual travel time beyond the matched legs.")
-    s = complex(s)
+    if delay is not None and np.shape(delay) != model["legs"][2]["w"].shape:
+        raise ValueError("Supply one delay in seconds per terminal ray.")
+    return complex(s)
+
+
+def _condense(model, s, delay, columns, *, trial=None, include_sheet=True):
+    """Contract the same ray response for every global solve.
+
+    With columns=None retain the maps for direct recovery. A
+    magnetic trial matrix selects input columns only. Keep all
+    output tests and divide magnetic rows by s in this case so
+    the residual measures missing magnetic work.
+    """
+    s = _frequency(model, s, delay)
+    m = model["space"]["low"].shape[1]
     legs = model["legs"]
-    k, m = len(model["f"]), model["space"]["low"].shape[1]
-    responses, V, voltage = _ray_responses(model, legs, s, return_time)
-    global_form = s * model["H"]
-    global_form[m:, m:] += model["R"]
+    loads = [leg["B"] for leg in legs]
+    if trial is None:
+        k = m
+        matrix = s * model["H"]
+        factor = s
+    else:
+        k = trial.shape[1]
+        width = k + (len(model["f"]) if include_sheet else 0)
+        matrix = np.empty((len(model["H"]), width), complex)
+        matrix[:, :k] = model["H"][:, :m] @ trial
+        if include_sheet:
+            matrix[:, k:] = model["H"][:, m:]
+        matrix[m:] *= s
+        loads = [(B.reshape(-1, m) @ trial).reshape(*B.shape[:2], k) for B in loads]
+        factor = 1.0
+    if include_sheet:
+        matrix[m:, k:] += model["R"]
     rhs = np.r_[np.zeros(m), model["f"]].astype(complex)
-    for leg, x in zip(legs, responses, strict=True):
-        # The two return maps are real. Multiply both quadratures
-        # together, then restore the Laplace factor on magnetic rows.
-        back = np.concatenate((leg["B"], _tr(leg["back"])), axis=2)
-        back *= leg["w"][:, None, None]
-        flat = np.ascontiguousarray(x.reshape(-1, m + k + 1), dtype=complex)
-        work = (back.reshape(-1, m + k).T @ flat.view(float)).view(complex)
-        work[:m] *= s
-        global_form -= work[:, :-1]
-        rhs -= work[:, -1]
-    return global_form, rhs, responses, V, voltage
+    width = matrix.shape[1]
+    size = width if columns is None else columns
+    for i in range(0, width, size):
+        j = min(width, i + size)
+        stream = slice(max(0, i - k), max(0, j - k))
+        batch = [
+            dict(leg, B=b[:, :, i:j], forward=leg["forward"][:, :, stream])
+            for leg, b in zip(legs, loads, strict=True)
+        ]
+        response, apex, voltage = _ray_responses(model, batch, s, delay)
+        for leg, x in zip(legs, response, strict=True):
+            # Test the line field and the sheet voltage separately.
+            # Hall rotation makes back different from forward.T.
+            y = (x * leg["w"][:, None, None]).reshape(-1, j - i + 1).view(float)
+            for rows, test, scale in (
+                (slice(0, m), leg["B"], factor),
+                (slice(m, None), _tr(leg["back"]), 1.0),
+            ):
+                work = (test.reshape(len(y), -1).T @ y).view(complex)
+                matrix[rows, i:j] -= scale * work[:, :-1]
+                if i == 0:
+                    rhs[rows] -= scale * work[:, -1]
+        if columns is None:
+            return matrix, rhs, response, apex, voltage
+        del response, apex, voltage
+    return matrix, rhs
+
+
+def condense(model, s, *, return_time=None):
+    """Eliminate currents and retain maps for repeated recovery.
+
+    Supply one-way travel seconds beyond the retained legs for
+    paired caps. Unmatched caps radiate independently by default.
+    """
+    return _condense(model, s, return_time, None)
 
 
 def angular_system(model, s, return_time, *, columns=320):
-    """Assemble global work and forcing without saving ray maps.
-
-    The two real load blocks act on magnetic coefficients ψ and sheet
-    coefficients χ. Each batch also solves for the source column. All
-    rays remain coupled through the fast and shear return at each solve.
-    """
-    if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
-        raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
+    """Assemble the global system in batches without saving maps."""
     if not isinstance(columns, int) or columns < 1:
         raise ValueError("Use a positive number of columns.")
-    if "arc_top" in model["space"] and return_time is None:
-        raise ValueError("Supply the residual travel time beyond the matched legs.")
-    s = complex(s)
-    m = model["space"]["low"].shape[1]
-    matrix = s * model["H"]
-    matrix[m:, m:] += model["R"]
-    rhs = np.r_[np.zeros(m), model["f"]].astype(complex)
-    for i in range(0, len(rhs), columns):
-        j = min(i + columns, len(rhs))
-        batch = slice(i, j)
-        stream = slice(max(0, i - m), max(0, j - m))
-        legs = [
-            dict(leg, B=leg["B"][:, :, batch], forward=leg["forward"][:, :, stream])
-            for leg in model["legs"]
-        ]
-        response, _, _ = _ray_responses(model, legs, s, return_time)
-        for leg, x in zip(model["legs"], response, strict=True):
-            # Both test matrices are real. Apply them to real and
-            # imaginary parts together without copying all the tests.
-            y = x * leg["w"][:, None, None]
-            y = y.reshape(-1, j - i + 1).view(float)
-            for rows, test, factor in (
-                (slice(0, m), leg["B"], s),
-                (slice(m, None), leg["back"].swapaxes(-1, -2), 1.0),
-            ):
-                work = (test.reshape(len(y), -1).T @ y).view(complex)
-                matrix[rows, batch] -= factor * work[:, :-1]
-                if i == 0:
-                    rhs[rows] -= factor * work[:, -1]
-        del response
-    return matrix, rhs
+    return _condense(model, s, return_time, columns)
 
 
 def angular_state(model, s, return_time, z):
     """Recover currents and voltages for a solved z=(ψ,χ)."""
-    if np.ndim(s) != 0 or not np.isfinite(s) or s.real <= 0:
-        raise ValueError("Supply a finite Laplace frequency with Re(s)>0.")
+    s = _frequency(model, s, return_time)
     if np.shape(z) != (len(model["H"]),):
         raise ValueError("Supply the full magnetic and stream vector.")
-    if "arc_top" in model["space"] and return_time is None:
-        raise ValueError("Supply the residual travel time beyond the matched legs.")
     m = model["space"]["low"].shape[1]
     legs = []
     for leg in model["legs"]:
@@ -793,6 +841,11 @@ def angular_state(model, s, return_time, z):
     if voltage is not None:
         state["return_voltage"] = [v[..., 0] for v in voltage]
     return state
+
+
+def _solve_scaled(global_form, rhs):
+    scale = np.sqrt(abs(global_form.diagonal()))
+    return np.linalg.solve(global_form / np.outer(scale, scale), rhs / scale) / scale
 
 
 def recover(global_form, rhs, responses, V, voltage, *, keep=None):
@@ -808,8 +861,7 @@ def recover(global_form, rhs, responses, V, voltage, *, keep=None):
             raise ValueError("Supply a nonempty Boolean selection of global unknowns.")
         global_form = global_form[np.ix_(keep, keep)]
         rhs = rhs[keep]
-    scale = np.sqrt(abs(global_form.diagonal()))
-    z = np.linalg.solve(global_form / np.outer(scale, scale), rhs / scale) / scale
+    z = _solve_scaled(global_form, rhs)
     if keep is not None:
         full = np.zeros(len(keep), dtype=complex)
         full[keep] = z
@@ -822,8 +874,11 @@ def recover(global_form, rhs, responses, V, voltage, *, keep=None):
 
 
 def solve(model, s, *, return_time=None):
-    """Solve with optional residual one-way delays in seconds."""
-    return recover(*condense(model, s, return_time=return_time))
+    """Solve in batches, then recover every ray including probes."""
+    s = _frequency(model, s, return_time)
+    active, delay = _active(model, return_time)
+    matrix, rhs = angular_system(active, s, delay)
+    return angular_state(model, s, return_time, _solve_scaled(matrix, rhs))
 
 
 def diagnose(model, solution, s):

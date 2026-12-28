@@ -139,44 +139,9 @@ def coupled_columns(model, s, delay, trial, *, include_sheet, columns=384):
     Divide the magnetic rows by s, so their residual is a magnetic
     work test. The nonmagnetic rows retain the Hall and delay terms.
     """
-    from experiments.gap_native.global_induction import _ray_responses
+    from experiments.gap_native.global_induction import _condense
 
-    s = complex(s)
-    m, k = trial.shape
-    width = k + (len(model["f"]) if include_sheet else 0)
-    matrix = np.empty((len(model["H"]), width), complex)
-    matrix[:, :k] = model["H"][:, :m] @ trial
-    matrix[m:, :k] *= s
-    rhs = np.r_[np.zeros(m), model["f"]].astype(complex)
-    if include_sheet:
-        matrix[:, k:] = model["H"][:, m:]
-        matrix[m:, k:] *= s
-        matrix[m:, k:] += model["R"]
-    # Contract only the new columns. The tests still span the
-    # entire target space, including every omitted harmonic.
-    reduced = []
-    for leg in model["legs"]:
-        B = leg["B"]
-        reduced.append((B.reshape(-1, m) @ trial).reshape(*B.shape[:2], k))
-    for i in range(0, width, columns):
-        j = min(width, i + columns)
-        stream = slice(max(0, i - k), max(0, j - k))
-        legs = [
-            dict(leg, B=b[:, :, i:j], forward=leg["forward"][:, :, stream])
-            for leg, b in zip(model["legs"], reduced, strict=True)
-        ]
-        response, _, _ = _ray_responses(model, legs, s, delay)
-        for leg, x in zip(model["legs"], response, strict=True):
-            y = (x * leg["w"][:, None, None]).reshape(-1, j - i + 1).view(float)
-            for rows, test in (
-                (slice(0, m), leg["B"]),
-                (slice(m, None), leg["back"].swapaxes(-1, -2)),
-            ):
-                work = (test.reshape(len(y), -1).T @ y).view(complex)
-                matrix[rows, i:j] -= work[:, :-1]
-                if i == 0:
-                    rhs[rows] -= work[:, -1]
-    return matrix, rhs
+    return _condense(model, s, delay, columns, trial=trial, include_sheet=include_sheet)
 
 
 def adaptive_states(model, s, delay, degree, *, steps, rtol=1e-4, stride=2):
@@ -186,16 +151,11 @@ def adaptive_states(model, s, delay, degree, *, steps, rtol=1e-4, stride=2):
     fallen to rtol times its starting value or steps are exhausted.
     The residual is a basis diagnostic, not an FAC error bound.
     """
-    from experiments.gap_native.current_green import _active
+    from experiments.gap_native.global_induction import _active, _frequency
 
-    if np.ndim(s) or not np.isfinite(s) or s.real <= 0:
-        raise ValueError("Supply a finite Laplace point with positive real part.")
+    s = _frequency(model, s, delay)
     if model["sound"] is not None or any("reference" in leg for leg in model["legs"]):
         raise ValueError("Use cold rays with a prescribed incident wave.")
-    if delay is not None and np.shape(delay) != model["legs"][2]["w"].shape:
-        raise ValueError("Supply one delay per terminal ray.")
-    if "arc_top" in model["space"] and delay is None:
-        raise ValueError("Supply the residual delay for the matched legs.")
     P = nested_magnetic(model["space"], degree, stride=stride)
     m = P.shape[0]
     active, active_delay = _active(model, delay)
