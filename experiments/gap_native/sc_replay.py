@@ -5,7 +5,10 @@ The magnetic jump already represents the exterior field. Do not add a
 second incident time series to the ground prediction.
 """
 
+from typing import NamedTuple
+
 import numpy as np
+from kompe import SHBasis
 from kompe.constants import MU0
 from scipy.interpolate import interp1d
 
@@ -29,12 +32,19 @@ EPOCH = 2011 + 296.75 / 365
 TIMES = np.arange(1500, 2101, 10)
 
 
-def surface(chart, leg):
-    """Position, transverse and surface tangents and unit normal.
+class Surface(NamedTuple):
+    """Geometry and integration weights at the terminal samples."""
 
-    The two tangent pairs differ by a field-aligned displacement.
-    Use the first for ideal E and the second for Ampère's law.
-    """
+    xyz: np.ndarray  # in Earth radii
+    tangents: np.ndarray  # two surface derivatives in metres
+    jump: np.ndarray
+    normal: np.ndarray
+    area: np.ndarray  # includes quadrature
+    line: np.ndarray
+
+
+def surface(chart, leg):
+    """Outward surface geometry on either cap of the matched cut."""
     q, L, angle = leg["q"], leg["apex"], leg["knots"][:, -1]
     cols = len(chart["phi"])
     r = L / RI * np.cos(angle) ** 2
@@ -53,7 +63,6 @@ def surface(chart, leg):
         (slope[:, None] * radial - da[:, None] * along, ep), axis=1
     )
     t = along / np.linalg.norm(along, axis=1, keepdims=True)
-    d = x - (x @ t[..., None]) * t[:, None, :]
     normal = np.cross(x[:, 0], x[:, 1])
     sign = np.sign((normal * t).sum(axis=-1))
     area = np.linalg.norm(normal, axis=1)
@@ -61,7 +70,7 @@ def surface(chart, leg):
     np.testing.assert_allclose(np.sum(normal * t, axis=1) * area, leg["top_area"], rtol=2e-7)
     # If Xq × Xphi = sign * N then N × H = Xq Iq + Xphi Iphi.
     jump = sign[:, None, None] * np.stack((-x[:, 1], x[:, 0]), axis=1) / MU0
-    return (RI / RE * r)[:, None] * e, d, jump, normal, area * leg["weight"]
+    return Surface((RI / RE * r)[:, None] * e, x, jump, normal, area * leg["weight"], t)
 
 
 def terminals(chart, rows=18):
@@ -70,25 +79,55 @@ def terminals(chart, rows=18):
     for side in (1, -1):
         leg = geometry(chart, RM, rows, 2, True, side, arc_top=TOP, separatrix=SEP)
         caps.append(surface(chart, leg))
-    return tuple(np.concatenate(pair) for pair in zip(*caps, strict=True))
+    return Surface(*(np.concatenate(pair) for pair in zip(*caps, strict=True)))
 
 
-def reference(mesh, db, electric, degree=8):
-    """Refer both caps to the decaying exterior matching Bn."""
-    xyz, d, jump, normal, area = mesh
+def continuation(mesh, db, points, degree):
+    """Exterior Neumann solution in decaying solid harmonics.
+
+    Green's identity tests the normal flux against the potential U,
+    with n pointing into the exterior. For M = -grad U of degree l,
+    x.M = (l+1) U. Evaluate both grids together so the radius used
+    to normalize each harmonic is identical.
+    """
+    xyz = np.vstack((mesh.xyz, points))
     modes = vacuum_modes(xyz, degree)
-    mat = np.einsum("ijk,ij->ik", modes, normal)
-    bn = np.einsum("tij,ij->it", db, normal)
-    w = np.sqrt(area[:, None] / area.sum())
-    coef = np.linalg.lstsq(w * mat, w * bn, rcond=None)[0]
-    fit = np.einsum("ijk,kt->tij", modes, coef)
-    residual = w * (bn - mat @ coef)
-    error = np.linalg.norm(np.diff(residual)) / np.linalg.norm(np.diff(w * bn))
+    source, target = np.split(modes, [len(mesh.xyz)])
+    n = np.asarray(SHBasis(degree, degree).n)
+    u = np.einsum("ijk,ij->ik", source, mesh.xyz) / (n + 1)
+    h = np.einsum("ijk,ij->ik", source, mesh.normal)
+    bn = np.einsum("tij,ij->it", db, mesh.normal)
+    w = mesh.area / mesh.area.sum()
+    test = u.T * w
+    gram = test @ h
+    # Quadrature breaks exact symmetry. Check the energy, then
+    # retain the same discrete moments on both sides so a pure
+    # vacuum field generates no spurious boundary current.
+    try:
+        np.linalg.cholesky((gram + gram.T) / 2)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Refine the surface quadrature for this degree.") from exc
+    coef = np.linalg.solve(gram, test @ bn)
+    fit = np.einsum("ijk,kt->tij", target, coef)
+    norm = np.linalg.norm(np.sqrt(w[:, None]) * np.diff(bn))
+    error = np.linalg.norm(np.sqrt(w[:, None]) * np.diff(bn - h @ coef))
+    return fit, error / norm if norm else np.nan
+
+
+def reference(mesh, db, electric, degree=8, *, quadrature=None):
+    """Refer both caps to one vacuum field on a shared quadrature.
+
+    Tangential E is continuous. Enforce ideality along the model
+    line by changing only the normal component, which drops out
+    against the actual surface tangents. No grazing division.
+    """
+    source, field = (mesh, db) if quadrature is None else quadrature
+    fit, error = continuation(source, field, mesh.xyz, degree)
 
     def pullback(operator, field):
         return np.einsum("ijk,tik->tij", operator, field).reshape(len(field), 2, -1, 2)
 
-    return pullback(-d, electric), pullback(jump, db - fit), error
+    return pullback(-mesh.tangents, electric), pullback(mesh.jump, db - fit), error
 
 
 def contour(times, data, dt=5, period=960, damping=8):
@@ -198,13 +237,12 @@ def dong_fields(points_re, times, source):
 
 def faraday(mesh, db, electric, times):
     """Degree-one moment of Faraday's law on the fixed shaped cut."""
-    xyz, d, _, normal, area = mesh
+    xyz, normal, area = mesh.xyz, mesh.normal, mesh.area
     dt = times[2:] - times[:-2]
     rate = (db[2:] - db[:-2]) / dt[:, None, None]
     lhs = np.einsum("ni,tni->tn", normal, rate) @ (area[:, None] * xyz * RE)
     # Compare ideal E and its transverse projection.
-    t = np.cross(d[:, 0], d[:, 1])
-    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    t = mesh.line
     transverse = electric - np.sum(electric * t, axis=-1, keepdims=True) * t
     select = (times[1:-1] >= 1800) & (times[1:-1] <= 1980)
     a = lhs[select]
@@ -253,12 +291,15 @@ def study(archive, output, *, uniform=False):
     output.mkdir(parents=True, exist_ok=True)
     chart = background("igrf", 24, epoch=EPOCH)
     mesh = terminals(chart)
-    db, electric = dong_fields(mesh[0], TIMES, archive)
+    quad = terminals(chart, rows=36)
+    fields, e = dong_fields(np.vstack((mesh.xyz, quad.xyz)), TIMES, archive)
+    db, quad_db = np.split(fields, [len(mesh.xyz)], axis=1)
+    electric = e[:, : len(mesh.xyz)]
     print("Faraday moments", faraday(mesh, db, electric, TIMES))
     tie = archive / "11OcA_sech_tie_2011-10-24T18-00-10_2011-10-24T19-00-00.nc"
     snapshot = tie_snapshot(tie, index=149)
     sheet = None if uniform else conductances(tie)
-    inputs = {k: reference(mesh, db, electric, k) for k in (8, 11)}
+    inputs = {k: reference(mesh, db, electric, k, quadrature=(quad, quad_db)) for k in (8, 11)}
     for k, (_, _, error) in inputs.items():
         print("Normal increment residual", k, error)
 
@@ -284,11 +325,11 @@ def study(archive, output, *, uniform=False):
         run(str(profiles), model)
         if profiles in (0, 2):
             run(f"{profiles}_escape", model, scale=None)
+            run(f"{profiles}_projection", model, degree=11)
         if profiles == 0 and not uniform:
             run("0_half_step", model, dt=2.5)
         if profiles == 2:
             run("2_shear", {k: v for k, v in model.items() if k != "fast"})
-            run("2_projection", model, degree=11)
             run("2_half_step", model, dt=2.5)
             if uniform:
                 run("2_double", model, scale=2)

@@ -9,17 +9,49 @@ from experiments.gap_native.global_fields import RE
 from pynamit.simulation.electrodynamics.gap_volume import _basis_values
 
 
+def _positions(coords):
+    """Geodetic angles and cylindrical coordinates in metres."""
+    lat, lon = np.radians(coords[:2])
+    e2 = 1 - (1 - 1 / 298.257223563) ** 2
+    a = 6378137 / np.sqrt(1 - e2 * np.sin(lat) ** 2)
+    z = (a * (1 - e2) + coords[2]) * np.sin(lat)
+    rho = (a + coords[2]) * np.cos(lat)
+    return lat, lon, rho, z
+
+
+def incident_horizontal(coords, mesh, db, *, vacuum=None):
+    """Exterior contribution at stations from a closed surface.
+
+    Use the full magnetic trace or, given a vacuum continuation,
+    just the tangential jump. Both give the same field for an
+    exact Neumann solution. This diagnostic must never be added
+    to the coupled prediction. Return station, north/east, time
+    in the input magnetic units.
+    """
+    lat, lon, rho, z = _positions(coords)
+    xyz = np.stack((rho * np.cos(lon), rho * np.sin(lon), z), axis=1)
+    north = np.stack((-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)), axis=1)
+    east = np.stack((-np.sin(lon), np.cos(lon), np.zeros_like(lon)), axis=1)
+    sheet = np.cross(mesh.normal, db if vacuum is None else db - vacuum)
+    flux = np.einsum("tni,ni->tn", db, mesh.normal) if vacuum is None else None
+    out = []
+    for point, axes in zip(xyz, np.stack((north, east), axis=1), strict=True):
+        r = RE * mesh.xyz - point
+        kernel = r * (mesh.area / (4 * np.pi * np.linalg.norm(r, axis=1) ** 3))[:, None]
+        field = np.cross(sheet, kernel).sum(axis=1)
+        if flux is not None:
+            field += flux @ kernel
+        out.append(axes @ field.T)
+    return np.stack(out)
+
+
 def ground_rows(coords, conductor=None):
     """Map geographic Schmidt Br at RE to WGS84 north and east.
 
     conductor is an optional perfect image radius in m. This tests the
     observation operator with the same ionospheric currents.
     """
-    lat, lon = np.radians(coords[:2])
-    e2 = 1 - (1 - 1 / 298.257223563) ** 2
-    a = 6378137 / np.sqrt(1 - e2 * np.sin(lat) ** 2)
-    z = (a * (1 - e2) + coords[2]) * np.sin(lat)
-    rho = (a + coords[2]) * np.cos(lat)
+    lat, lon, rho, z = _positions(coords)
     radius = np.hypot(z, rho)
     geocentric = np.arctan2(z, rho)
     grid = SphericalGrid(theta=90 - np.degrees(geocentric), phi=np.degrees(lon))

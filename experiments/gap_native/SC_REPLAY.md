@@ -2,7 +2,146 @@
 
 **Keep stiff inductive mapping as the baseline for minute means.** In this event, resolving interior plasma inertia changes the traces but does not improve the signed ground comparison. Preserve the finite-mass option for travel times and fast waves. The remaining exterior response, spatial resolution and sheet conductances all matter. The fit is too weak to infer which exterior the magnetosphere actually has.
 
-## Ground comparison
+## Revised boundary forcing
+
+The magnetic reference should reproduce the field of the exterior sources inside the cut. This gives a test independent of the ionosphere. It also explains why minimizing a local normal-field error can give a misleading answer for a shaped surface.
+
+Use the full surface tangents as columns of $X$, outward area vector $N$ and unit normal $n$. Preserve MAGE's tangential electric field and permit the normal component to change to enforce ideality along the model line $t$. Where $n\cdot t\ne0$ the completed field is $E-n(E\cdot t)/(n\cdot t)$. Multiplying by $X^T$ eliminates the correction exactly, so there is no division near grazing. The reference pair then satisfies
+
+$$
+V_0=-X^T E,\qquad XI_0=N\times(\delta B-B_{\rm vac})/\mu_0,
+\qquad V_0^T I_0=N\cdot[E\times(\delta B-B_{\rm vac})]/\mu_0.
+$$
+
+This preserves power across the jump. Projecting E perpendicular to the new background before taking the surface trace changes tangential E when the simulation and model fields differ. Correcting that alone moves the stiff minute predictions by 0.0046 nT/s.
+
+Write $B_{\rm vac}=-\nabla u$ in the source-free exterior. Green's identity with a decaying harmonic test $v$ gives
+
+$$
+\int_{\rm ext}\nabla v\cdot\nabla u\,d^3x
+=\int_S v B_{\rm vac}\cdot n\,dS
+=\int_S v\,\delta B\cdot n\,dS.
+$$
+
+The exterior domain has outward normal $-n$ on its inner boundary. The last imposes the measured normal flux weakly. For a degree $l$ field column $M$ its potential is $x\cdot M/(l+1)$. This gives a small dense solve with the same harmonics as before. Its symmetric part must have positive energy. Use the same discrete flux matrix on both sides so any resolved decaying field produces zero jump even with inexact quadrature. Integrate both caps together at 36 rows by 24 longitudes each, then evaluate at the 18 by 24 solver points. No new dynamical variables or fitted parameters enter.
+
+### Direct check of the exterior field
+
+Extend the measured field by zero inside the cut. The surface distributions in its curl and divergence are $n\times\delta B$ and $n\cdot\delta B$. At an interior point $x$ the field of the exterior volume currents must cancel their contributions. With $R=y-x$ this gives
+
+$$
+ B_{\rm ext}(x)=\int_S
+ \frac{(n\times\delta B)\times R+(n\cdot\delta B)R}{4\pi |R|^3}\,dS_y .
+$$
+
+A decaying exterior vacuum field contributes zero to this integral. Subtracting it therefore leaves the tangential jump alone when normal fields match. The remaining flux error is tested against a smooth kernel at ground level. This is why weak flux accuracy matters. The check assumes a solenoidal field, quasistatic Ampère law and decay at infinity. It uses the same MAGE data and cannot establish the accuracy of MAGE itself. **Never add this field to the coupled ground prediction.**
+
+Compare successive 10 s increments over all 61 frames. Use a separate 54 by 72 grid per cap for the full-trace integral at the 107 station locations and for evaluating the first two rows of the table. The last two rows compare signed horizontal fields against that integral. All ratios are norms of differences divided by the reference norm.
+
+| Degree-eight diagnostic | Original least squares | Weak flux |
+|---|---:|---:|
+| Pointwise normal-field residual, area weighted | 78.68% | 90.33% |
+| Flux moments of degrees one through three | 37.25% | 2.38% |
+| Exterior field from jump integrated on the dense grid | 12.66% | 0.81% |
+| Exterior field from jump integrated on the solver grid | 13.19% | 2.64% |
+
+Divide each flux moment by the square root of the corresponding diagonal magnetic energy before forming the norm. The dense full-trace horizontal rate has RMS 0.0661 nT/s. Even integrating the full trace on the solver grid gives 2.70% discrepancy. In contrast, a uniform Cartesian input alone leaves a 57.5% local residual in the degree-eight least-squares fit on this shaped cut. The large local error warrants caution about local forcing. Passing the exterior-field test says little about the ionospheric response to it.
+
+### Observed ground changes
+
+Keep the original +45 s spacecraft clock, TIE-GCM sheet, return prescription, five-second integration step and insulating Earth. Compare signed north and east differences at the original stations. The first column uses four successive minute-mean changes at 107 sites. The other two use overlapping centered differences at 43 sites. Entries are horizontal vector RMSE in nT/s.
+
+| Model | Minute means | 60 s | 20 s |
+|---|---:|---:|---:|
+| Zero change | 0.666 | 0.964 | 1.286 |
+| Stiff | 0.610 | 0.880 | 1.320 |
+| Two profiles | 0.625 | 0.903 | 1.433 |
+| Stiff, no shear return | 0.611 | 0.877 | 1.304 |
+| Two profiles, no shear return | 0.625 | 0.897 | 1.362 |
+| Stiff, angular 8/5 | 0.597 | 0.872 | 1.274 |
+| Two profiles, angular 8/5 | 0.614 | 0.897 | 1.381 |
+| Stiff, angular 10/6 | 0.585 | 0.868 | 1.250 |
+| Two profiles, angular 10/6 | 0.600 | 0.894 | 1.354 |
+| Stiff, angular 12/7 | 0.582 | 0.862 | 1.231 |
+
+The earlier stiff minute error was 0.563 nT/s. Improved exterior-field accuracy worsens the coupled fit. At 6/4 the revised stiff solution beats two profiles at 76 of 107 sites for minute means and 42 of 43 for 20 s differences. Omitting any one site leaves a minute advantage of 0.013–0.017 nT/s. At 20 s both 6/4 runs lose to zero change. Refining to 12/7 gives the stiff case 8.4% less mean squared vector error than zero change. A single event cannot identify a unique return law or exclude real propagation delays.
+
+The following are RMS changes **between predictions** in nT/s, including all ground harmonics through degree 48 unless indicated. Degree four restricts only the synthesized response. It was selected for the broad-field test before this replay.
+
+| Change | Minute means | 20 s | Minute means through degree 4 |
+|---|---:|---:|---:|
+| Stiff to two profiles | 0.0632 | 0.734 | 0.0038 |
+| Remove shear return, stiff | 0.0704 | 0.258 | 0.0116 |
+| Remove shear return, two profiles | 0.1274 | 0.558 | 0.0144 |
+| Magnetic quadrature 36 × 24 to 54 × 72, stiff | 0.0009 | 0.010 | 0.0001 |
+| Magnetic continuation degree 8 to 11, stiff | 0.0310 | 0.126 | 0.0006 |
+| Solver rows 18 to 36, stiff | 0.0494 | 0.233 | 0.0042 |
+| Angular 6/4 to 8/4, stiff | 0.1670 | 0.344 | 0.0025 |
+| Angular 6/4 to 6/5, stiff | 0.0636 | 0.190 | 0.0028 |
+| Angular 6/4 to 8/5, stiff | 0.1750 | 0.390 | 0.0035 |
+| Angular 6/4 to 8/5, two profiles | 0.1828 | 0.460 | 0.0039 |
+| Angular 8/5 to 10/6, stiff | 0.1191 | 0.276 | 0.0024 |
+| Angular 8/5 to 10/6, two profiles | 0.1233 | 0.290 | 0.0025 |
+| Angular 10/6 to 12/7, stiff | 0.0642 | 0.185 | 0.0011 |
+
+The paired inertia effect is more stable than either waveform. Its minute RMS at 6/4, 8/5 and 10/6 is 0.0632, 0.0627 and 0.0618 nT/s. Differencing the signed inertia effects between resolutions gives 0.0161 and 0.0118 nT/s. The corresponding 20 s differences are 0.294 and 0.208 nT/s. In the broad minute response the last stiff refinement changes 0.0011 nT/s against a modeled amplitude of 0.153 nT/s. This checks angular resolution only.
+
+The two numbers in an angular setting denote maximum degree and maximum azimuthal order. The degree-only change adds geographic magnetic modes at fixed sheet basis. Increasing order also changes the sheet space. Even with essentially unchanged network RMSE, different exterior loads can give different station vectors. Use the stiff case for broad minute signals. Keep inertia for questions involving travel times. Treat local waveforms and rapid transients as unresolved.
+
+The four direct replays at 6/4 with and without shear return had maximum relative work error below $5.4\times10^{-14}$ across 97 frequencies. For the resolution sweep we reused the matrix for multiple forcing vectors at fixed frequency and model. Against direct replays the maximum difference in ground coefficients was below $2.0\times10^{-11}$ nT for both interior orders.
+
+### Reproduce the surface check
+
+Use a fresh output folder for the revised forcing. The original study and clock conventions are retained below. The following checks the jump against the independent surface integral without solving for the ionosphere.
+
+~~~python
+from pathlib import Path
+import numpy as np
+from experiments.gap_native.sc_ground import definitive, incident_horizontal, rms
+from experiments.gap_native.sc_replay import EPOCH, TIMES, background, continuation, dong_fields, terminals
+
+archive = Path.home() / "Gamera_Dong"
+coords = definitive(Path.home() / "mag2011")["coords"]
+chart = background("igrf", 24, epoch=EPOCH)
+solver = terminals(chart)
+quad = terminals(chart, 36)
+dense = terminals(background("igrf", 72, epoch=EPOCH), 54)
+points = np.vstack([m.xyz for m in (solver, quad, dense)])
+fields, e = dong_fields(points, TIMES, archive)
+db, source, check = np.split(fields, np.cumsum([len(solver.xyz), len(quad.xyz)]), axis=1)
+direct = incident_horizontal(coords, dense, check)
+for mesh, data in [(solver, db), (dense, check)]:
+    fit, _ = continuation(quad, source, mesh.xyz, 8)
+    jump = incident_horizontal(coords, mesh, data, vacuum=fit)
+    print(rms(np.diff(jump - direct)) / rms(np.diff(direct)))
+~~~
+
+For additional resolution pairs, use the following with the same archive and fields. For the magnetic quadrature control use `(dense, check)` instead of `(quad, source)`. To double the solver rows set `rows=36` in `discretization` and use the corresponding terminal points and fields in `reference`.
+
+~~~python
+from experiments.gap_native.sc_replay import (
+    assemble, conductances, discretization, reference, replay, tie_snapshot,
+)
+
+tie = next(archive.glob("11OcA_sech_tie*nc"))
+electric = e[:, :len(solver.xyz)]
+v, i, _ = reference(solver, db, electric, quadrature=(quad, source))
+for degree, order, profiles in [(6,4,0), (6,5,0), (8,4,0), (8,5,0), (10,5,0), (10,6,0),
+                                (12,7,0), (6,4,2), (8,5,2), (10,6,2)]:
+    model = assemble(
+        chart, **discretization(degree, order), order=profiles, speed=0,
+        conductance=conductances(tie),
+        snapshot=tie_snapshot(tie, index=149) if profiles else None,
+    )
+    result = replay(model, TIMES, v, i)
+    np.savez(f"angular_{degree}_{order}_{profiles}.npz", **result)
+~~~
+
+## Original least-squares replay
+
+The following results apply to [the archived calculation at 59e0857b](https://github.com/DynaMIT-uib/PynaMIT/blob/59e0857b3fb90ec2865e4944f10fdcf58f500515/experiments/gap_native/sc_replay.py). Its degree-eight reference uses the original voltage and local magnetic fit. Use this revision of the code to reproduce these historical numbers. The revised replay above retains the same data, clock, conductances and scoring rules.
+
+### Ground comparison
 
 Use an identical clock for all modeled quantities. The existing spacecraft comparisons put the initial MAGE compression 40 s early at THEMIS E and 50 s early at GOES 15. Shift the simulation by their midpoint, +45 s, without fitting station lags, amplitudes or polarities. This is one retrospective event. No stations enter the forward calculation.
 
@@ -26,7 +165,7 @@ The measured 20 s network RMS peaks at 1.966 nT/s at 18:31:32. Stiff and two-pro
 | Stiff, definitive error | 0.757 | 0.590 | 0.566 | 0.563 | 0.564 |
 | Two profiles, definitive error | 0.759 | 0.594 | 0.573 | 0.571 | 0.572 |
 
-## What changes the answer?
+### What changes the answer?
 
 Hold the MAGE reference voltage and current fixed as the incremental load changes. Use two profiles with outgoing fast modes, the residual shear delay and a terminal speed of 1,000 km/s as the reference. The speed sets both the local impedance and the fast response. The prescribed shear travel time stays fixed in the speed sweep. Suppressing all returning shear waves is a stress test that also changes connectivity near grazing. The shear-only case applies the shear prescription to both polarizations.
 
@@ -47,7 +186,7 @@ The definitive response to interior inertia has a stable RMS magnitude. Its RMS 
 
 Changing to constant Pedersen and Hall conductances of 5 and 8 S moves the two-profile 20 s predictions by 0.989 nT/s. With that sheet, doubling the residual delay moves them by 0.447. A separate local check using the existing layered Earth postprocessor on the event sheet gives definitive errors 0.555 and 0.572 for the Québec profile and 0.613 and 0.637 for British Columbia. These one-dimensional responses are applied globally with the ionospheric currents fixed. They test sensitivity to the observing model and omit electromagnetic feedback to the ionosphere.
 
-## What enters the calculation?
+### What enters the calculation?
 
 * Sample the Dong GAMERA volume every 10 s from 18:25 to 18:35 at 864 points on the matched IGRF surface. Use event epoch 2011.813, nominal junction 2.98 Earth radii, overlap ending at 4 and the [reduced discretization](INDUCTIVE_VALIDATION.md). Subtract the stored split field before interpolation. Restore the analytic simulation dipole for the ideal electric field $-\mathbf v\times\mathbf B$. Rotate vectors from SM into geographic axes. This uses the archived fluid velocity, with no added frame velocity. The 48 samples requiring interpolation across the SM axis all occur after the score window.
 * Freeze TIE-GCM conductances and the lower density input at 18:25. Use the existing column integrals, 2 and 1 S floors, the filled upper-density scenario and zero wind perturbation. The driver still contains the original MAGE dynamics, including its Boris correction. The speed sweep does not remove that correction.
@@ -55,9 +194,9 @@ Changing to constant Pedersen and Hall conductances of 5 and 8 S moves the two-p
 * Solve $V-V_0=Z_{\rm ext}(s)(I-I_0)$ for changes relative to the first frame. The exterior field enters through the jump. Adding a direct MAGE ground trace would count part of it twice. Keep whole-line induction even at zero interior mass. The exterior retains its own propagation physics in both cases. This single coupled MAGE trajectory cannot identify how the real exterior responds to an independent ionospheric perturbation.
 * Use trapezoidal convolution quadrature with linearly interpolated input, a 960 s padded period and exponential damping 8 across that period. Synthesize all returned geographic ground harmonics through degree 48 at WGS84 stations. The ground synthesis degree is distinct from the angular trial degree. Across 22 runs the maximum relative frequency-domain work residual is below $1.1\times10^{-13}$. Work balance does not guarantee spatial convergence.
 
-## Reproduction
+## Reproduction of the event scores
 
-Use a fresh output directory per scenario. The local MAGE, definitive October 2011 IAF files and IAGA one-second records are required. The optional layered check uses the earlier local Dong analysis. The commands below reproduce the main tables with no Earth induction.
+Use a fresh output directory per scenario. The local MAGE, definitive October 2011 IAF files and IAGA one-second records are required. The optional layered check uses the earlier local Dong analysis. The commands below run the study with no Earth induction. The current code uses weak flux matching. For the historical tables use the archived version above.
 
 ~~~python
 from pathlib import Path
@@ -65,7 +204,7 @@ import numpy as np
 from experiments.gap_native.sc_replay import study
 from experiments.gap_native.sc_ground import compare, definitive, minute_rates, observations, rms
 
-root = Path("output/gap-sc-2026-12-28")
+root = Path("output/gap-sc-weak-flux")
 iaf = Path.home() / "mag2011"
 sec = observations(iaf, Path("notebooks/mag_data"))
 means = definitive(iaf)

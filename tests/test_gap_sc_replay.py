@@ -10,11 +10,20 @@ from experiments.gap_native.sc_ground import (
     _record,
     contrast,
     ground_rows,
+    incident_horizontal,
     minute_rates,
     rates,
     score,
 )
-from experiments.gap_native.sc_replay import contour, faraday, reference, terminals
+from experiments.gap_native.sc_replay import (
+    Surface,
+    continuation,
+    contour,
+    faraday,
+    reference,
+    terminals,
+)
+from kompe import SHBasis
 from kompe.constants import MU0
 
 pytestmark = pytest.mark.parametrize(("backend", "data_source"), [("numpy", "fallback")])
@@ -23,10 +32,8 @@ pytestmark = pytest.mark.parametrize(("backend", "data_source"), [("numpy", "fal
 def test_terminal_work_and_vacuum():
     """Check both orientations and reject a pure decaying field."""
     mesh = terminals(background("dipole", 24))
-    xyz, d, jump, normal, _ = mesh
-    t = np.cross(d[:, 0], d[:, 1])
-    t /= np.linalg.norm(t, axis=1, keepdims=True)
-    t *= np.sign(np.sum(t * normal, axis=1))[:, None]
+    xyz, x, jump, normal, _, t = mesh
+    d = x - (x @ t[..., None]) * t[:, None, :]
     i = np.array([2.0, -3.0])
     area = np.linalg.norm(np.cross(d[:, 0], d[:, 1]), axis=1)
     h = np.cross(i @ d, t) / area[:, None]
@@ -34,18 +41,93 @@ def test_terminal_work_and_vacuum():
     np.testing.assert_allclose(got, np.broadcast_to(i, got.shape), atol=1e-8)
     v = vacuum_modes(xyz, 2)[..., 0]
     db = np.stack([v, 2 * v]) * 1e-9
-    electric = np.broadcast_to(t, db.shape)
+    electric = np.broadcast_to(normal, db.shape)
     voltage, current, error = reference(mesh, db, electric, 2)
     assert error < 1e-12
     assert np.max(abs(current)) < 1e-8
     assert np.max(abs(voltage)) < 1e-6
 
 
+def test_poynting_flux_on_shaped_cut():
+    """Check the boundary work for arbitrary electric fields."""
+    mesh = terminals(background("dipole", 12))
+    rng = np.random.default_rng(23)
+    db = rng.normal(size=(2, len(mesh.xyz), 3)) * 1e-9
+    electric = rng.normal(size=db.shape) * 1e-3
+    v, i, _ = reference(mesh, db, electric, 3)
+    vacuum, _ = continuation(mesh, db, mesh.xyz, 3)
+    x = mesh.tangents
+    area = np.linalg.norm(np.cross(x[:, 0], x[:, 1]), axis=1)
+    flux = np.cross(electric, (db - vacuum) / MU0)
+    expected = np.sum(flux * mesh.normal, axis=-1)
+    np.testing.assert_allclose(
+        np.sum(v * i, axis=-1).reshape(expected.shape) / area, expected, rtol=2e-12, atol=1e-19
+    )
+
+
+def test_weak_neumann_on_two_grids():
+    """Retain flux moments and reject vacuum fields across grids."""
+    chart = background("dipole", 12)
+    mesh, quad = terminals(chart, 9), terminals(chart, 24)
+    n = np.asarray(SHBasis(4, 4).n)
+    modes = vacuum_modes(quad.xyz, 4)
+    u = np.einsum("ijk,ij->ik", modes, quad.xyz) / (n + 1)
+    db = np.broadcast_to(np.eye(3)[:, None], (3, len(quad.xyz), 3))
+    fit, error = continuation(quad, db, quad.xyz, 4)
+    assert 0 < error
+    residual = np.sum((db - fit) * quad.normal, axis=-1)
+    np.testing.assert_allclose((residual * quad.area) @ u / quad.area.sum(), 0, atol=2e-14)
+
+    # One degree-four vacuum mode. Joint normalization matters because
+    # the two sets of positions have different mean radii.
+    field = vacuum_modes(np.vstack((quad.xyz, mesh.xyz)), 4)[..., -1]
+    data = np.array([0, 1])[:, None, None] * field * 1e-9
+    source, target = np.split(data, [len(quad.xyz)], axis=1)
+    _, i, error = reference(mesh, target, np.zeros_like(target), 4, quadrature=(quad, source))
+    assert error < 1e-12
+    assert np.max(abs(i)) < 1e-8
+
+
+def test_uniform_field_on_sphere():
+    """Uniform applied field gives a decaying dipole."""
+    n = np.vstack((np.eye(3), -np.eye(3)))
+    empty = np.zeros((len(n), 2, 3))
+    mesh = Surface(3 * n, empty, empty, n, np.ones(len(n)), n)
+    db = np.broadcast_to(np.eye(3)[:, None], (3, len(n), 3))
+    fit, error = continuation(mesh, db, 6 * n, 1)
+    expected = (3 * np.sum(db * n, axis=-1, keepdims=True) * n - db) / 16
+    np.testing.assert_allclose(fit, expected, atol=1e-15)
+    assert error < 1e-14
+    with pytest.raises(ValueError, match="quadrature"):
+        continuation(mesh, db, 6 * n, 3)
+
+
+def test_incident_field():
+    """Recover a uniform field from both traces at ground level."""
+    z, w = np.polynomial.legendre.leggauss(20)
+    phi = np.tile(np.arange(40) * np.pi / 20, len(z))
+    z = np.repeat(z, 40)
+    rho = np.sqrt(1 - z**2)
+    n = np.stack((rho * np.cos(phi), rho * np.sin(phi), z), axis=1)
+    area = (3 * RE) ** 2 * np.repeat(w, 40) * np.pi / 20
+    empty = np.zeros((len(n), 2, 3))
+    mesh = Surface(3 * n, empty, empty, n, area, n)
+    db = np.broadcast_to(np.eye(3)[:, None], (3, len(n), 3))
+    vacuum, _ = continuation(mesh, db, mesh.xyz, 1)
+    coords = np.array([[0, 45], [0, 90], [0, 100]])
+    c = 2**-0.5
+    expected = [[[0, 0, 1], [0, 1, 0]], [[0, -c, c], [-1, 0, 0]]]
+    for field in (None, vacuum):
+        result = incident_horizontal(coords, mesh, db, vacuum=field)
+        np.testing.assert_allclose(result, expected, atol=2e-13)
+    np.testing.assert_allclose(incident_horizontal(coords, mesh, vacuum), 0, atol=2e-13)
+
+
 def test_uniform_faraday():
     """Integrate a uniform ramp on a sphere by octahedral moments."""
     n = np.vstack((np.eye(3), -np.eye(3)))
     d = np.stack([np.roll(n, 1, axis=1), np.roll(n, 2, axis=1)], axis=1)
-    mesh = n, d, None, n, np.full(len(n), 4 * np.pi * RE**2 / len(n))
+    mesh = Surface(n, d, np.zeros_like(d), n, np.full(len(n), 4 * np.pi * RE**2 / len(n)), n)
     times = np.arange(1790, 2000, 10)
     slope = np.array([1, -2, 4]) * 1e-9
     db = np.broadcast_to((times - 1800)[:, None, None] * slope, (len(times), 6, 3))
