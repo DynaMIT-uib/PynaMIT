@@ -2,6 +2,8 @@
 
 **Use the currents to calculate the ground field. Keep stiff inductive mapping as the baseline for minute means.** The two interior models give almost identical minute errors once the magnetic observation is calculated consistently. The earlier apparent advantage of the stiff solution depended on how the field was measured. Travel times and rapid waveforms remain sensitive to inertia and the assumed exterior.
 
+[Amplitude and ground validation](SC_AMPLITUDE.md) adds native MAGE, layered Earth and conductance controls. Earth induction improves minute changes. Most of the remaining mean-square shortfall is above 60° magnetic latitude. The rapid signed traces and vertical response remain unreliable.
+
 ## A magnetic observation independent of the solver basis
 
 The variable used to minimize magnetic energy is a poor way to measure a small local field when only part of its angular spectrum is represented. In particular, the free sheet stream has fine latitude structure. Reading out the full stream plus a coarse potential can omit much of the compensating field from the current system. Increasing the angular degree then changes both the solved currents and which cancellations are possible.

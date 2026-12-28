@@ -284,3 +284,33 @@ def test_replay_current_readout(shell_model):
     compressed = replay(model, t, *inputs, core=(2, 1), **opts)
     assert compressed["work"] < 1e-11
     assert np.isfinite(compressed["br"]).all()
+
+
+def test_earth_reciprocity(shell_model):
+    """Check independent image work including sheet and both legs."""
+    from experiments.gap_native.sc_earth import PROFILES, _reaction, feedback
+    from experiments.gap_native.surface_modes import current_trace
+
+    model = shell_model
+    space = model["space"]
+    distorted = dict(space, trace_projection=10 * space["trace_projection"])
+    with pytest.raises(ValueError, match="Negative magnetic energy"):
+        _reaction(dict(model, space=distorted), 7)
+    extended, extra, keep, d = _reaction(model, 7)
+    rng = np.random.default_rng(235)
+    z = rng.normal(size=len(model["H"]))
+    x = [rng.normal(size=leg["B"].shape[:2]) for leg in model["legs"]]
+    c = current_trace(model, dict(z=z, current=x))[keep]
+    y = -d * c
+    augmented = np.insert(z, extra[0], y)
+    grad = extended["H"][extra] @ augmented
+    for leg, local in zip(extended["legs"], x, strict=True):
+        grad += np.einsum("rki,rk,r->i", leg["B"][..., extra], local, leg["w"])
+    np.testing.assert_allclose(grad, 0, atol=1e-11)
+    t = np.arange(0, 31, 10)
+    shape = (len(t), 2, len(model["legs"][2]["w"]), 2)
+    v, i = [rng.normal(size=shape) * scale for scale in (1e3, 1e4)]
+    response = feedback(model, t, v, i, PROFILES["BC"], degree=7, dt=10)
+    assert response["work"] < 1e-9
+    assert response["residual"] < 1e-9
+    assert np.linalg.norm(response["induced"]) > 0

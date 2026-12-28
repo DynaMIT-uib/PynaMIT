@@ -321,7 +321,7 @@ def faraday(mesh, db, electric, times):
     return out
 
 
-def conductances(path, index=149):
+def conductances(path, index=149, *, floor=True):
     """Interpolate one snapshot of sheet conductances."""
     from types import SimpleNamespace
 
@@ -333,7 +333,9 @@ def conductances(path, index=149):
     with h5py.File(path) as f:
         lat, lon = f["lat"][:], f["lon"][:]
         fields = _integrate_tiegcm_step(SimpleNamespace(variables=f), index)
-    p, h = _apply_conductance_floor(fields["SP"], fields["SH"])
+    p, h = fields["SP"], fields["SH"]
+    if floor:
+        p, h = _apply_conductance_floor(p, h)
     values = np.stack((p, h), axis=-1)
     grid = (lat, np.r_[lon, lon[0] + 360])
     interpolate = RegularGridInterpolator(grid, np.concatenate((values, values[:, :1]), axis=1))

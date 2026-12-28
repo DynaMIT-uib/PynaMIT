@@ -45,8 +45,8 @@ def incident_horizontal(coords, mesh, db, *, vacuum=None):
     return np.stack(out)
 
 
-def ground_rows(coords, conductor=None):
-    """Map geographic Schmidt Br at RE to WGS84 north and east.
+def ground_rows(coords, conductor=None, *, vertical=False):
+    """Map GEO Br at RE to WGS84 north, east and optional down.
 
     conductor is an optional perfect image radius in m. This tests the
     observation operator with the same ionospheric currents.
@@ -68,6 +68,9 @@ def ground_rows(coords, conductor=None):
     south, east = scale * (1 / n + image / (n + 1)) * gradient
     tilt = (lat - geocentric)[:, None]
     north = -np.cos(tilt) * south - np.sin(tilt) * br
+    if vertical:
+        down = np.sin(tilt) * south - np.cos(tilt) * br
+        return np.stack((north, east, down), axis=1), n
     return np.stack((north, east), axis=1), n
 
 
@@ -235,8 +238,8 @@ def observations(obs, files):
     )
 
 
-def minute_rates(observed, runs, delay=45):
-    """Four changes between definitive means at 18:29 through 18:33."""
+def minute_means(times, field, delay=45):
+    """Filter a field with time last to five minute means."""
     # INTERMAGNET Technical Reference Manual, table 2.1, 5 s samples.
     half = [
         0.00229315,
@@ -252,11 +255,17 @@ def minute_rates(observed, runs, delay=45):
     weights = np.array([*half, 0.12578865, *half[::-1]])
     centers = np.arange(29, 34) * 60
     samples = centers[:, None] + np.arange(-45, 46, 5)
+    values = interp1d(times + delay, field, axis=-1, bounds_error=True)(samples)
+    return values @ (weights / weights.sum())
+
+
+def minute_rates(observed, runs, delay=45):
+    """Four changes between definitive means at 18:29 through 18:33."""
+    centers = np.arange(29, 34) * 60
     rows, _ = ground_rows(observed["coords"])
     x = observed["xyz"][:, :2, np.isin(observed["seconds"], centers)]
     result = dict(observed=np.diff(x, axis=-1) / 60)
     for key, run in runs.items():
-        values = interp1d(run["times"] + delay, run["br"], axis=0)(samples)
-        means = np.einsum("mkn,k->nm", values, weights / weights.sum())
+        means = minute_means(run["times"], run["br"].T, delay)
         result[key] = np.diff(rows @ means, axis=-1) / 60
     return result
