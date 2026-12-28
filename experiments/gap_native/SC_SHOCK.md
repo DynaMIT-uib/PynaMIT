@@ -56,6 +56,8 @@ At 128, 256, 512 and 1024 cells the MOM delay at 14 radii is 17.76, 17.82, 17.78
 
 ## An outward second rise in the existing simulation
 
+The [inner boundary and return study](SC_RETURN.md) tests this interpretation with the archived boundary flux, a global magnetic projection, a conducting Earth and independent plasma mass scenarios.
+
 Choose the two strongest positive local maxima of the field magnitude increase along SM +x in 18:29–18:32 UTC, with no imposed separation. Check the sign of
 
 $$
