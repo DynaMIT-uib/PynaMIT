@@ -32,7 +32,7 @@ The ceiling is **0.417 nPa** for any orientation or shock speed. The archived ju
 
 An independent check at THEMIS E after the bow shock moved inward gives mean $p/n_i$ equivalent to 112 eV observed versus 231 eV modeled (+45 s), at 10 s centers from 18:34:00 through 18:35:50. Across +30 to +50 s the modeled value is 231–233 eV. During 18:30:40–31:40 the compressed sheath pressure agrees superficially (3.69 versus 3.74 nPa), but the densities differ (92 versus 51 cm$^{-3}$).
 
-A diagnostic one-dimensional gas Riemann problem with $\gamma=5/3$ and the archived axial velocities gives a forward shock at 609 km/s, or 542 km/s after replacing the thermal pressures by the MOM scalar estimates. The simulated velocity and pressure fronts travel at approximately 610 and 615 km/s along the Sun–Earth axis from 28 to 14 Earth radii. The idealized speed difference is worth about 18 s over 14 Earth radii. This estimate ignores magnetic stress, obliquity, transverse structure and the transport of the wind boundary itself. It cannot calibrate a new event delay.
+A diagnostic one-dimensional gas Riemann problem with $\gamma=5/3$ and the archived axial velocities gives a forward shock at 609 km/s, or 542 km/s after replacing the thermal pressures by the MOM scalar estimates. The simulated velocity and pressure fronts travel at approximately 610 and 615 km/s along the Sun–Earth axis from 28 to 14 Earth radii. The idealized speed difference is worth about 18 s over 14 Earth radii. The [perpendicular MHD and full pulse checks](SC_SHOCK.md) confirm this upstream delay, identify a trailing rarefaction and find an outward second rise inside the simulated magnetosphere. The upstream estimate cannot calibrate a new event delay.
 
 ## Separate the propagating structures
 

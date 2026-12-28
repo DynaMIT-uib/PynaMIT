@@ -24,7 +24,7 @@ def jump_check(density, velocity, magnetic, thermal):
     return rise, ceiling
 
 
-def audit(wind, moments):
+def wind_series(wind, moments):
     """Compare archived pressure with THEMIS B MOM scalar moments.
 
     Reproduce the identified one-minute input sampling on floored
@@ -77,6 +77,12 @@ def audit(wind, moments):
         moments=(sample("peim", "ptot") + sample("peem", "ptot")) * electron_volt * 1e15,
         neutral=n * (ti.mean(axis=1) + te.mean(axis=1)) * electron_volt * 1e15,
     )
+    return sec, n, v, b, pressure, trace_error
+
+
+def audit(wind, moments):
+    """Compare pressure jumps at the two knots bracketing the shock."""
+    sec, n, v, b, pressure, trace_error = wind_series(wind, moments)
     pair = np.isin(sec, [1800, 1860])
     results = {}
     for name, p in pressure.items():
