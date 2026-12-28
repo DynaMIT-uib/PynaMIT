@@ -895,11 +895,12 @@ def magnetic_summary():
             print(name, "closed then cap RMS, difference (pA/m²), %", *np.round(report, 5))
 
 
-def shell_study(cells, *, graded=False, grid=(24, 30, 36, 16, 6, 8)):
+def shell_study(cells, *, graded=False, quadrature=None, grid=(24, 30, 36, 16, 6, 8)):
     """Sweep coupled radial Green solutions for a synthetic wave.
 
     Supply the number of radial shells, or zero for the polynomial
-    control. Grid entries are longitude count, nominal row count,
+    control. A Gauss count selects direct radial integration.
+    Grid entries are longitude count, nominal row count,
     cells per leg, degree, maximum order and polarization order.
     """
     from time import perf_counter
@@ -928,6 +929,8 @@ def shell_study(cells, *, graded=False, grid=(24, 30, 36, 16, 6, 8)):
     if graded:
         prefix = "graded-" + prefix
         shells = np.linspace(0, 1, cells + 1) ** 2
+    if quadrature is not None:
+        prefix = f"q{quadrature}-" + prefix
     options = dict(
         grid_options("cap6"),
         sheet_panels=COARSE,
@@ -940,6 +943,7 @@ def shell_study(cells, *, graded=False, grid=(24, 30, 36, 16, 6, 8)):
         fast_modes=(7, 4),
         regular_current=True,
         radial_shells=shells,
+        radial_quadrature=quadrature,
         order=profiles,
     )
     chart = background("igrf", cols)
@@ -991,7 +995,7 @@ def shell_study(cells, *, graded=False, grid=(24, 30, 36, 16, 6, 8)):
             print(path.name, keep.sum(), d["error"], jump, flush=True)
 
 
-def shell_summary():
+def shell_summary(*, direct=False):
     """Compare area-weighted maps at fixed forcing and exterior."""
     from experiments.gap_native.global_fields import RI
     from experiments.gap_native.matched_study import TOP
@@ -1002,7 +1006,9 @@ def shell_summary():
         print("degree 16, shells, squared mean fraction", k, 2 * np.tanh(x / 2) / x)
     for period in (60, 10, 5):
 
-        def read(k, n=16, m=6, *, grid="24-30-36-16-6-8", period=period):
+        def read(k, n=16, m=6, *, grid="24-30-36-16-6-8", period=period, nodes=3):
+            if direct and nodes:
+                grid = f"q{nodes}-" + grid
             with np.load(folder / f"{grid}-{k}-{n}-{m}-{period}.npz") as values:
                 return dict(values)
 
@@ -1020,12 +1026,26 @@ def shell_summary():
                 scale = np.sqrt(np.average(abs(ref) ** 2, weights=area))
                 change = np.sqrt(np.average(abs(a["fac"][ix] - ref) ** 2, weights=area))
                 metrics.extend((1000 * scale, 1000 * change, 100 * change / scale))
+            if direct:
+                # Include the incident azimuthal order in the central
+                # five rows. Use both signs for a complex response.
+                w = b["area"][16:21]
+
+                def amplitude(y):
+                    return np.fft.fft(w * y["fac"][16:21], axis=1)[:, [1, -1]] / np.sqrt(
+                        w.sum(axis=1, keepdims=True)
+                    )
+
+                wave = amplitude(b)
+                metrics.append(100 * np.linalg.norm(amplitude(a) - wave) / np.linalg.norm(wave))
             print(period, name, *np.round(metrics, 5))
 
         print(
             "RMS, change in pA/m² and percent for closed, driven, outer closed, central five, central row"
         )
-        for k in (0, 4, 6):
+        if direct:
+            print("Final column gives the central five rows at order one, percent change")
+        for k in (2, 3, 4, 6) if direct else (0, 4, 6):
             full = read(k)
             print(
                 "shells, size, work, stationarity, apex",
@@ -1038,9 +1058,26 @@ def shell_summary():
             report(f"degree K={k}", read(k, 14), full)
             report(f"order K={k}", read(k, m=4), full)
         report("radial", read(4), read(6))
-        report("polynomial to six", read(0), read(6))
+        if direct:
+            report("two to four", read(2), read(4))
+            report("three to six", read(3), read(6))
+            # Can the radial correction be computed at lower degree?
+            # Compare the predicted map to the joint refinement.
+            coarse = read(4)
+            prediction = coarse["fac"] + (read(6, 14)["fac"] - read(4, 14)["fac"])
+            report("mixed increment", {"fac": prediction}, read(6))
+
+            higher = "24-30-36-20-6-8"
+            report("recovered degree 16", read(4, 16, grid=higher), read(4))
+            report("degree 16 to 18", read(4, 16, grid=higher), read(4, 18, grid=higher))
+            report("degree 18 to 20", read(4, 18, grid=higher), read(4, 20, grid=higher))
+            report("Gauss count", read(4, 12), read(4, 12, grid="24-30-36-12-6-8", nodes=5))
+        else:
+            report("polynomial to six", read(0), read(6))
         report("quadrature", read(4, 12), read(4, 12, grid="24-42-48-12-6-8"))
         report("longitude", read(4, 12), read(4, 12, grid="48-30-36-12-6-8"))
+        if direct:
+            continue
         graded = "graded-24-30-36-16-6-8"
         report("graded shells", read(4, grid=graded), read(6, grid=graded))
         report("graded degree", read(6, 14, grid=graded), read(6, grid=graded))
@@ -1074,9 +1111,13 @@ if __name__ == "__main__":
             "magnetic-summary",
             "shells",
             "shell-summary",
+            "direct-summary",
         ],
     )
     parser.add_argument("--shells", type=int, default=4)
+    parser.add_argument(
+        "--quadrature", type=int, help="Gauss points per ray and shell intersection."
+    )
     parser.add_argument(
         "--graded", action="store_true", help="Use quadratic spacing in log radius."
     )
@@ -1084,9 +1125,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     case = args.case
     if case == "shells":
-        shell_study(args.shells, graded=args.graded, grid=args.grid)
-    elif case == "shell-summary":
-        shell_summary()
+        shell_study(args.shells, graded=args.graded, grid=args.grid, quadrature=args.quadrature)
+    elif case in ("shell-summary", "direct-summary"):
+        shell_summary(direct=case == "direct-summary")
     elif case in ("sphere", "geo"):
         full_order(complete=case == "sphere")
     elif case == "magnetic-summary":

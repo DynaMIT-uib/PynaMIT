@@ -397,13 +397,16 @@ def test_shell_operator_against_radial_inverse():
             np.testing.assert_allclose(value, integral, atol=1e-13)
 
 
-def test_shell_projection_work(chart):
+@pytest.mark.parametrize("quadrature", [None, 3])
+def test_shell_projection_work(chart, quadrature):
     """All independent line and sheet currents have nonnegative work."""
     from experiments.gap_native.global_induction import angular_state, angular_system, exchange
     from kompe.constants import MU0
     from scipy.linalg import eigvalsh, orth
 
-    model = small(chart, radial_shells=4, cut=1.65 * RI, regular_current=True)
+    model = small(
+        chart, radial_shells=4, radial_quadrature=quadrature, cut=1.65 * RI, regular_current=True
+    )
     space = model["space"]
     m = space["low"].shape[1]
     H = model["H"]
@@ -457,13 +460,13 @@ def test_shell_stream_and_internal_cut(chart):
             assemble(chart, **opts, radial_shells=bad)
 
 
-def dipole_sheets(chart, resolution, shells):
+def dipole_sheets(chart, resolution, shells, *, degree=1, quadrature=None):
     """Eliminate the scalar field for two independent physical sheets.
 
-    On a dipole f = sin(theta) cos(phi) / sqrt(r) is a field-line
-    label. The constant line current generating grad(f) gives just
+    On a dipole f = r^(-n/2) Y_nn is constant along a field
+    line. The constant line current generating grad(f) gives just
     two opposite jumps at the surfaces. Compare their mutual work
-    with the n=1 vacuum kernel, allowing a separate sheet at RI.
+    with the degree-n vacuum kernel, allowing a separate sheet at RI.
     """
     from kompe.constants import MU0
 
@@ -471,8 +474,9 @@ def dipole_sheets(chart, resolution, shells):
     model = assemble(
         chart,
         rm=top * RI,
-        degree=2,
-        max_order=1,
+        degree=max(2, degree),
+        max_order=degree,
+        radial_quadrature=quadrature,
         radial_shells=shells,
         rows=resolution,
         cells=resolution,
@@ -483,7 +487,7 @@ def dipole_sheets(chart, resolution, shells):
     width = space["low"].shape[1]
     n = np.asarray(space["basis"].n)
     m = np.asarray(space["basis"].m)
-    i = np.flatnonzero((n == 1) & (m == 1))[0]
+    i = np.flatnonzero((n == degree) & (m == degree))[0]
     H = model["H"]
     work = np.diag([0.0, H[width + i, width + i]])
     C = np.zeros((width, 2))
@@ -494,15 +498,115 @@ def dipole_sheets(chart, resolution, shells):
         t = (J[:, :, 0] * leg["w"][:, None]).ravel()
         work[0, 0] += t @ (leg["L"][:, :2, :2] @ J).ravel()
         C[:, 0] += t @ leg["B"][:, :2].reshape(-1, width)
-    projected = (work - C.T @ np.linalg.solve(H[:width, :width], C)) / (MU0 * RI * 4 * np.pi / 3)
-    v = 1 - top**-1.5
-    exact = 2 / 3 * np.array([[2 * v, v], [v, 1]])
-    return np.max(abs(projected / exact - 1))
+    projected = (work - C.T @ np.linalg.solve(H[:width, :width], C)) / (
+        MU0 * RI * 4 * np.pi / (2 * degree + 1)
+    )
+    # The two jumps in sqrt(r) f have amplitudes 1 and -c.
+    c = top ** ((1 - degree) / 2)
+    mutual = c * top ** (-degree - 0.5)
+    exact = (
+        degree
+        * (degree + 1)
+        / (2 * degree + 1)
+        * np.array([[1 + c * c - 2 * mutual, 1 - mutual], [1 - mutual, 1]])
+    )
+    return projected / exact - 1
 
 
 def test_coupled_dipole_sheets(chart):
     """Refine the same physical jumps on two independent shell grids."""
     for shells in (1, 4):
-        coarse, fine = [dipole_sheets(chart, n, shells) for n in (12, 36)]
+        coarse, fine = [np.max(abs(dipole_sheets(chart, n, shells))) for n in (12, 36)]
         assert fine < 0.3 * coarse
         assert fine < 0.001
+
+
+def test_direct_sectoral_sheets():
+    """The free sheet tests the exact radial variation in the leg."""
+    chart = background("dipole", 16)
+    mean = dipole_sheets(chart, 24, 4, degree=6)
+    direct = dipole_sheets(chart, 24, 4, degree=6, quadrature=3)
+    assert -0.10 < mean[0, 1] < -0.07
+    assert abs(direct[0, 1]) < 0.001
+    assert np.max(abs(direct)) < 0.005
+
+    # The homogeneous columns also span the sheet field on a single
+    # shell. The self work has a finite excess from the missing part
+    # of u = exp(-2.5 z) orthogonal to both endpoints and the bubble.
+    one = dipole_sheets(chart, 24, 1, degree=6, quadrature=3)
+    q, a, d = 2.5, 6.5, np.log(2.98)
+    c, x = np.exp(-q * d), a * d
+    integral = (1 - c) / q
+    w = np.tanh(x / 2) / a
+    norm = (a * a + q * q) * (1 - c * c) / (2 * q)
+    endpoints = a * ((1 + c * c) / np.tanh(x) - 2 * c / np.sinh(x))
+    bubble = (integral - w * (1 + c)) ** 2 * a * a / (d - 2 * w)
+    exact = 42 / 13 * (1 + c * c - 2 * c * np.exp(-x))
+    np.testing.assert_allclose(one[0, 0], (norm - endpoints - bubble) / exact, atol=0.001)
+    assert abs(one[0, 1]) < 0.001
+
+
+def test_green_profile_work():
+    """Check the radial Green functions and all three local energies."""
+    from experiments.gap_native.surface_modes import shell_forms, shell_profiles
+
+    n = np.array([1, 6, 16, 32])
+    a = n + 0.5
+    x, weights = legendre.leggauss(48)
+    for lo, hi in [(0.0, 0.83), (0.2, 0.201)]:
+        z = lo + (hi - lo) * (x + 1) / 2
+        r, t = shell_profiles(n, lo, hi, z)
+        for rate, origin in [(-a, lo), (a, hi)]:
+            u = np.exp(rate * (z[:, None] - origin) - 1.5 * z[:, None])
+            ends = np.exp(rate * (np.array([lo, hi])[:, None] - origin))
+            np.testing.assert_allclose((t[:, :2] * ends).sum(axis=1), u, atol=1e-13)
+            np.testing.assert_allclose((r[:, :2] * ends).sum(axis=1), (rate - 0.5) * u, atol=1e-12)
+        w = weights * np.exp(3 * z) * (hi - lo) / 2
+        G = np.einsum("i,ijn,ikn->njk", w, r, r)
+        G += (n * (n + 1))[:, None, None] * np.einsum("i,ijn,ikn->njk", w, t, t)
+        diag, off, _, _ = shell_forms(n, np.array([lo, hi]))
+        expected = np.zeros_like(G)
+        expected[:, 0, 0] = diag[0] + 0.5
+        expected[:, 1, 1] = diag[0] - 0.5
+        expected[:, 1, 0] = expected[:, 0, 1] = off[0]
+        expected[:, 2, 2] = 1
+        np.testing.assert_allclose(G, expected, atol=1e-10, rtol=1e-10)
+
+
+def test_direct_cut(chart):
+    """Splitting a sloping current preserves cross work."""
+    opts = dict(
+        radial_shells=[0.0, 0.15, 0.5, 1.0],
+        radial_quadrature=7,
+        degree=4,
+        rows=14,
+        cells=12,
+        order=4,
+        light_background=True,
+    )
+    a = assemble(chart, **opts)
+    b = assemble(chart, **opts, cut=1.55 * RI)
+    for first, second in zip(a["legs"], b["legs"], strict=True):
+        assert np.linalg.norm(first["B"] - second["B"]) < 1e-10 * np.linalg.norm(first["B"])
+    np.testing.assert_allclose(a["H"], b["H"], rtol=1e-10, atol=1e-10)
+    for bad in [dict(radial_quadrature=3), dict(radial_quadrature=1, radial_shells=2)]:
+        with pytest.raises(ValueError, match="Gauss"):
+            assemble(chart, **bad)
+
+
+def test_vacuum_crossings(chart):
+    """Resolve derivative jumps inside the shaped vacuum remainder."""
+    from experiments.gap_native.global_fields import geometry, harmonics
+    from experiments.gap_native.matched_arc import vacuum_remainder
+    from experiments.gap_native.surface_modes import shell_space
+
+    from pynamit.simulation.electrodynamics.gap_inductance import _unit_gauss
+
+    rm, top = 2.6 * RI, 3.9 * RI
+    space = harmonics(4, 3, top, max_order=2)
+    space.update(rm=rm, arc_top=top)
+    space = shell_space(space, [0, 0.6, 0.79, 0.91, 1])
+    space["shell_rule"] = _unit_gauss(3)
+    leg = geometry(chart, rm, 18, 12, True, 1, arc_top=top)
+    a, b = (vacuum_remainder(chart, leg, space, nodes=q) for q in (10, 20))
+    assert np.linalg.norm(a - b) < 1e-8 * np.linalg.norm(b)

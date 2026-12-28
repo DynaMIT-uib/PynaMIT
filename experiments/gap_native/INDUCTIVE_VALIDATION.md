@@ -379,7 +379,92 @@ This is a transfer diagnostic for one known gradient. The analytic stiffness sti
 
 As a control, concentrate the same number of shells near the ionosphere by placing edges at fractions (j/K)² of the log interval. The closed FAC changes by 14.45%, 34.56% and 39.83% from four to six shells. With six graded shells the degree 14 to 16 change is 33.32%, 20.69% and 70.25%. Moving resolution toward the inner surface alone does not resolve the weak maps.
 
-Keep the option experimental. The response on the driven cap is much less sensitive to the radial grid. For weak FAC the next test is to retain the varying radial moments of the homogeneous solutions when depositing and sampling, with both operations still adjoints. Compare the resulting cross work against a refined reference before increasing the global system size. The present tests do not isolate a physical equatorial signal from these numerical changes.
+## Direct integration against the field-line currents
+
+The experimental option `radial_shells=K, radial_quadrature=3` evaluates the Green profiles throughout each ray cell. It retains the previous coordinates for the shell endpoints and the zero-boundary source response. The change is in the magnetic integrals. The plasma, sheet law and remote termination are unchanged.
+
+### Work on a sloping current
+
+Inside the shell let \(v=\alpha(z-z_L)\), \(x=\alpha d\) and use the normalization \(\beta\) above. The three columns for \(u\) are
+
+\[
+ N_L=\frac{\sinh(x-v)}{\sinh x},\quad
+ N_R=\frac{\sinh v}{\sinh x},\quad
+ N_b=\frac{2\sinh(v/2)\sinh((x-v)/2)}
+ {\alpha^2\cosh(x/2)\sqrt{\beta}}.
+\]
+
+Each column contributes \(r^{-3/2}[(N'-N/2)Y\hat r+N\nabla_\Omega Y]\) to the gradient, with the prime denoting differentiation in log radius. These profiles are exact. A varying volume source can also excite other functions with zero trace at both ends. The finite trial space retains only one of these per shell and harmonic.
+
+Let \(t\) increase outwards from 0 to 1 across a native ray cell. On a subspan of width \(f\) and midpoint \(t_c\), write the particular magnetic field as \(h_c+h_1 p(t)\) where \(p=\sqrt{12}(t_c-t)/f\). The sign follows from the current being accumulated from the outer end. Its slope coefficient is \(h_1=f h_{\mathrm{slope}}/\sqrt{12}\). Split the span at the actual shell crossings using the apex angle. For Gauss weights normalized over that span, the magnetic coupling to a gradient column \(g\) uses both moments
+
+\[
+ -h_c\cdot\langle g\rangle-h_1\cdot\langle pg\rangle .
+\]
+
+The original line self work is \(|h_c|^2+|h_1|^2\). A positive Gauss rule with at least two nodes integrates this exactly on the split cells. Accumulate the full gradient products \(\langle g_i\cdot g_j\rangle\) at those same nodes. The line, cap and gradient work is then a sum of squares, even before imposing current continuity. The two vacuum continuations remain in the boundary work. In the source-free remainder, split the angular quadrature at any shell crossings before evaluating the volume energy.
+
+This is a Galerkin calculation. It measures the volume gradient Gram matrix in the ray quadrature and uses no separate angular normalization of radial and tangential samples. Combining an analytic self block with differently sampled cross terms could destroy the sum of squares. The chart tensors, angular harmonics, volume Jacobian and cap enrichment on plasma cells still use the native midpoint rule. The reported comparison therefore changes both the transfer and its work metric. The direct method adds no global unknowns at a given K.
+
+### An independent current system
+
+Extend the two-sheet test to \(f=r^{-n/2}Y_{nn}\). This is constant along a dipole line since \(r=L\sin^2\theta\). Set \(D=\log b\), \(q=(n-1)/2\), \(c=e^{-qD}\), \(g=e^{-\alpha D}\). The signed jumps of the ray field in transformed coordinates are \((1,-c)\). In units of \(\mu_0R_I 4\pi/(2n+1)\) their magnetic work together with an independent inner stream is
+
+\[
+ W=\frac{n(n+1)}{2n+1}
+ \begin{pmatrix}1+c^2-2cg&1-cg\\1-cg&1\end{pmatrix}.
+\]
+
+The free-sheet response lies exactly in the homogeneous span. This makes the mutual term a direct test of the transfer integral. With \(F(a)=(1-e^{-ad})/a\), averaging both profiles on an equal log grid retains only \(F(q)F(\alpha)/(dF(q+\alpha))\) of their exact overlap in the continuum ray limit. The original degree-one test has \(q=0\) and misses this error.
+
+For \(n=6\), \(b=2.98\), 16 longitudes and four shells, the predicted mutual-work loss from averaging is 8.85%. On 48 rows and 48 cells, the measured loss was 8.90%. The direct error was 0.00062% on that grid and 0.0515% at 24 rows and 24 cells. The small 48-row residual is a comparison at that resolution.
+
+The ray self work gives a different test. On a single shell the omitted work is the squared energy norm of \(e^{-qz}\) after projection onto the three columns. For \(d=D\) it equals
+
+\[
+ (q^2+\alpha^2)F(2q)
+ -\alpha[(1+c^2)\coth x-2c\,\mathrm{csch}\,x]
+ -[F(q)-w(1+c)]^2/\beta .
+\]
+
+For equal shells sum the local expression using \(c=e^{-qd}\) and the squared amplitude at each left endpoint. The predicted relative excess is 23.16% with one shell, 0.337% with four and 0.0715% with six. Direct integration on 48 rows and cells gives 23.16%, 0.348% and 0.0806%. Resolving the mutual work does not imply convergence of the self work.
+
+### Direct IGRF comparison
+
+Use the same incident order-one wave, 2020 IGRF geometry and Dong density as in the uniform-shell calculation. The main grid uses 24 longitudes, 30 nominal rows, 36 cells per leg, eight current profiles and degree 16 with azimuthal order capped at 6. Separate degree and order restrictions act on the same condensed system. The higher-degree control reassembles at degree 20. All percentage changes use the second map as reference. They measure sensitivity, with no claim that the second solution is exact.
+
+| Comparison | 60 s | 10 s | 5 s |
+|---|---:|---:|---:|
+| Closed RMS at K = 6 (pA/m²) | 14.378 | 9.166 | 5.221 |
+| Closed, 2 to 4 shells | 13.17% | 55.37% | 50.11% |
+| Closed, 3 to 6 shells | 12.74% | 51.68% | 44.12% |
+| Closed, 4 to 6 shells | 9.19% | 31.70% | 33.75% |
+| Same change (pA/m²) | 1.321 | 2.905 | 1.762 |
+| Driven cap, 4 to 6 shells | 0.071% | 0.181% | 0.473% |
+| Central five rows, 4 to 6 shells | 10.05% | 30.12% | 47.44% |
+| Central five rows, degree 14 to 16 at K = 6 | 25.43% | 51.73% | 135.29% |
+| Central five rows, degree 16 to 18 at K = 4 | 29.10% | 31.22% | 154.87% |
+| Central five rows, degree 18 to 20 at K = 4 | 29.78% | 34.53% | 89.45% |
+| Central five rows, mixed increment | 8.36% | 30.64% | 28.50% |
+| Closed, order 4 to 6 at K = 6 | 11.85% | 16.67% | 27.96% |
+| Closed, degree 14 to 16 at K = 3 | 27.46% | 19.15% | 64.42% |
+| Closed, degree 14 to 16 at K = 6 | 22.54% | 29.20% | 67.11% |
+| Closed, degree 14 to 16 at K = 4 | 24.00% | 22.64% | 63.30% |
+| Closed, degree 16 to 18 at K = 4 | 25.18% | 16.37% | 50.69% |
+| Closed, degree 18 to 20 at K = 4 | 23.04% | 17.94% | 36.25% |
+| Closed, 3 to 5 Gauss points at degree 12 | 0.00003% | 0.00009% | 0.00011% |
+| Closed, refine rows and cells at degree 12 | 7.35% | 5.70% | 14.56% |
+| Closed, 24 to 48 longitudes at degree 12 | 2.83% | 14.62% | 13.91% |
+
+The central five rows cover apex latitudes within 12.16° of zero. Their RMS at six shells was 26.820, 8.004 and 7.765 pA/m². The 4 to 6 shell differences were 2.695, 2.411 and 3.684 pA/m². To check the broad part of the response, multiply each latitude row by the reference field-normal areas, extract both Fourier phases at order one, and divide by the square root of the row area. On the central five rows the norm of the change relative to the six-shell value was 5.15%, 30.43% and 62.36%. Discarding high longitude orders in the output would still leave a substantial uncertainty.
+
+Can a cheap low-degree calculation supply the radial correction? For the map J(K,n), add J(6,14) − J(4,14) to J(4,16) and compare to J(6,16). The residual is the mixed increment in the table. At 10 s the central difference is 2.453 pA/m², as large as the entire 2.411 pA/m² radial correction at degree 16. This rules out that shortcut at the tested resolutions. Both refinements need to be checked together.
+
+All three degree-12 controls use four shells. The row and cell test changes 30 and 36 to 42 and 48. The longitude test rebuilds only the longitude grid and the corresponding chart. The Gauss comparison isolates integration along each fixed ray cell. At six shells an additional control integrated the vacuum remainder without splitting at the last internal shell boundary. Restoring the split changed the closed FAC by 0.47%, 0.58% and 0.44%. The table includes the split. For two to four uniform shells the vacuum remainder lies in a single shell.
+
+Across 24 unrestricted solutions the maximum relative work, magnetic stationarity and apex residuals were 2.4e-15, 4.5e-13 and 1.6e-15. The three-shell system has 1900 global coefficients, close to the 1903 used by the polynomial control. Four and six require 2257 and 2971. The radial quadrature adds assembly work without increasing these dimensions. At nearly equal size, the three-shell degree comparison improves on polynomials at 60 and 10 s and worsens at 5 s. Single-thread timings varied with machine load. Direct integration is accurate for the specified finite space at three Gauss points on the control grid. It gives no evidence of a cheap converged weak FAC map. The remaining differences involve both the radial trial space and the angular representation, including ray geometry. Increasing the Gauss count alone is unlikely to help.
+
+Keep the direct calculation as an experimental reference. The archive test below evaluates broad current exchange separately. It cannot validate the weak equatorial prediction for this synthetic driver.
 
 ## Test using the Dong MAGE archive
 
@@ -434,6 +519,15 @@ done
 python -m experiments.gap_native.igrf_sweep shells --shells 4 --grid 24 42 48 12 6 8
 python -m experiments.gap_native.igrf_sweep shells --shells 4 --grid 48 30 36 12 6 8
 python -m experiments.gap_native.igrf_sweep shell-summary
+for k in 2 3 4 6
+do
+    python -m experiments.gap_native.igrf_sweep shells --shells "$k" --quadrature 3
+done
+python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 5 --grid 24 30 36 12 6 8
+python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 3 --grid 24 42 48 12 6 8
+python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 3 --grid 48 30 36 12 6 8
+python -m experiments.gap_native.igrf_sweep shells --shells 4 --quadrature 3 --grid 24 30 36 20 6 8
+python -m experiments.gap_native.igrf_sweep direct-summary
 python -m experiments.gap_native.mage_lateral_budget
 python -m experiments.gap_native.mage_validation
 python -m pytest -q --data-source fallback tests/test_gap_surface_modes.py tests/test_gap_weak_fold.py tests/test_gap_weak_response.py tests/test_gap_mage_validation.py

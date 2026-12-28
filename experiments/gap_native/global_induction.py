@@ -88,7 +88,25 @@ def span_energy(leg, space, mean, slope, start, stop):
         if not f.any():
             continue
         vol = f * leg["area"][sl] * leg["length"][sl] / RI
-        if "shell_edges" in space:
+        if "shell_rule" in space:
+            from experiments.gap_native.surface_modes import direct_shell_work
+
+            base = space.get("base", space)
+            m = base["low"].shape[1]
+            g, linear, mass = direct_shell_work(
+                base,
+                leg["theta"][sl],
+                leg["phi"][sl],
+                vol * leg["weight"][sl, None],
+                ray=(
+                    leg["knots"][sl],
+                    leg["apex"][sl],
+                    np.broadcast_to(start, (nr, nc))[sl],
+                    np.broadcast_to(stop, (nr, nc))[sl],
+                ),
+            )
+            gram[:m, :m] += MU0 * RI * mass
+        elif "shell_edges" in space:
             from experiments.gap_native.surface_modes import shell_loads
 
             g = shell_loads(
@@ -139,6 +157,9 @@ def span_energy(leg, space, mean, slope, start, stop):
         P = (z * g).reshape(len(f), 3 * nc, npot)
         L[sl] = _tr(H) @ H + _tr(dH) @ dH
         B[sl] = -_tr(H) @ P
+        if "shell_rule" in space:
+            moment = (z * linear.reshape(*f.shape, 3, m)).reshape(len(f), 3 * nc, m)
+            B[sl, :, :m] -= _tr(dH) @ moment
         V = (
             np.sqrt(f)[..., None, None]
             * np.linalg.solve(np.linalg.cholesky(leg["line"]["C"][sl]), slope[sl])
@@ -193,6 +214,7 @@ def assemble(
     regular_current=False,
     surface_kernel="polynomial",
     radial_shells=None,
+    radial_quadrature=None,
 ):
     """Build the reciprocal magnetic and inertial forms in SI.
 
@@ -207,10 +229,13 @@ def assemble(
     fast_modes=(count, order) replaces the delay on divergence-free
     terminal currents by an outgoing transverse fast response.
     The default is the original two-component shear termination.
-    radial_shells=K replaces all geographic radial polynomials
-    by the exact Green response for K log-radius shells. An array
+    radial_shells=K replaces geographic radial polynomials with
+    Green profiles on K log-radius shells. An array
     of edges from 0 to 1 specifies fractions of the log-radius
     interval instead. The radial argument sets the cap order.
+    radial_quadrature sets the Gauss count for direct integration of
+    the Green gradients against the linear current on each subcell.
+    Omitting it retains the original shell-average calculation.
     surface_modes=(maximum degree, radial count) adds decaying
     harmonics to the magnetic projection near the sheet at RI.
     surface_kernel="free_space" uses the exact exterior radial
@@ -298,12 +323,23 @@ def assemble(
         space.update(rm=rm, arc_top=arc_top)
     else:
         space = harmonics(degree, radial, rm, max_order=max_order)
+    if radial_quadrature is not None and not (
+        radial_shells is not None and isinstance(radial_quadrature, int) and radial_quadrature >= 2
+    ):
+        raise ValueError(
+            "Direct integration requires radial shells and at least two Gauss points."
+        )
     if radial_shells is not None:
         from experiments.gap_native.surface_modes import shell_space
 
         if surface_modes is not None or cap_modes or magnetic_labels:
             raise ValueError("Use geographic harmonics alone or with matched flux tests.")
         space = shell_space(space, radial_shells)
+        if radial_quadrature is not None:
+            from pynamit.simulation.electrodynamics.gap_inductance import _unit_gauss
+
+            space.pop("shell_mass")
+            space["shell_rule"] = _unit_gauss(radial_quadrature)
     if surface_kernel != "polynomial" and (surface_modes is None or magnetic_labels):
         raise ValueError("Use the free-space kernel with geographic surface modes.")
     if surface_modes is not None:
@@ -510,7 +546,7 @@ def assemble(
             )
             if trace_modes is not None:
                 legs[-1]["moments"] = line_moments(leg, mean, space["trace_basis"])
-    if radial_shells is not None:
+    if radial_shells is not None and radial_quadrature is None:
         from experiments.gap_native.surface_modes import finish_shells
 
         finish_shells(space, H0, legs)

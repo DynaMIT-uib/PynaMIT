@@ -180,12 +180,142 @@ def shell_loads(space, r, theta, phi, measure, ends=None):
 
 
 def shell_work(space, p):
-    """Keep the cap cross terms. The shell self work is analytic."""
+    """Keep cap cross terms. Shell self work is assembled separately."""
     m = space["low"].shape[1]
     gram = np.zeros((p.shape[1], p.shape[1]))
     gram[:, m:] = p.T @ p[:, m:]
     gram[m:, :m] = gram[:m, m:].T
     return gram
+
+
+def _bubble_work(a, d):
+    """Dirichlet work of the zero-trace solution to unit forcing."""
+    x = d * a
+    beta = (d - 2 * np.tanh(x / 2) / a) / a**2
+    return np.where(x < 1e-3, d**3 / 12 * (1 - x * x / 10), beta)
+
+
+def shell_profiles(n, left, right, z):
+    """Evaluate the radial and angular gradient factors at z = log(r).
+
+    Columns interpolate u = sqrt(r) psi at the left and right nodes
+    and the unit-work, zero-trace solution for a constant source.
+    The common factor r^(-3/2) is included. Units of r are RI.
+    """
+    a = np.asarray(n) + 0.5
+    d = right - left
+    x = d * a
+    v = (z[..., None] - left) * a
+    # Write the particular solution as a product to avoid cancellation
+    # near the endpoints. Use the same norm as in shell_forms.
+    scale = np.cosh(x / 2) * a * np.sqrt(_bubble_work(a, d))
+    value = np.stack(
+        (
+            np.sinh(x - v) / np.sinh(x),
+            np.sinh(v) / np.sinh(x),
+            2 * np.sinh(v / 2) * np.sinh((x - v) / 2) / (a * scale),
+        ),
+        axis=1,
+    )
+    derivative = np.stack(
+        (
+            -a * np.cosh(x - v) / np.sinh(x),
+            a * np.cosh(v) / np.sinh(x),
+            np.sinh(x / 2 - v) / scale,
+        ),
+        axis=1,
+    )
+    rho = np.exp(-1.5 * z[:, None, None])
+    return rho * (derivative - 0.5 * value), rho * value
+
+
+def direct_shell_work(space, theta, phi, measure, *, ray=None, radius=None):
+    """Accumulate the Green gradient Gram and linear-current moments.
+
+    Each ray cell is split at the exact shell crossings in apex angle.
+    Hold the chart tensors and angular harmonics at the native midpoint
+    as in the line self work. Resolve r along the cell. Return the
+    mean, the moment against the unit linear polynomial and the Gram.
+    Vacuum samples have given radii and no linear current.
+
+    Only the two endpoints, the bubble and one radial monopole of
+    a single shell overlap at any sample. Keep this sparsity when
+    forming the Gram. Cap cross work uses the mean in shell_work.
+    """
+    from kompe import SphericalGrid
+
+    from pynamit.simulation.electrodynamics.gap_volume import _basis_values
+
+    edges = space["shell_edges"]
+    n = np.asarray(space["basis"].n)
+    k = len(n)
+    cells = len(edges) - 1
+    m = space["low"].shape[1]
+    y, dy = _basis_values(space["basis"], SphericalGrid(theta=theta.ravel(), phi=phi.ravel()))
+    tangent = dy.transpose(1, 0, 2)
+    mean = np.zeros((len(y), 3, m))
+    linear = None if ray is None else np.zeros((len(y), 3, m))
+    mass = np.zeros((m, m))
+    if ray is None:
+        z = np.log(radius.ravel())
+        bins = np.searchsorted(edges[1:-1], z)
+    else:
+        knots, apex, start, stop = ray
+        length = knots[:, :-1] - knots[:, 1:]
+        angle = knots[:, :-1].ravel()
+        top = np.log(apex / RI)
+        beta = np.arcsin(np.sqrt(-np.expm1(np.minimum(0, edges[None, :] - top[:, None]))))
+        u = (knots[:, :-1, None] - beta[:, None, :]) / length[..., None]
+        u[..., 0] = 0
+        u[..., -1] = 1
+        start, stop = np.broadcast_arrays(start, stop, length)[:2]
+        bounds = np.clip(u, start[..., None], stop[..., None]).reshape(-1, cells + 1)
+        center = ((start + stop) / 2).ravel()
+        width = (stop - start).ravel()
+        nodes, weights = space["shell_rule"]
+    for j, (left, right) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
+        if ray is None:
+            i = np.flatnonzero(bins == j)
+        else:
+            i = np.flatnonzero(bounds[:, j + 1] > bounds[:, j])
+        if not len(i):
+            continue
+        cols = np.r_[
+            np.arange(j * k, (j + 2) * k),
+            np.arange((cells + 1 + j) * k, (cells + 2 + j) * k),
+            (2 * cells + 1) * k + j,
+        ]
+        if ray is None:
+            log_r = z[i, None]
+            w = np.ones_like(log_r)
+        else:
+            part = bounds[i, j + 1] - bounds[i, j]
+            t = bounds[i, j, None] + part[:, None] * nodes
+            w = (part / width[i])[:, None] * weights
+            beta_q = angle[i, None] - length.ravel()[i, None] * t
+            log_r = top[i // length.shape[1], None] + 2 * np.log(np.cos(beta_q))
+            p = np.sqrt(12) * (center[i, None] - t) / width[i, None]
+        gram = np.zeros((len(cols), len(cols)))
+        # Sub-batch the moment products. A full 3D tensor on every
+        # quadrature node would dwarf the condensed system.
+        for q in range(log_r.shape[1]):
+            zq = log_r[:, q]
+            r, h = shell_profiles(n, left, right, zq)
+            field = np.zeros((len(i), 3, len(cols)))
+            field[:, 0, :-1] = (r * y[i, None, :]).reshape(len(i), -1)
+            field[:, 1:, :-1] = (h[:, None] * tangent[i, :, None, :]).reshape(len(i), 2, -1)
+            field[:, 0, -1] = np.exp(-1.5 * zq)
+            if ray is not None:
+                weighted = w[:, q, None, None] * field
+                mean[i[:, None], :, cols] += weighted.transpose(0, 2, 1)
+                linear[i[:, None], :, cols] += (weighted * p[:, q, None, None]).transpose(0, 2, 1)
+            else:
+                mean[i[:, None], :, cols] = field.transpose(0, 2, 1)
+            sw = np.sqrt(w[:, q] * measure.ravel()[i])
+            trial = (field * sw[:, None, None]).reshape(-1, len(cols))
+            gram += trial.T @ trial
+        mass[np.ix_(cols, cols)] += gram
+    return mean.reshape(*theta.shape, 3, m), linear, mass
 
 
 def shell_forms(n, edges):
@@ -199,8 +329,7 @@ def shell_forms(n, edges):
     d = np.diff(edges)[:, None]
     x = d * a
     w = np.tanh(x / 2) / a
-    beta = (d - 2 * w) / a**2
-    beta = np.where(x < 1e-3, d**3 / 12 * (1 - x * x / 10), beta)
+    beta = _bubble_work(a, d)
     area = np.stack((w, w, np.sqrt(beta)), axis=-1)
     mean = area / d[..., None]
     radial = np.array([-1.0, 1.0, 0.0]) / d[..., None] - 0.5 * mean

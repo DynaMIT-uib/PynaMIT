@@ -34,12 +34,32 @@ def vacuum_remainder(chart, leg, space, nodes=12):
     remaining angle to the apex. Otherwise stop at the sphere. Use
     the same flux labels and positive weights as the magnetic form.
     """
+    L = leg["apex"]
+    low = np.arccos(np.sqrt(np.minimum(1.0, space["arc_top"] / L)))
+    end = np.maximum(leg["knots"][:, -1], low)
+    if "shell_rule" not in space:
+        return _vacuum_panel(chart, leg, space, nodes, low, end - low)
+
+    # Radial derivatives jump at shell boundaries. Integrate from
+    # the outer sphere (or apex) back to the shaped end on each ray.
+    gram = 0.0
+    for z in space["shell_edges"][-2:0:-1]:
+        radius = RI * np.exp(z)
+        if radius <= space["rm"]:
+            break
+        edge = np.arccos(np.sqrt(np.minimum(1.0, radius / L)))
+        stop = np.clip(edge, low, end)
+        if np.any(stop > low):
+            gram += _vacuum_panel(chart, leg, space, nodes, low, stop - low)
+        low = stop
+    return gram + _vacuum_panel(chart, leg, space, nodes, low, end - low)
+
+
+def _vacuum_panel(chart, leg, space, nodes, low, width):
+    """Integrate a smooth interval of the source-free volume."""
     from pynamit.simulation.electrodynamics.gap_tubes import _direction
 
     L = leg["apex"]
-    low = np.arccos(np.sqrt(np.minimum(1.0, space["arc_top"] / L)))
-    # The retained region always lies within the outer sphere.
-    width = np.maximum(leg["knots"][:, -1] - low, 0.0)
     x, w = _unit_gauss(nodes)
     angle = low[:, None] + width[:, None] * x
     r = L[:, None] / RI * np.cos(angle) ** 2
@@ -57,7 +77,19 @@ def vacuum_remainder(chart, leg, space, nodes=12):
         from experiments.gap_native.global_fields import _axes
 
         dual = label_gradients(e, er, ea, ep, _axes(e)[2], r, angle, leg["side"])
-    if "shell_edges" in space:
+    if "shell_rule" in space:
+        from experiments.gap_native.surface_modes import direct_shell_work
+
+        base = space.get("base", space)
+        m = base["low"].shape[1]
+        g, _, mass = direct_shell_work(
+            base,
+            np.degrees(np.arccos(e[..., 2])),
+            np.degrees(np.arctan2(e[..., 1], e[..., 0])),
+            measure,
+            radius=r,
+        )
+    elif "shell_edges" in space:
         from experiments.gap_native.surface_modes import shell_loads
 
         g = shell_loads(
@@ -84,7 +116,10 @@ def vacuum_remainder(chart, leg, space, nodes=12):
     if "shell_edges" in space:
         from experiments.gap_native.surface_modes import shell_work
 
-        return shell_work(space.get("base", space), weighted)
+        gram = shell_work(space.get("base", space), weighted)
+        if "shell_rule" in space:
+            gram[:m, :m] = MU0 * RI * mass
+        return gram
     return weighted.T @ weighted
 
 
