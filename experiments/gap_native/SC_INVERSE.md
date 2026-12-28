@@ -27,7 +27,7 @@ This positive normalized kernel smooths even an infinitely narrow current. With 
 | Length of the Cartesian vector difference | 0.095 | 0.007 |
 | RMS over the 13 strongest stations and four changes | 0.079 | 0.043 |
 
-A uniform gain cannot reverse the ranking of BRW and DED. The spatial difference also includes a change of direction. At a common ideal ground radius of 6,359 km, MAGE gives 0.060 and 0.067 A/m. With both vectors transported to their midpoint, the observed angle is 16° against 5° in MAGE with BC. Neither station has usable one-second data here. The nearest third observatory, College, is about 612 km from DED.
+A uniform gain cannot reverse the ranking of BRW and DED. The spatial difference also includes a change of direction. At a common ideal ground radius of 6,359 km, MAGE gives 0.060 and 0.067 A/m. With both vectors transported to their midpoint, the observed angle is 16° against 5° in MAGE with BC. In this 107-site set the nearest third observatory, College, is about 612 km from DED. [THEMIS GMAG](SC_OVERLAP.md) supplies one-second data at DED and a held-out site at Kaktovik, roughly 196 km east of DED.
 
 In the common-radius ideal limit, the kernel gives a peak lower bound of 0.244 A/m somewhere on the shell. Rotating the input sheet through the station separation while holding its Cartesian components in a common frame changes the average by at most that arc length times the largest surface derivative. The 313 km separation at the source shell therefore requires a maximum derivative of at least 0.305 mA/m per km, compared with a similarly averaged MAGE difference of 0.031 mA/m per km. These bounds constrain the whole equivalent sheet. They do not fix a particular ribbon's peak or width.
 

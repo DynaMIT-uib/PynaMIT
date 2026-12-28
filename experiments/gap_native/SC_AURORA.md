@@ -12,7 +12,7 @@ The [station inversion](SC_INVERSE.md) reconstructs the equivalent current chang
 
 Above 60° absolute magnetic latitude, 24 of 107 stations account for 83% of the observed horizontal mean square and 84% of the reduced model's squared vector error. Thirteen of those sites have a larger observed minute RMS than any site below 60°. They account for 88% of the network's mean-square amplitude deficit. This is a descriptive subset selected from the observations. Barrow (BRW) and Deadhorse (DED) alone contribute 35% of that deficit.
 
-Compare the four changes between 18:29 and 18:33 UTC. Parallel transport both horizontal vectors to their great-circle midpoint. Divide the RMS length of their difference by the RMS length of their mean. This contrast is invariant to a common gain. The two Alaska stations lack usable one-second observations in this interval.
+Compare the four changes between 18:29 and 18:33 UTC. Parallel transport both horizontal vectors to their great-circle midpoint. Divide the RMS length of their difference by the RMS length of their mean. This contrast is invariant to a common gain. The original rapid subset missed both Alaska sites. [THEMIS GMAG](SC_OVERLAP.md) supplies one-second data at Deadhorse and nearby Kaktovik.
 
 | Ground calculation | BRW RMS (nT/s) | DED RMS (nT/s) | Pair contrast | Strongest 13 RMS (nT/s) |
 |---|---:|---:|---:|---:|

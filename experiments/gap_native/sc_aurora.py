@@ -231,8 +231,8 @@ def cap_spectra(archive, degree=90, *, split=False, reference=0):
     return result
 
 
-def pair_changes(coords, spectra, degree=90, delay=45, earth="BC"):
-    """NED differences of the five minute means in nT at BRW and DED."""
+def pair_rows(coords, degree):
+    """NED projection and field matrices for fixed SM cap spectra."""
     up, km, ned = pair_frame(coords)
     rotation = kaiju_geopack_sm(datetime(2011, 10, 24, 18, 25)).geo_to_sm_matrix
     radial = up @ rotation.T
@@ -249,6 +249,12 @@ def pair_changes(coords, spectra, degree=90, delay=45, earth="BC"):
     n, radius = basis.n, km[:, None] * 1000 / RE
     reg = radius ** (n - 1) * np.stack([y, gs / n, ge / n])
     image = radius ** (-n - 2) * np.stack([y, -gs / (n + 1), -ge / (n + 1)])
+    return project, reg, image
+
+
+def pair_changes(coords, spectra, degree=90, delay=45, earth="BC"):
+    """NED differences of the five minute means in nT at BRW and DED."""
+    project, reg, image = pair_rows(coords, degree)
     out = {}
     for name, br in spectra.items():
         t, sec = induced(dict(times=TIMES, br=br), PROFILES[earth], degree=degree)
