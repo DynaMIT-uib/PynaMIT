@@ -314,3 +314,83 @@ def test_earth_reciprocity(shell_model):
     assert response["work"] < 1e-9
     assert response["residual"] < 1e-9
     assert np.linalg.norm(response["induced"]) > 0
+
+
+@pytest.mark.parametrize("fast", [False, True])
+def test_incident_reference(shell_model, fast):
+    """Preserve the solution when the reference launch vanishes."""
+    from experiments.gap_native.global_induction import solve, terminal_fields, with_reference
+    from experiments.gap_native.matched_study import delays
+    from experiments.gap_native.sc_replay import incident_reference
+
+    model = shell_model.copy()
+    if not fast:
+        del model["fast"]
+    delay = delays(model)
+    s = (1 + 2j * np.pi) / 60
+    rng = np.random.default_rng(356)
+    z = np.stack([leg["terminal"] for leg in model["legs"][2:]])
+    v, i = [rng.normal(size=z.shape[:-1]) + 1j * rng.normal(size=z.shape[:-1]) for _ in range(2)]
+    vg, ig = incident_reference(model, s, delay, v, i)
+    np.testing.assert_allclose(vg, -(z @ ig[..., None])[..., 0], rtol=2e-12, atol=1e-13)
+    baseline = with_reference(model, v, i)
+    source = with_reference(model, vg, ig)
+    x = solve(baseline, s, return_time=delay)
+    y = solve(source, s, return_time=delay)
+    np.testing.assert_allclose(x["z"], y["z"], rtol=2e-10, atol=1e-10)
+    if not fast:
+        # Escape without fast modes should leave just g.
+        root = np.linalg.cholesky(z)
+        a = (np.linalg.solve(root, v[..., None]) + root.swapaxes(-1, -2) @ i[..., None]) / 2
+        d = np.zeros_like(delay, dtype=complex)
+        use = np.isfinite(delay)
+        d[use] = np.exp(-s * delay[use])
+        expected = v - (z @ i[..., None])[..., 0] - 2 * (root @ a[::-1])[..., 0] * d[:, None]
+        escaped = solve(source, s, return_time=np.full_like(delay, np.inf))
+        ve, ie = terminal_fields(source, escaped)
+        np.testing.assert_allclose(ve - (z @ ie[..., None])[..., 0], expected, atol=1e-11)
+
+
+def test_fixed_source_replay(shell_model):
+    """Compare the two ways of switching the return law."""
+    from experiments.gap_native.sc_replay import replay
+
+    t = np.arange(0, 31, 10)
+    shape = (len(t), 2, len(shell_model["legs"][2]["w"]), 2)
+    rng = np.random.default_rng(173)
+    inputs = (shell_model, t, rng.normal(size=shape), rng.normal(size=shape))
+    opts = dict(period=60, damping=3, dt=10)
+    a = replay(*inputs, **opts)
+    b = replay(*inputs, infer_delay_scale=1, **opts)
+    np.testing.assert_allclose(a["br"], b["br"], atol=1e-12)
+    x = replay(*inputs, delay_scale=None, **opts)
+    y = replay(*inputs, delay_scale=None, infer_delay_scale=1, **opts)
+    assert np.linalg.norm(x["br"] - y["br"]) > 1e-5 * np.linalg.norm(x["br"])
+    with pytest.raises(ValueError, match="positive delay"):
+        replay(*inputs, infer_delay_scale=0, **opts)
+
+
+def test_directional_power(monkeypatch):
+    """An incoming wave has zero outward power at its speed."""
+    from experiments.gap_native import sc_replay
+    from experiments.gap_native.sc_feedback import raw_power
+
+    chart = background("dipole", 12)
+    mesh = terminals(chart, rows=12)
+
+    def pulse(xyz, times, archive):
+        np.testing.assert_allclose(xyz, mesh.xyz)
+        b = np.cross(mesh.line, [1e-9, 0, 0]) * (times > times[0])[:, None, None]
+        e = 1e6 * np.cross(mesh.line, b)
+        return b + 7e-9, e + 1e-3
+
+    monkeypatch.setattr(sc_replay, "background", lambda *args, **kwargs: chart)
+    monkeypatch.setattr(sc_replay, "dong_fields", pulse)
+    result = raw_power(None, cols=12, rows=12)
+    ref = result["all", 1800, 1980, 1000]
+    assert ref["net"] > 0
+    assert ref["ratio"] < 1e-25
+    for v in (500, 2000):
+        change = result["all", 1800, 1980, v]
+        assert change["net"] == ref["net"]
+        np.testing.assert_allclose(change["ratio"], 1 / 9)

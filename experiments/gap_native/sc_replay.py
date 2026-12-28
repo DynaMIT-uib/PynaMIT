@@ -200,19 +200,71 @@ def _project(model, trial):
     return dict(model, H=h, legs=legs, space=dict(space, low=space["low"] @ trial))
 
 
-def replay(model, times, voltage, current, *, delay_scale=1, core=None, **inversion):
+def incident_reference(model, s, delay, voltage, current):
+    """Infer the source conditional on the assumed exterior.
+
+    In the terminal power coordinates a leaves the interior, b enters.
+    For a prescribed launch the local reflection is zero. Apply exactly
+    the coupled shear and fast operators to obtain S a.
+    Encode g = b - S a with zero launch so that with_reference
+    imposes b_new = g + S_new a_new even when the return law changes.
+    """
+    caps = model["legs"][2:]
+    delay = np.asarray(delay)
+    if delay.shape != caps[0]["w"].shape or not np.isrealobj(delay) or not np.all(delay >= 0):
+        raise ValueError("Give nonnegative travel seconds per cap ray, or +inf for escape.")
+    root = np.linalg.cholesky(np.stack([leg["terminal"] for leg in caps]))
+    transpose = root.swapaxes(-1, -2)
+    v = np.linalg.solve(root, voltage[..., None])
+    u = transpose @ current[..., None]
+    a, b = (v + u) / 2, (v - u) / 2
+    d = np.zeros((len(delay), 1, 1), complex)
+    keep = np.isfinite(delay)
+    d[keep, 0, 0] = np.exp(-s * delay[keep])
+    returned = d * a[::-1]
+    if "fast" in model:
+        from experiments.gap_native.fast_exterior import separate_return
+
+        returned = separate_return(
+            model["fast"], s, caps[0]["w"], d, a, np.zeros_like(root), returned
+        )
+    g = b - returned
+    return (root @ g)[..., 0], np.linalg.solve(transpose, -g)[..., 0]
+
+
+def replay(
+    model,
+    times,
+    voltage,
+    current,
+    *,
+    delay_scale=1,
+    infer_delay_scale=None,
+    core=None,
+    **inversion,
+):
     """Geographic Schmidt Br coefficients (nT) at RE.
 
     With trace_modes, recover br from the solved currents and
     retain trial_br for comparison. Omitted harmonics are zero
     in br. The optional (degree, order) core compresses only
     the magnetic gradients during the solve.
+
+    By default anchor the exterior at the archived terminal pair.
+    To hold its inferred source fixed, set infer_delay_scale to
+    the original positive delay multiplier. In either case use
+    delay_scale=None for escape of shear waves in the new solve.
     """
     if core is not None:
         model = _project(model, _ground_columns(model["space"], *core))
     knots, frequencies, (v, i), recover = contour(times, [voltage, current], **inversion)
-    delay = delays(model)
-    delay = np.full_like(delay, np.inf) if delay_scale is None else delay * delay_scale
+    nominal = delays(model)
+    source_delay = None
+    if infer_delay_scale is not None:
+        if not np.isfinite(infer_delay_scale) or infer_delay_scale <= 0:
+            raise ValueError("Infer the source with a finite positive delay scale.")
+        source_delay = nominal * infer_delay_scale
+    delay = np.full_like(nominal, np.inf) if delay_scale is None else nominal * delay_scale
     space = model["space"]
     degree = np.asarray(space["interior_basis"].n)
     radial = -1e9 * MU0 / RI * degree * (RE / RI) ** (degree - 1)
@@ -222,6 +274,8 @@ def replay(model, times, voltage, current, *, delay_scale=1, core=None, **invers
         order = np.asarray(space["interior_basis"].m)
         keep = (degree <= max(trace.n)) & (order <= max(trace.m))
     for s, v0, i0 in zip(frequencies, v, i, strict=True):
+        if source_delay is not None:
+            v0, i0 = incident_reference(model, s, source_delay, v0, i0)
         driven = with_reference(model, v0, i0)
         state = solve(driven, s, return_time=delay)
         work.append(diagnose(driven, state, s)["error"])

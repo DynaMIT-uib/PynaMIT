@@ -4,6 +4,8 @@
 
 The test follows the [24 October 2011 amplitude comparison](SC_AMPLITUDE.md). Keep the +45 s spacecraft clock, centered minute filter, WGS84 stations and the BC layered Earth response at fixed currents. The calculation is an offline check. It changes no solver state, conductance or forcing.
 
+The [offline feedback test](SC_FEEDBACK.md) holds the inferred source fixed and removes the delayed shear return. This increases the Alaska contrast slightly and makes both station amplitudes smaller.
+
 ## Strength and spatial contrast
 
 Above 60° absolute magnetic latitude, 24 of 107 stations account for 83% of the observed horizontal mean square and 84% of the reduced model's squared vector error. Thirteen of those sites have a larger observed minute RMS than any site below 60°. They account for 88% of the network's mean-square amplitude deficit. This is a descriptive subset selected from the observations. Barrow (BRW) and Deadhorse (DED) alone contribute 35% of that deficit.
