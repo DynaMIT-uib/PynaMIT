@@ -24,6 +24,46 @@ PROFILES = {
 }
 
 
+def _ratio_reflection(s, n, radii, rho):
+    """Propagate admittance using adjacent-order Bessel ratios.
+
+    For nu=n+1/2, p=z I_(nu+1)/I_nu and k=z K_(nu+1)/K_nu.
+    Recur down for I and up for K. Only the change in K/I across
+    a layer enters. The degree-zero ratio follows from sinh and exp.
+    """
+    q = np.sqrt(s * MU0 / np.asarray(rho))
+    inner = q[:, :-1] * radii[1:]
+    outer = q * radii
+    z = np.concatenate((inner, outer), axis=1)
+    z2 = z * z
+    N = len(n)
+    # A zero tail 32 orders beyond N is sufficient at |z| <= N/2.
+    # At larger arguments use the well-scaled terminal ratio.
+    p = np.zeros((N + 1, *z.shape), dtype=z.dtype)
+    for j in range(N + 31, N - 1, -1):
+        p[N] = z2 / (2 * j + 3 + p[N])
+    big = abs(z) > N / 2
+    b = z[big]
+    p[N][big] = b * ive(N + 1.5, b) / ive(N + 0.5, b)
+    for j in range(N, 0, -1):
+        p[j - 1] = z2 / (2 * j + 1 + p[j])
+    k = np.empty_like(p)
+    k[0] = z + 1
+    for j in range(1, N + 1):
+        k[j] = 2 * j + 1 + z2 / k[j - 1]
+
+    # y is the excess over n+1, avoiding low-frequency cancellation.
+    y = p[1:, :, -1]
+    for j in range(len(rho) - 2, -1, -1):
+        i, o = j, j + len(rho) - 1
+        a, b = z[:, i], z[:, o]
+        change = np.exp(2 * (a - b)) * np.expm1(-2 * a) / np.expm1(-2 * b)
+        factor = (k[:-1, :, o] / k[:-1, :, i]) * (p[:-1, :, i] / p[:-1, :, o])
+        ratio = (p[1:, :, i] - y) / (y + k[1:, :, i]) * change * np.cumprod(factor, axis=0)
+        y = (p[1:, :, o] - ratio * k[1:, :, o]) / (1 + ratio)
+    return y.T / (2 * n + 1 + y.T)
+
+
 def reflection(s, degree, profile):
     """Return minus induced over applied Br at the sphere, degrees 1..N.
 
@@ -46,6 +86,15 @@ def reflection(s, degree, profile):
         raise ValueError("Use positive resistivities, increasing depths and Re(s) > 0.")
     n = np.arange(1, degree + 1)
     nu = n + 0.5
+
+    # At very high degree in a resistive layer the scaled I values can
+    # underflow. Even a finite quotient may then be wrong.
+    # Check the smallest argument at the largest order in the stack.
+    rmin = np.r_[radii[1:], radii[-1]]
+    zmin = np.min(rmin / np.sqrt(rho)) * np.sqrt(s * MU0)
+    tiny = np.finfo(float).tiny / np.finfo(float).eps
+    if np.any(np.abs(ive(degree + 1.5, zmin)) < tiny):
+        return _ratio_reflection(s, n, radii, rho)
 
     def modes(z):
         i, k = ive(nu, z), kve(nu, z)
