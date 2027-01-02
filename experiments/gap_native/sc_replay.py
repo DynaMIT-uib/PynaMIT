@@ -290,6 +290,41 @@ def replay(
     return result
 
 
+def _terminal_state(volume, p, dipole):
+    """Continue Cartesian fields to the SM X axis on a terminal cut.
+
+    Below the first ring of cell centres the meridional triangulation
+    can span large radial distances even when it returns finite values.
+    At fixed X join the first ring linearly to its azimuthal mean.
+    Interpolate only the magnetic perturbation, then restore the dipole.
+    """
+    state = volume.values(p, full=True)
+    x, radius = volume.first_ring.T
+    edge = np.interp(p[:, 0], x, radius, left=np.nan, right=np.nan)
+    rho = np.hypot(p[:, 1], p[:, 2])
+    inside = rho < edge
+    if not inside.any():
+        return state
+
+    q = p[inside]
+    # A full turn starting at the requested azimuth has exactly the
+    # native mean for the periodic piecewise-linear interpolant.
+    count = volume.data.shape[1]
+    phi = np.arctan2(q[:, 2], q[:, 1])[:, None] + 2 * np.pi * np.arange(count) / count
+    ring = np.empty((*phi.shape, 3))
+    ring[:, :, 0] = q[:, :1]
+    ring[:, :, 1] = edge[inside, None] * np.cos(phi)
+    ring[:, :, 2] = edge[inside, None] * np.sin(phi)
+    points = ring.reshape(-1, 3)
+    samples = volume.values(points, full=True)
+    samples[:, :3] -= dipole(points)
+    samples = samples.reshape(len(q), count, -1)
+    a = (rho[inside] / edge[inside])[:, None]
+    state[inside] = a * samples[:, 0] + (1 - a) * samples.mean(axis=1)
+    state[inside, :3] += dipole(q)
+    return state
+
+
 def dong_fields(points_re, times, source):
     """Geographic perturbation (T) and MHD electric field (V/m)."""
     from datetime import datetime, timedelta
@@ -328,23 +363,7 @@ def dong_fields(points_re, times, source):
                 r = np.linalg.norm(point, axis=1, keepdims=True)
                 return moment / r**3 * (3 * point[:, 2:] * point / r**2 - [0, 0, 1])
 
-            state = volume.values(p, full=True)
-            missing = ~np.isfinite(state).all(axis=1)
-            if missing.any():
-                # Bridge the missing SM X axis with Cartesian
-                # interpolation after removing the dipole.
-                q = p[missing]
-                rho = np.linalg.norm(q[:, 1:], axis=1, keepdims=True)
-                if np.any((rho >= 0.12) | (rho == 0)):
-                    raise ValueError("Incomplete coverage away from the polar axis.")
-                for sign in (-1, 1):
-                    point = q.copy()
-                    point[:, 1:] *= sign * 0.12 / rho
-                    val = volume.values(point, full=True)
-                    val[:, :3] += dipole(q) - dipole(point)
-                    if sign == -1:
-                        state[missing] = 0
-                    state[missing] += 0.5 * (1 + sign * rho / 0.12) * val
+            state = _terminal_state(volume, p, dipole)
             if not np.isfinite(state).all():
                 raise ValueError("Incomplete coverage of terminal surface.")
             bg = dipole(p)

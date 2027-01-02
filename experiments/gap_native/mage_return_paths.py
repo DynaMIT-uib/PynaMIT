@@ -71,6 +71,8 @@ class Volume:
         # Across the unsampled inner half-cell hold the first cell
         # plasma state and perturbation fixed, retaining the dipole.
         ghost = grid[0] * (1.45 / norm(grid[0]))[:, None]
+        # Boundary of the sampled mesh near either end of the SM X axis.
+        self.first_ring = np.vstack((grid[::-1, -1], grid[:, 0]))
         self.tri = Delaunay(np.vstack((ghost, grid.reshape(-1, 2))))
         self.half = norm(grid[0]).max()
         self.data = self.data.reshape(-1, nk, 8)

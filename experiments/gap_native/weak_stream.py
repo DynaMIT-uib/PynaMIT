@@ -7,15 +7,15 @@ three-dimensional volume integral.
 
 import numpy as np
 from kompe import SphericalGrid
-from scipy.interpolate import BSpline
+from scipy.interpolate import BSpline, PchipInterpolator
 from scipy.signal import resample
 
 from experiments.gap_native.global_fields import RI
 from pynamit.simulation.electrodynamics.gap_inductance import _unit_gauss
-from pynamit.simulation.electrodynamics.gap_tubes import _direction
+from pynamit.simulation.electrodynamics.gap_tubes import _direction, _periodic
 
 
-def sheet_splines(space, separatrix, panels, *, regular_current=False):
+def sheet_splines(space, separatrix, panels, *, regular_current=False, equatorial_knots=()):
     """Build cubic splines with a C⁰ join at the remote null.
 
     For smooth local currents use a single cubic across the equator.
@@ -40,6 +40,17 @@ def sheet_splines(space, separatrix, panels, *, regular_current=False):
         ]
     )
     positive = np.sort(np.r_[np.sin(x), [np.sin(angle[3])] * 2, np.ones(3)])
+    if len(equatorial_knots):
+        extra = np.asarray(equatorial_knots)
+        if (
+            extra.ndim != 1
+            or not np.isrealobj(extra)
+            or not np.all(np.diff(np.r_[0, extra, positive[0]]) > 0)
+        ):
+            raise ValueError(
+                "Use distinct increasing positive equatorial knots below the first knot."
+            )
+        positive = np.r_[extra, positive]
     knots = (
         np.r_[-positive[::-1], positive]
         if regular_current
@@ -48,15 +59,61 @@ def sheet_splines(space, separatrix, panels, *, regular_current=False):
     return BSpline(knots, np.eye(len(knots) - 4), 3, extrapolate=False)
 
 
-def shapes(spline, y, phi, order):
+def conductance_stream(chart, rm, rows, zonal_excess):
+    """Odd unit stream from the mean short-arc excess.
+
+    The latitude label is y = sin(signed apex latitude). For a broad
+    east field, the extra zonal current follows d(y, phi) in siemens.
+    Use only its even, longitude-averaged shape for the trial. The full
+    local tensor still determines the load. Mirroring the innermost
+    samples gives a linear stream through the fold, with no cusp.
+    """
+    from experiments.gap_native.global_fields import geometry
+
+    samples = []
+    for side in (1, -1):
+        leg = geometry(chart, rm, rows, 2, False, side)
+        foot = leg["sheet"]
+        d = np.asarray(zonal_excess(foot["theta"], foot["phi"]))
+        if (
+            d.shape != leg["q"].shape
+            or not np.isrealobj(d)
+            or not np.all(np.isfinite(d))
+            or np.any(d < 0)
+        ):
+            raise ValueError("Supply a finite nonnegative excess per closed ray.")
+        samples.append(d.reshape(rows, -1).mean(axis=1))
+    mean = np.mean(samples, axis=0)
+    active = np.flatnonzero(mean)
+    if not len(active) or active[-1] == rows - 1:
+        raise ValueError("Resolve a nonzero equatorial excess with a zero outer shoulder.")
+    stop = active[-1] + 2
+    y = np.sqrt(1 - RI / leg["apex"].reshape(rows, -1)[:stop, 0])
+    x = np.r_[-1.0, -y[::-1], y, 1.0]
+    d = np.r_[0.0, mean[:stop][::-1], mean[:stop], 0.0]
+    current = PchipInterpolator(x, d)
+    current.c /= current.integrate(0, 1)
+    stream = current.antiderivative()
+    stream.c[-1] -= stream(0)
+    return stream
+
+
+def shapes(spline, y, phi, order, *, profile=None):
     """Evaluate χ, ∂χ/∂y and ∂χ/∂φ with a fixed axisymmetric gauge."""
     p = spline(y)
     dp = spline(y, 1)
+    if profile is not None:
+        p = np.column_stack((p, profile(y)))
+        dp = np.column_stack((dp, profile(y, 1)))
     u = (1 - y * y)[:, None]
     blocks = []
     for m in range(order + 1):
         if m == 0:
             f, dy = p[:, 1:], dp[:, 1:]
+            if profile is not None:
+                # Fix the south-pole gauge for the zonal mode.
+                f = f.copy()
+                f[:, -1] -= profile(-1.0)
         else:
             f = u ** (m / 2) * p
             dy = u ** (m / 2) * dp - m * y[:, None] * u ** (m / 2 - 1) * p
@@ -71,7 +128,7 @@ def shapes(spline, y, phi, order):
     return np.concatenate(blocks, axis=-1)
 
 
-def sheet_stream(chart, leg, spline, order):
+def sheet_stream(chart, leg, spline, order, *, profile=None):
     """Return rhat × grad_Ω χ on RI in physical south and east axes."""
     q = leg["q"]
     side = leg["side"]
@@ -81,11 +138,11 @@ def sheet_stream(chart, leg, spline, order):
     else:
         dy = y / q
     phi = np.tile(np.radians(chart["phi"]), len(q) // len(chart["phi"]))
-    _, cy, cp = shapes(spline, y, phi, order).transpose(1, 0, 2)
+    _, cy, cp = shapes(spline, y, phi, order, profile=profile).transpose(1, 0, 2)
     return leg["sheet"]["jump"] @ (side * np.stack((cp, -dy[:, None] * cy), axis=1))
 
 
-def sheet_projection(chart, space, spline, order):
+def sheet_projection(chart, space, spline, order, *, profile=None):
     """Analyze χ in the same geographic vacuum harmonics as ψ at RI."""
     basis = space["interior_basis"]
     n = np.asarray(basis.n)
@@ -94,11 +151,16 @@ def sheet_projection(chart, space, spline, order):
     phi = np.arange(cols) * 2 * np.pi / cols
     sub = dict(chart, phi=np.degrees(phi))
     if "tables" in chart:
-        sub["tables"] = {
-            side: tuple(resample(x, cols, axis=0) for x in tab)
-            for side, tab in chart["tables"].items()
-        }
-    angles = np.arcsin(np.unique(np.r_[0.0, spline.t[spline.t > 0]]))
+        sub["tables"] = {}
+        for side, (position, derivative) in chart["tables"].items():
+            x = resample(position, cols, axis=0)
+            # The coarse Nyquist cosine has zero derivative at the
+            # original samples only. Differentiate the refined chart
+            # for the new basis. Preserve the legacy path otherwise.
+            dx = _periodic(x, 1) if profile is not None else resample(derivative, cols, axis=0)
+            sub["tables"][side] = (x, dx)
+    breaks = spline.t if profile is None else np.r_[spline.t, profile.x]
+    angles = np.arcsin(np.unique(np.r_[0.0, breaks[breaks > 0]]))
     q, w = _unit_gauss(max(6, int(np.ceil(degree * np.max(np.diff(angles)))) + 3))
     angle = (angles[:-1, None] + np.diff(angles)[:, None] * q).reshape(-1, 1)
     weight = (np.diff(angles)[:, None] * w).reshape(-1, 1) * (2 * np.pi / cols)
@@ -113,7 +175,11 @@ def sheet_projection(chart, space, spline, order):
         )
         Y = np.asarray(basis.scalar_evaluation_array(grid, persist=False))
         values = shapes(
-            spline, side * np.sin(angle).repeat(cols), np.tile(phi, len(angle)), order
+            spline,
+            side * np.sin(angle).repeat(cols),
+            np.tile(phi, len(angle)),
+            order,
+            profile=profile,
         )[:, 0]
         Q += Y.T @ ((weight * area).reshape(-1, 1) * values)
     return Q * ((2 * n + 1) / (4 * np.pi))[:, None]

@@ -17,6 +17,7 @@ from experiments.gap_native.sc_ground import (
 )
 from experiments.gap_native.sc_replay import (
     Surface,
+    _terminal_state,
     continuation,
     contour,
     faraday,
@@ -27,6 +28,34 @@ from kompe import SHBasis
 from kompe.constants import MU0
 
 pytestmark = pytest.mark.parametrize(("backend", "data_source"), [("numpy", "fallback")])
+
+
+@pytest.mark.parametrize("bad_sample", [np.nan, 1e5])
+def test_dong_axis_extension(bad_sample):
+    """Recover an affine perturbation plus a dipole at both poles."""
+
+    def dipole(p):
+        r = np.linalg.norm(p, axis=1, keepdims=True)
+        return -30000 / r**3 * (3 * p[:, 2:] * p / r**2 - [0, 0, 1])
+
+    def exact(p):
+        return np.column_stack((dipole(p) + p, 1 + p[:, :2], np.roll(p, 1, axis=1)))
+
+    class Mesh:
+        first_ring = np.array([[-4, 0.08], [-2, 0.04], [2, 0.02], [4, 0.06]])
+        data = np.empty((4, 16, 8))
+
+        def values(self, p, *, full):
+            assert full
+            raw = exact(p)
+            edge = np.interp(p[:, 0], *self.first_ring.T)
+            raw[np.hypot(p[:, 1], p[:, 2]) < edge - 1e-12] = bad_sample
+            return raw
+
+    points = np.array([[-3, 0, 0], [3, 0, 0], [-3, 0.03, -0.04], [3, -0.02, 0.01], [3, 0.05, 0]])
+    got = _terminal_state(Mesh(), points, dipole)
+    np.testing.assert_allclose(got, exact(points), rtol=1e-13, atol=1e-12)
+    np.testing.assert_array_equal(got[-1:], exact(points[-1:]))
 
 
 def test_terminal_work_and_vacuum():

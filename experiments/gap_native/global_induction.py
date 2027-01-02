@@ -221,6 +221,11 @@ def assemble(
     surface_kernel="polynomial",
     radial_shells=None,
     radial_quadrature=None,
+    zonal_excess=None,
+    equatorial_knots=(),
+    closed_rows=None,
+    sheet_order=None,
+    adapted_stream=False,
 ):
     """Build the reciprocal magnetic and inertial forms in SI.
 
@@ -257,6 +262,14 @@ def assemble(
     separatrix (m) divides the cap quadrature at the remote rim.
     sheet_panels=(closed, overlap, returning, escaping) assigns
     independent spline intervals per hemisphere to the RI stream.
+    zonal_excess(theta, phi) gives extra magnetic east conductance
+    in S on closed stiff rays with zero wind. Use geographic degrees.
+    adapted_stream=True adds one integrated excess profile per real
+    longitude harmonic, an alternative to extra equatorial knots.
+    equatorial_knots adds symmetric pairs of sheet spline knots
+    at ±sin(apex latitude) inside the first closed interval.
+    closed_rows optionally refines closed quadrature without moving the
+    terminal rays on which a measured exterior trace is supplied.
     regular_current=True uses one cubic across the magnetic equator
     and matches the IGRF derivatives for a smooth through current.
     Supply the original chart from global_fields.background.
@@ -264,6 +277,8 @@ def assemble(
     at signed apex angle and longitude in place of geographic angles.
     vacuum_degree controls their continuation outside the plasma.
     max_order limits the azimuthal order of global harmonics.
+    sheet_order independently limits the local spline stream in
+    magnetic longitude. The default follows max_order.
     order counts transverse voltage profile pairs per leg.
     order=0 keeps only constant through currents. Both material
     and displacement polarization vanish on the retained legs.
@@ -282,6 +297,12 @@ def assemble(
     metres. The filled fraction declines smoothly from one to zero.
     It is independent of the numerical and magnetic boundaries.
     """
+    if zonal_excess is not None and (order != 0 or speed != 0 or not callable(zonal_excess)):
+        raise ValueError("Use a callable zonal excess with stiff lines and zero wind.")
+    if adapted_stream and (zonal_excess is None or sheet_panels is None or not regular_current):
+        raise ValueError("The adapted stream requires a regular sheet and zonal excess.")
+    if len(equatorial_knots) and (sheet_panels is None or not regular_current):
+        raise ValueError("Equatorial knots require the regular sheet spline.")
     if (
         isinstance(order, bool)
         or not isinstance(order, (int, np.integer))
@@ -291,6 +312,15 @@ def assemble(
     if order == 0 and pressure_pa:
         raise ValueError("Use a cold apex for stiff lines.")
     max_order = degree if max_order is None else max_order
+    if sheet_order is None:
+        sheet_order = max_order
+    elif (
+        sheet_panels is None
+        or not isinstance(sheet_order, int)
+        or isinstance(sheet_order, bool)
+        or not 0 <= sheet_order < len(chart["phi"]) / 2
+    ):
+        raise ValueError("Use a resolved nonnegative sheet order with local spline panels.")
     if regular_current:
         if sheet_panels is None:
             raise ValueError("Use local sheet panels for regular equatorial currents.")
@@ -387,6 +417,7 @@ def assemble(
     k, m = space["low"].shape
     if sheet_panels is not None:
         from experiments.gap_native.weak_stream import (
+            conductance_stream,
             sheet_projection,
             sheet_splines,
             sheet_stream,
@@ -396,9 +427,21 @@ def assemble(
             raise ValueError(
                 "Use a matched flux basis with a remote separatrix for local sheet tests."
             )
-        spline = sheet_splines(space, separatrix, sheet_panels, regular_current=regular_current)
+        spline = sheet_splines(
+            space,
+            separatrix,
+            sheet_panels,
+            regular_current=regular_current,
+            equatorial_knots=equatorial_knots,
+        )
         space["sheet_spline"] = spline
-        Q = sheet_projection(chart, space, spline, max_order)
+        profile = None
+        if adapted_stream:
+            profile = conductance_stream(
+                chart, rm, rows if closed_rows is None else closed_rows, zonal_excess
+            )
+            space["sheet_profile"] = profile
+        Q = sheet_projection(chart, space, spline, sheet_order, profile=profile)
         space["stream_projection"] = Q
         k = Q.shape[1]
     if trace_modes is not None:
@@ -444,7 +487,7 @@ def assemble(
             leg = geometry(
                 chart,
                 rm,
-                rows,
+                rows if opened or closed_rows is None else closed_rows,
                 cells,
                 opened,
                 side,
@@ -508,10 +551,14 @@ def assemble(
                 hall=h,
                 speed=speed,
                 wind_order=wind_order,
-                stream=sheet_stream(chart, leg, spline, max_order)
+                stream=sheet_stream(chart, leg, spline, sheet_order, profile=profile)
                 if sheet_panels is not None
                 else None,
             )
+            if zonal_excess is not None and not opened:
+                from experiments.gap_native.short_arcs import add_zonal_response
+
+                foot = add_zonal_response(foot, zonal_excess(foot["theta"], foot["phi"]))
             foot["polar"] = line["polar"]
             if sheet_panels is None and (cap_modes or flux_modes is not None):
                 foot["stream"] = np.concatenate((foot["stream"], extra), axis=-1)
@@ -899,7 +946,10 @@ def diagnose(model, solution, s):
     z = solution["z"]
     m = model["space"]["low"].shape[1]
     psi, chi = z[:m], z[m:]
-    magnetic = np.vdot(z, model["H"] @ z).real
+    # With a complex Earth load the terminal work is Re(s z* H(s) z).
+    # Keep the real magnetic diagnostic separate from that power.
+    potential = np.vdot(z, model["H"] @ z)
+    magnetic = potential.real
     grad = model["H"][:m] @ z
     power = heat = polar = out = injected = 0.0
     sheets = []
@@ -937,6 +987,8 @@ def diagnose(model, solution, s):
     jump = solution["current"][0][:, :2] + solution["current"][1][:, :2]
     gas = np.vdot(solution["apex"], jump * model["legs"][0]["w"][:, None]).real
     residual = power + injected - heat - out - s.real * magnetic - (1 / s).real * polar - gas
+    if np.iscomplexobj(model["H"]):
+        residual += s.imag * potential.imag
     # Dual norm also works when symmetry makes the projection zero.
     norm2 = np.vdot(grad, np.linalg.solve(model["H"][:m, :m], grad)).real
     div = np.sqrt(max(norm2, 0) / max(magnetic, 1e-30))
