@@ -31,6 +31,16 @@ def test_reflected_power(angle):
     assert power == pytest.approx(np.tan(np.radians(angle) / 2) ** 2, abs=1e-12)
 
 
+def test_harmonic_fast_radiation():
+    """Both signed harmonics must radiate outward above cutoff."""
+    f = np.array([0.0, 1.0, 2.0, 3.0])
+    y = fast_jump(-2j, f)
+    np.testing.assert_allclose(y, fast_jump(2j, f).conj(), atol=1e-15)
+    np.testing.assert_allclose(y[:3], [1, (np.sqrt(3) - 1j) / 2, -1j], atol=1e-15)
+    assert y[3].real == 0 and y[3].imag < 0
+    assert np.all(abs((1 - y) / (1 + y)) <= 1 + 1e-15)
+
+
 @pytest.mark.parametrize("lossless", [False, True])
 def test_projected_load(lossless):
     """Compare the condensed waves with direct voltage projection.

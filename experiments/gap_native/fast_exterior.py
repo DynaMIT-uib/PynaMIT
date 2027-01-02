@@ -19,7 +19,11 @@ def fast_jump(s, frequency):
     frequency = v |k| in rad/s. Rationalize (sqrt(s²+ω²)−ω)/s
     to avoid cancellation against the potential continuation.
     """
-    return s / (np.sqrt(s**2 + frequency**2 + 0j) + frequency)
+    root = np.sqrt(s**2 + frequency**2 + 0j)
+    # Take the limit from Re(s) > 0. On the propagating cut the
+    # imaginary part of the outgoing root must have the sign of Im(s).
+    root = np.where((root.real == 0) & (np.imag(s) < 0), -1j * abs(root.imag), root)
+    return s / (root + frequency)
 
 
 def fast_channels(legs, modes):

@@ -72,6 +72,17 @@ def test_channels_required():
         transfer(samples(18), 18, 36, modes=6, columns=8)
 
 
+def test_negative_harmonic_fast_return():
+    """A pure fast launch on an escaping panel returns only reflected power."""
+    from experiments.gap_native.incident_wave import projected_return
+
+    a = np.eye(12)[4]
+    tau = np.full(3, np.inf)
+    f = np.array([1.0])
+    b = projected_return(-2j, tau, a[:, None], f, 3)(a)
+    np.testing.assert_allclose(b, 1j * (2 - np.sqrt(3)) * a, atol=1e-14)
+
+
 @pytest.mark.parametrize("s", [0.012, 0.003 + 0.21j, 0.003 - 0.21j])
 def test_fine_return_compression(s):
     """Compare to explicit extension, scattering and testing."""
