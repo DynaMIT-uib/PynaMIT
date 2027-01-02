@@ -73,7 +73,7 @@ def test_channels_required():
 
 
 def test_negative_harmonic_fast_return():
-    """A pure fast launch on an escaping panel returns only reflected power."""
+    """Only the reflected fast wave returns from an open panel."""
     from experiments.gap_native.incident_wave import projected_return
 
     a = np.eye(12)[4]
@@ -110,3 +110,45 @@ def test_fine_return_compression(s):
     np.testing.assert_allclose(op(v), expected, atol=1e-13)
     np.testing.assert_allclose(op(v[0]), expected[0], atol=1e-13)
     assert np.all(np.linalg.norm(op(v), axis=1) <= np.linalg.norm(v, axis=1))
+
+
+@pytest.mark.parametrize(("s", "t0"), [(0.0, 3.0), (1.0j, 0.0), (1.0j, np.pi)])
+def test_projected_return_tied_channels(s, t0):
+    """A tied shear current cannot change the scattered wave."""
+    from experiments.gap_native.incident_wave import projected_return
+
+    # First polarization on row 0 is fast on both caps. Its orthogonal
+    # complement has the unmodified cross-cap delay, including escape.
+    eye = np.eye(12)
+    tau = np.array([t0, 0.7, np.inf])
+    U = eye[:, [0, 6]]
+    op = projected_return(s, tau, U, np.array([0.0, 2.0]), 3)
+    expected = (
+        eye.reshape(12, 2, 3, 2)[:, ::-1]
+        * np.array([np.exp(-s * t0), np.exp(-s * 0.7), 0])[:, None]
+    ).reshape(12, 12)
+    expected[[0, 6]] = 0
+    y = s / (np.sqrt(4 + s * s) + 2)
+    expected[6, 6] = (1 - y) / (1 + y)
+    result = op(eye)
+    np.testing.assert_allclose(result, expected, atol=2.0e-14, rtol=0.0)
+    assert np.linalg.norm(result, ord=2) <= 1 + 1.0e-14
+
+
+def test_projected_return_pure_null():
+    """An antisymmetric fast column can have (1+D)U = 0 on every row."""
+    from experiments.gap_native.incident_wave import projected_return
+
+    q = (np.eye(12)[0] - np.eye(12)[6]) / np.sqrt(2)
+    op = projected_return(0.0, np.zeros(3), q[:, None], np.ones(1), 3)
+    np.testing.assert_allclose(op(q), q, atol=2.0e-14)
+    np.testing.assert_allclose(op(np.eye(12)[2]), np.eye(12)[8], atol=2.0e-14)
+
+
+@pytest.mark.parametrize("freq", [-1.0, np.nan, np.inf])
+def test_projected_return_rejects_nonphysical_frequency(freq):
+    """Reject invalid transverse frequencies before scattering."""
+    from experiments.gap_native.incident_wave import projected_return
+
+    with pytest.raises(ValueError, match="frequenc"):
+        projected_return(1j, np.ones(3), np.eye(12)[:, :1], np.array([freq]), 3)

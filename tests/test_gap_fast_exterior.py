@@ -204,3 +204,66 @@ def test_reference_feedback(chart, fast):
         with_reference(driven, voltage, current)
     with pytest.raises(ValueError, match="both cap"):
         with_reference(base, voltage[:1], current)
+
+
+def test_zero_frequency_fast_jump():
+    """Take the DC limit at fixed wave number."""
+    with np.errstate(all="raise"):
+        np.testing.assert_array_equal(fast_jump(0.0, np.array([0.0, 0.1, 1.0])), [1.0, 0.0, 0.0])
+        assert fast_jump(0.0, 0.0) == 1.0
+        np.testing.assert_array_equal(fast_jump(np.array([-1j, 0, 1j]), 0.0), [1.0, 1.0, 1.0])
+
+
+@pytest.mark.parametrize("theta", [0.0, np.pi, 1e-6, np.pi - 1e-6])
+def test_tied_shear_with_feedback(theta):
+    """A fast channel on both caps decouples at any shear phase."""
+    d = np.exp(-1j * theta)
+    channels = [(np.array([[[1.0], [0.0]]]), np.array([2.0]))] * 2
+    D = np.kron([[0, d], [d, 0]], np.eye(2))
+    eye = np.eye(4)
+    R = block_diag([[0.2, 0.1], [-0.3, 0.2]], [[0.1, -0.4], [0.1, -0.1]])
+    shape = (2, 1, 2, 4)
+    waves = np.linalg.solve(eye - D @ R, D)
+    S = D.copy()
+    S[::2, ::2] = np.eye(2) * np.exp(-1j * np.pi / 6)
+    expected = np.linalg.solve(eye - S @ R, S)
+    result = separate_return(
+        channels,
+        1j,
+        np.ones(1),
+        np.array([[[d]]]),
+        eye.reshape(shape),
+        np.stack([R[:2, :2], R[2:, 2:]])[:, None],
+        waves.reshape(shape),
+    )
+    np.testing.assert_allclose(np.array(result).reshape(4, 4), expected, atol=1e-13, rtol=0)
+
+
+@pytest.mark.parametrize("angle", [0.0, 1e-9, 1e-7, 0.7])
+def test_small_angle_on_tied_caps(angle):
+    """Resolve independent polarizations before forming the Gram."""
+    from experiments.gap_native.incident_wave import projected_return
+
+    eye = np.eye(12)
+    u = eye[0]
+    v = np.cos(angle) * eye[6] + np.sin(angle) * eye[7]
+    U = np.column_stack((u, v))
+    launch = eye.reshape(2, 3, 2, 12)
+    # At DC the shear term is twice the projector onto the even
+    # combinations. The second polarization disappears at alignment.
+    Q = (eye[:2] + eye[6:8]).T[:, : 2 if angle else 1] / np.sqrt(2)
+    expected = launch[::-1].reshape(12, 12) - 2 * Q @ Q.T + 2 * U @ U.T
+    op = projected_return(0, np.ones(3), U, np.ones(2), 3)
+    caps = [(x.reshape(3, 2, 1), np.ones(1)) for x in (u[:6], v[6:])]
+    reflected = separate_return(
+        caps, 0, np.ones(3), np.ones((3, 1, 1)), launch, np.zeros((2, 3, 2, 2)), launch[::-1]
+    )
+    for S in (op(eye), np.reshape(reflected, (12, 12))):
+        np.testing.assert_allclose(S, expected, atol=1e-13, rtol=0)
+        np.testing.assert_allclose(S.T @ S, eye, atol=1e-13, rtol=0)
+
+
+def test_jump_integer_frequencies():
+    """Promote integer frequencies before squaring."""
+    f = np.array([256], dtype=np.int16)
+    np.testing.assert_allclose(fast_jump(1j, f), 1j / (np.sqrt(256.0**2 - 1) + 256))

@@ -80,7 +80,7 @@ def projected_return(s, delays, channels, frequency, rows):
     Projection preserves passivity. Returned power outside the trial
     space is lost and cannot be interpreted as physical dissipation.
     """
-    from experiments.gap_native.fast_exterior import fast_jump
+    from experiments.gap_native.fast_exterior import _tied_shear, fast_jump
 
     tau = np.asarray(delays)
     U = np.asarray(channels)
@@ -109,10 +109,16 @@ def projected_return(s, delays, channels, frequency, rows):
 
     # Keep the small inverse on the original quadrature. Only the
     # external legs of the two low-rank terms are projected.
-    X = U + (d[:, None] * U.reshape(2, len(tau), -1)[::-1]).reshape(U.shape)
+    caps = U.reshape(2, len(tau), len(U) // (2 * len(tau)), U.shape[1])
+    if U.shape[1] and np.any(abs(d.real) == 1):
+        shear, gram = _tied_shear(caps, d, np.ones_like(tau, dtype=float))
+        X = np.reshape(shear, (len(U), len(gram)))
+    else:
+        X = U + (d[:, None, None] * caps[::-1]).reshape(U.shape)
+        gram = U.T @ X
     A, B = restrict(X), restrict(U)
-    V = np.linalg.solve(U.T @ X, A.T)
     F = 2 / (1 + fast_jump(s, f))
+    V = np.linalg.solve(gram, A.T)
 
     def apply(wave):
         y = np.asarray(wave)
