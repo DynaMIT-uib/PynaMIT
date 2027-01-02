@@ -46,3 +46,20 @@ def test_nulls():
         pair_loss(x, x[:1])
     with pytest.raises(ValueError):
         pair_loss(x, np.full_like(x, np.nan))
+
+
+def test_loss_with_integer_counts():
+    """Guard against overflow of squared integer counts."""
+    y = np.array([[1000, 2000], [3000, 0]], dtype=np.int16)
+    m = np.array([[1, 2], [0, 1]])
+    assert pair_loss(y, m) == pytest.approx(9 / 14)
+
+
+@pytest.mark.parametrize("scale", [1e200, 1e-200, 1e-315])
+def test_loss_invariant_to_units_and_prediction_normalization(scale):
+    """Check independent unit changes on both signals."""
+    y = np.array([[1j, 2j], [3.0, 0], [0, 4j]])
+    m = np.array([[1.0, 2.0], [0, 1j], [0, 0]])
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        for a, b in [(scale, 1.0), (1.0, scale), (scale, scale)]:
+            assert pair_loss(a * y, b * m) == pytest.approx(25 / 30)
